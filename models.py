@@ -1,9 +1,9 @@
-from sqlalchemy import Column, Integer, String, ForeignKey
+from sqlalchemy import Column, Integer, String, ForeignKey, Boolean
 from sqlalchemy.orm import relationship, sessionmaker
 from sqlalchemy.ext.asyncio import create_async_engine, AsyncSession
 from sqlalchemy.ext.declarative import declarative_base
 
-DATABASE_URL = "sqlite:///./sleep_tracker.db"
+DATABASE_URL = "sqlite+aiosqlite:///./sleep_tracker.db"
 engine = create_async_engine(DATABASE_URL, connect_args={"check_same_thread": False})
 async_session = sessionmaker(engine, class_=AsyncSession)
 

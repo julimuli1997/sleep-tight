@@ -2,57 +2,48 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel
 
 from schemas import SleepData
-from security import get_current_active_user, get_db
+from security import get_current_active_user
 from database import get_db
-from models import SleepData as SleepDataModel
+from models import SleepData as SleepDataModel, User
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy import select
 
 router = APIRouter()
 
 @router.get("/", response_model=list[SleepData])
 async def read_sleep_data(user: User = Depends(get_current_active_user), db: AsyncSession = Depends(get_db)):
-    query = db.execute("SELECT * FROM sleep_data WHERE user_id = :user_id", {"user_id": user.id})
-    results = query.fetchall()
-    return [SleepData(**result) for result in results]
+    query = await db.execute(select(SleepDataModel).where(SleepDataModel.user_id == user.id))
+    results = query.scalars().all()
+    return results
 
 @router.post("/", response_model=SleepData)
 async def create_sleep_data(sleep_data: SleepData, user: User = Depends(get_current_active_user), db: AsyncSession = Depends(get_db)):
-    query = db.execute(
-        "INSERT INTO sleep_data (user_id, duration, quality, date) VALUES (:user_id, :duration, :quality, :date)",
-        {"user_id": user.id, "duration": sleep_data.duration, "quality": sleep_data.quality, "date": sleep_data.date},
-    )
+    db_sleep_data = SleepDataModel(**sleep_data.dict(), user_id=user.id)
+    db.add(db_sleep_data)
     await db.commit()
-    query = db.execute("SELECT * FROM sleep_data WHERE id = :id", {"id": query.lastrowid})
-    result = query.fetchone()
-    return SleepData(**result)
+    await db.refresh(db_sleep_data)
+    return db_sleep_data
 
 @router.put("/{sleep_id}", response_model=SleepData)
 async def update_sleep_data(sleep_id: int, sleep_data: SleepData, user: User = Depends(get_current_active_user), db: AsyncSession = Depends(get_db)):
-    query = db.execute(
-        "SELECT * FROM sleep_data WHERE id = :id AND user_id = :user_id",
-        {"id": sleep_id, "user_id": user.id},
-    )
-    result = query.fetchone()
-    if not result:
+    query = await db.execute(select(SleepDataModel).where(SleepDataModel.id == sleep_id, SleepDataModel.user_id == user.id))
+    db_sleep_data = query.scalars().first()
+    if not db_sleep_data:
         raise HTTPException(status_code=404, detail="Sleep data not found")
     
-    query = db.execute(
-        "UPDATE sleep_data SET duration = :duration, quality = :quality, date = :date WHERE id = :id",
-        {"id": sleep_id, "duration": sleep_data.duration, "quality": sleep_data.quality, "date": sleep_data.date},
-    )
+    for key, value in sleep_data.dict().items():
+        setattr(db_sleep_data, key, value)
+
     await db.commit()
-    query = db.execute("SELECT * FROM sleep_data WHERE id = :id", {"id": sleep_id})
-    result = query.fetchone()
-    return SleepData(**result)
+    await db.refresh(db_sleep_data)
+    return db_sleep_data
 
 @router.delete("/{sleep_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_sleep_data(sleep_id: int, user: User = Depends(get_current_active_user), db: AsyncSession = Depends(get_db)):
-    query = db.execute(
-        "SELECT * FROM sleep_data WHERE id = :id AND user_id = :user_id",
-        {"id": sleep_id, "user_id": user.id},
-    )
-    result = query.fetchone()
-    if not result:
+    query = await db.execute(select(SleepDataModel).where(SleepDataModel.id == sleep_id, SleepDataModel.user_id == user.id))
+    db_sleep_data = query.scalars().first()
+    if not db_sleep_data:
         raise HTTPException(status_code=404, detail="Sleep data not found")
     
-    query = db.execute("DELETE FROM sleep_data WHERE id = :id", {"id": sleep_id})
+    await db.delete(db_sleep_data)
     await db.commit()

@@ -1,6 +1,15 @@
+from fastapi.security import OAuth2PasswordBearer
 from jose import JWTError, jwt
 from datetime import datetime, timedelta
+from typing import Optional
 from passlib.context import CryptContext
+from fastapi import Depends, HTTPException, status
+
+from database import get_db
+from models import User
+from schemas import TokenData
+from sqlalchemy.ext.asyncio import AsyncSession
+
 
 SECRET_KEY = "your_secret_key_here"
 ALGORITHM = "HS256"
@@ -16,7 +25,7 @@ def get_password_hash(password):
 
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="api/auth/token")
 
-async def create_access_token(data: dict, expires_delta: Optional[timedelta] = None):
+def create_access_token(data: dict, expires_delta: Optional[timedelta] = None):
     to_encode = data.copy()
     if expires_delta:
         expire = datetime.utcnow() + expires_delta
@@ -51,7 +60,7 @@ async def get_current_active_user(current_user: User = Depends(get_current_user)
     return current_user
 
 async def get_user(db: AsyncSession, username: str):
-    query = db.execute("SELECT * FROM users WHERE username = :username", {"username": username})
-    result = query.fetchone()
+    query = await db.execute(User.__table__.select().where(User.username == username))
+    result = query.first()
     if result:
         return User(**result)
