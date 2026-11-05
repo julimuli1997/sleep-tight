@@ -105,6 +105,20 @@ Not covered here (deploy-time work):
 * Postgres/`Alembic`. `app/database.py` only auto-adds columns for SQLite; a
   real deployment should carry the same DDL through Alembic.
 
+## Client URL
+
+The backend listens on `0.0.0.0:8001`. Two ways in from the iPhone:
+
+* `https://your-host.tailnet.ts.net` — Tailscale serve proxies
+  443 to `127.0.0.1:8001` with a real TLS cert. Works on and off the LAN, no
+  ATS exception needed. This is the app's default. Re-create with
+  `tailscale serve --bg 8001`; inspect with `tailscale serve status`.
+* `http://<mac-lan-ip>:8001` — plain HTTP, LAN only. Requires the iOS
+  `NSLocalNetworkUsageDescription` permission to be granted (Settings →
+  Privacy & Security → Local Network) and a VPN that is not blocking LAN
+  traffic. ProtonVPN's firewall/kill switch has been observed dropping these
+  packets with no trace in the server log.
+
 ## Running it
 
 ```bash

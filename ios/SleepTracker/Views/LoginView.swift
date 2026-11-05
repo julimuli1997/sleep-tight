@@ -21,7 +21,7 @@ struct LoginView: View {
 
                 VStack(alignment: .leading, spacing: 6) {
                     Text("Backend URL").font(.caption).foregroundStyle(.secondary)
-                    TextField("http://192.0.2.10:8001", text: $apiURL).textFieldStyle(.roundedBorder).autocorrectionDisabled().textInputAutocapitalization(.never)
+                    TextField("https://your-host.tailnet.ts.net", text: $apiURL).textFieldStyle(.roundedBorder).autocorrectionDisabled().textInputAutocapitalization(.never)
                 }
                 .onAppear { if apiURL.isEmpty { apiURL = apiClient.apiBaseURL } }
 

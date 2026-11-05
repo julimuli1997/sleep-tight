@@ -9,9 +9,10 @@ final class APIClient: ObservableObject {
     private let session = URLSession.shared
 
     init() {
-        // Default points at the backend hosted on the Mac (see docs/analysis-worker.md).
-        // Override per device in Settings → Backend → API URL (persisted in Keychain).
-        apiBaseURL = KeychainHelper.loadAPIURL() ?? "http://192.0.2.10:8001"
+        // Default is the backend on the Mac, reached over the tailnet with a real
+        // TLS cert (tailscale serve 8001). Works on and off the LAN, and avoids
+        // ATS/cleartext issues. Override per device in Settings → Backend → API URL.
+        apiBaseURL = KeychainHelper.loadAPIURL() ?? "https://your-host.tailnet.ts.net"
         isAuthenticated = KeychainHelper.loadToken() != nil
     }
 
