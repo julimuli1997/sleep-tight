@@ -27,8 +27,11 @@ struct RecordingView: View {
                             Label("\(sessionManager.detectedEventCount)", systemImage: "waveform.badge.exclamationmark")
                                 .font(.title2.monospacedDigit())
                             Spacer()
-                            Label("\(sessionManager.motionSampleCount)", systemImage: "figure.walk.motion")
+                            // The measured value instead of a glyph: this is the level the
+                            // microphone is picking up right now, in dBFS.
+                            Text("\(dbText(sessionManager.currentLevel)) dB")
                                 .font(.title2.monospacedDigit())
+                                .foregroundStyle(levelColor(normalizeLevel(sessionManager.currentLevel)))
                             Spacer()
                             Label(levelLabel, systemImage: "speaker.wave.2")
                                 .font(.title2.monospacedDigit())
@@ -83,15 +86,23 @@ struct RecordingView: View {
     /// not the only feedback: "Quiet" only means something next to the floor.
     @ViewBuilder
     private var gateLine: some View {
-        if sessionManager.calibrationSecondsRemaining > 0 {
-            Label("Calibrating noise floor… \(sessionManager.calibrationSecondsRemaining)s", systemImage: "waveform.badge.mic")
-                .font(.caption).foregroundStyle(.secondary)
-        } else if let floor = sessionManager.noiseFloorDb {
-            Text("Noise floor \(dbText(floor)) dBFS · gate \(dbText(sessionManager.activeThreshold)) dBFS")
-                .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
-        } else {
-            Text("Gate \(dbText(sessionManager.activeThreshold)) dBFS (fixed)")
-                .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+        VStack(spacing: 2) {
+            if sessionManager.calibrationSecondsRemaining > 0 {
+                Label("Calibrating noise floor… \(sessionManager.calibrationSecondsRemaining)s", systemImage: "waveform.badge.mic")
+                    .font(.caption).foregroundStyle(.secondary)
+            } else if let floor = sessionManager.noiseFloorDb {
+                Text("Noise floor \(dbText(floor)) dBFS · gate \(dbText(sessionManager.activeThreshold)) dBFS")
+                    .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+            } else {
+                Text("Gate \(dbText(sessionManager.activeThreshold)) dBFS (fixed)")
+                    .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+            }
+            // Still visible, but no longer as a walking figure next to the dB value:
+            // the accelerometer count is not a level and does not belong in that slot.
+            if sessionManager.motionSampleCount > 0 {
+                Text("\(sessionManager.motionSampleCount) motion samples")
+                    .font(.caption2.monospacedDigit()).foregroundStyle(.tertiary)
+            }
         }
     }
 
