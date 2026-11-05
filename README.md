@@ -50,6 +50,7 @@ Was den Aufbau von „Audio-Recorder mit KI" unterscheidet:
 11. [Wenn etwas nicht geht](#11-wenn-etwas-nicht-geht)
 12. [Projektstruktur](#12-projektstruktur)
 13. [Bekannte Grenzen](#13-bekannte-grenzen)
+14. [Mit Hermes im Terminal auswerten](#14-mit-hermes-im-terminal-auswerten)
 
 ---
 
@@ -178,6 +179,53 @@ Dann **Save URL**, registrieren oder einloggen.
 >
 > Der eingebaute Default ist die Tailnet-Adresse des Entwickler-Macs. Auf deiner
 > eigenen Instanz also **einmal pro Gerät** anpassen.
+
+### Tailscale installieren
+
+Tailscale gibt jedem Gerät eine feste `100.x`-Adresse und einen `*.ts.net`-Namen
+mit echtem TLS-Zertifikat. Damit erreicht das iPhone dein Backend von überall —
+ohne Portfreigabe, ohne selbstsigniertes Zertifikat, ohne ATS-Ausnahme.
+
+| Gerät | Installation |
+|---|---|
+| macOS | App Store („Tailscale") oder Standalone von <https://tailscale.com/download/mac> |
+| iPhone | App Store: „Tailscale" |
+| Debian / Ubuntu | `curl -fsSL https://tailscale.com/install.sh \| sh` |
+
+Auf allen Geräten mit **demselben Konto** anmelden. Danach:
+
+```bash
+tailscale status        # welche Geräte im Tailnet sind
+tailscale ip -4         # eigene 100.x-Adresse
+```
+
+Einmalig im Admin-Konsol (<https://login.tailscale.com/admin/dns>) **MagicDNS und
+HTTPS-Zertifikate aktivieren** („Enable HTTPS"). Ohne das gibt es kein
+`*.ts.net`-Zertifikat, und `tailscale serve` bleibt bei HTTP.
+
+Backend im Tailnet veröffentlichen — auf dem Rechner, der das Backend fährt:
+
+```bash
+tailscale serve --bg 8001
+tailscale serve status
+# |-- / proxy http://127.0.0.1:8001
+```
+
+`--bg` ist wichtig: nur damit überlebt die Regel einen Reboot. Den Namen, den du
+in die App einträgst, liefert:
+
+```bash
+tailscale status --json | grep -m1 DNSName
+# "DNSName": "your-host.tailnet.ts.net."
+```
+
+Zwei Einschränkungen, die man erst merkt, wenn es nicht geht:
+
+* `tailscale serve` proxyt **nur auf `127.0.0.1`**. Läuft das Backend in einem
+  Container auf einem anderen Host, braucht es einen Forwarder oder Tailscale im
+  Container — siehe [`docs/deploy-proxmox.md`](docs/deploy-proxmox.md).
+* Der Tailnet-Name ist kein öffentlicher DNS-Eintrag. Geräte außerhalb deines
+  Tailnets (und ohne Tailscale) kommen nicht dran — genau das ist der Punkt.
 
 ---
 
@@ -379,3 +427,71 @@ install.sh               Deploy/Update auf Debian/Ubuntu
   nur eine Pipeline (gleicher Prompt, gleicher Validator, gleiche Tabelle).
 * **Kein `/metrics`.** Monitoring über `/health` und die `agent_runs`-Tabelle.
 * **Free-Apple-ID-Builds laufen nach 7 Tagen ab.**
+
+---
+
+## 14. Mit Hermes im Terminal auswerten
+
+[Hermes Agent](https://hermes-agent.nousresearch.com/docs/) ist ein Open-Source-
+Terminal-Agent (Nous Research), der Dateien und Shell benutzen kann. Damit kannst
+du deine Nächte in normaler Sprache abfragen, ohne in der App zu scrollen.
+Optional — die App funktioniert ohne.
+
+```bash
+curl -fsSL https://hermes-agent.nousresearch.com/install.sh | bash
+
+hermes setup      # Assistent: Provider + Modell + API-Key
+hermes model      # Modell/Provider wechseln
+hermes doctor     # prüft Installation, Provider, Tools
+hermes            # interaktiver Chat
+```
+
+Einzelaufruf ohne Chat (gut für Skripte und Cron):
+
+```bash
+hermes chat -q "Fasse die letzte Nacht aus der Sleep-Tracker-Datenbank zusammen"
+```
+
+Wo was liegt — und was **nicht** in die Config gehört:
+
+| Pfad | Inhalt |
+|---|---|
+| `~/.hermes/.env` | nur Secrets (API-Keys), `chmod 600` |
+| `~/.hermes/config.yaml` | Einstellungen, Modellwahl, Toolsets — keine Keys |
+| `~/.hermes/skills/` | gelernte Arbeitsabläufe |
+| `~/.hermes/state.db` | Sessions (SQLite + Volltextsuche) |
+
+Einstellungen ändert man mit `hermes config set <schlüssel> <wert>` statt per
+Editor — ein falscher Einzug in `config.yaml` legt sonst den laufenden Gateway
+lahm.
+
+### Zwei konkrete Abfragen für dieses Projekt
+
+**Direkt aus der Datenbank** (Hermes hat Shell-Zugriff, kein API-Token nötig):
+
+```bash
+hermes chat -q "Lies /var/lib/sleeptracker/sleep_tracker.db (Tabellen
+sleep_analyses und audio_events) und sag mir, wie sich quality_score über die
+letzten sieben Nächte entwickelt hat und welche Event-Typen zunehmen.
+Lokal liegt die Datei unter ./sleep_tracker.db im Projektordner."
+```
+
+**Über die API**, wenn die Instanz woanders läuft:
+
+```bash
+BASE=https://<host>.<tailnet>.ts.net
+TOKEN=$(curl -s -X POST $BASE/api/auth/token \
+  -d 'username=demo&password=supersecret123' \
+  | python3 -c 'import sys,json;print(json.load(sys.stdin)["access_token"])')
+
+hermes chat -q "Hole $BASE/api/sleep/sessions/1/analysis mit dem Header
+Authorization: Bearer $TOKEN und erklär mir die Findings im Klartext."
+```
+
+Nützlich beim Debuggen: Hermes kann sich die Rohdaten selbst holen, statt dass du
+JSON von Hand durch die Gegend kopierst.
+
+```bash
+hermes chat -q "Warum hat Session 3 keine Analyse? Prüfe den Status in der DB
+und die letzten Zeilen in journalctl -u sleeptracker."
+```

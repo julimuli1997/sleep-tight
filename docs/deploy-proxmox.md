@@ -349,11 +349,17 @@ Zertifikat, kein ATS-Sonderfall. Das iPhone ist im selben Tailnet, also reicht
 dort die URL in der App (§10).
 
 In einem **unprivilegierten LXC** scheitert `tailscale up` ohne TUN-Device. Dann
-entweder (a) eine VM nehmen, (b) auf dem Proxmox-Host `tailscale serve` laufen
-lassen und auf die Container-IP zeigen — `tailscale serve --bg http://<lxc-ip>:8001`;
-ob deine Tailscale-Version ein Nicht-localhost-Upstream akzeptiert, mit
-`tailscale serve status` prüfen und im Zweifel einen kleinen nginx dazwischen
-setzen — oder (c) TUN durchreichen:
+entweder (a) eine VM nehmen, (b) Tailscale auf dem Proxmox-Host laufen lassen und
+dort einen Forwarder auf `127.0.0.1:8001` einrichten — `tailscale serve` proxyt
+**ausschließlich auf `127.0.0.1`**, ein Container-IP-Upstream ist nicht erlaubt:
+
+```bash
+# auf dem Host: 127.0.0.1:8001 -> Container
+socat TCP-LISTEN:8001,bind=127.0.0.1,fork,reuseaddr TCP:192.0.2.11:8001
+tailscale serve --bg 8001
+```
+
+— oder (c) TUN durchreichen:
 
 ```bash
 # im Container-Config auf dem Host (/etc/pve/lxc/<id>.conf)
