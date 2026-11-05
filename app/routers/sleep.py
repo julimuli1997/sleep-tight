@@ -1,4 +1,4 @@
-"""Sleep session router: create sessions, upload events+audio, list/detail, analyze."""
+"""Sleep session router: create sessions, upload events+audio, motion data, list/detail, analyze."""
 
 import uuid
 from datetime import datetime
@@ -11,9 +11,10 @@ from sqlalchemy.orm import selectinload
 from app.core.config import settings
 from app.core.security import get_current_active_user
 from app.database import get_db
-from app.models import AudioEvent, SleepAnalysis, SleepSession, User
+from app.models import AudioEvent, MotionSample, SleepAnalysis, SleepSession, User
 from app.schemas import (
     AudioEventOut,
+    MotionBatchCreate,
     SleepSessionCreate,
     SleepSessionOut,
     SleepSessionSummary,
@@ -116,6 +117,7 @@ async def upload_event(
         raise HTTPException(status_code=400, detail="Empty audio file")
     filepath.write_bytes(content)
 
+
     try:
         ts = datetime.fromisoformat(occurred_at)
     except ValueError:
@@ -132,6 +134,42 @@ async def upload_event(
     await db.commit()
     await db.refresh(event)
     return event
+
+
+@router.post("/{session_id}/motion", status_code=status.HTTP_201_CREATED)
+async def upload_motion_data(
+    session_id: int,
+    payload: MotionBatchCreate,
+    current_user: User = Depends(get_current_active_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Batch upload accelerometer samples for sleep phase analysis (Phase 3)."""
+    result = await db.execute(
+        select(SleepSession).where(SleepSession.id == session_id, SleepSession.user_id == current_user.id)
+    )
+    session = result.scalar_one_or_none()
+    if not session:
+        raise HTTPException(status_code=404, detail="Sleep session not found")
+
+    import math
+
+    samples = []
+    for s in payload.samples:
+        magnitude = math.sqrt(s.acc_x**2 + s.acc_y**2 + s.acc_z**2) - 1.0
+        samples.append(MotionSample(
+            session_id=session_id,
+            timestamp=s.timestamp,
+            acc_x=s.acc_x,
+            acc_y=s.acc_y,
+            acc_z=s.acc_z,
+            magnitude=round(magnitude, 6),
+        ))
+
+    db.add_all(samples)
+    await db.commit()
+
+
+    return {"session_id": session_id, "samples_uploaded": len(samples)}
 
 
 @router.post("/{session_id}/analyze", status_code=status.HTTP_202_ACCEPTED)
@@ -172,6 +210,7 @@ async def trigger_analysis(
     session.status = "analyzed"
     await db.commit()
 
+
     return {
         "session_id": session.id,
         "started_at": session.started_at.isoformat(),
@@ -186,10 +225,10 @@ async def get_analysis(
     current_user: User = Depends(get_current_active_user),
     db: AsyncSession = Depends(get_db),
 ):
-    """Get the transcribed events for a session — used by Hermes to analyze."""
+    """Get the transcribed events + motion data for a session — used by Hermes to analyze."""
     result = await db.execute(
         select(SleepSession)
-        .options(selectinload(SleepSession.events))
+        .options(selectinload(SleepSession.events), selectinload(SleepSession.motion_samples))
         .where(SleepSession.id == session_id, SleepSession.user_id == current_user.id)
     )
     session = result.scalar_one_or_none()
@@ -213,6 +252,16 @@ async def get_analysis(
         "ended_at": session.ended_at.isoformat() if session.ended_at else None,
         "status": session.status,
         "events": events_data,
+        "motion_samples": [
+            {
+                "timestamp": ms.timestamp.isoformat(),
+                "acc_x": ms.acc_x,
+                "acc_y": ms.acc_y,
+                "acc_z": ms.acc_z,
+                "magnitude": ms.magnitude,
+            }
+            for ms in sorted(session.motion_samples, key=lambda m: m.timestamp)
+        ] if session.motion_samples else [],
     }
 
 
@@ -252,7 +301,7 @@ async def delete_session(
 ):
     result = await db.execute(
         select(SleepSession)
-        .options(selectinload(SleepSession.events))
+        .options(selectinload(SleepSession.events), selectinload(SleepSession.motion_samples))
         .where(SleepSession.id == session_id, SleepSession.user_id == current_user.id)
     )
     session = result.scalar_one_or_none()

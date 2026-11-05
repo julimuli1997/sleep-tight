@@ -46,6 +46,28 @@ class AudioEventOut(BaseModel):
     transcript: str | None
 
 
+# --- Motion (Phase 3) ---
+class MotionSampleCreate(BaseModel):
+    timestamp: datetime
+    acc_x: float
+    acc_y: float
+    acc_z: float
+
+
+class MotionBatchCreate(BaseModel):
+    samples: list[MotionSampleCreate] = Field(min_length=1, max_length=5000)
+
+
+class MotionSampleOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    timestamp: datetime
+    acc_x: float
+    acc_y: float
+    acc_z: float
+    magnitude: float
+
+
 # --- Sleep sessions ---
 class SleepSessionCreate(BaseModel):
     started_at: datetime

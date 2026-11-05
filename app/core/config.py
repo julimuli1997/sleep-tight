@@ -19,8 +19,10 @@ class Settings(BaseSettings):
     ALGORITHM: str = "HS256"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 60
 
-    # OpenAI (for Whisper transcription + LLM analysis)
-    OPENAI_API_KEY: str | None = None
+    # Whisper model for local transcription (faster-whisper)
+    WHISPER_MODEL: str = "base"  # tiny, base, small, medium, large-v3
+    WHISPER_DEVICE: str = "cpu"  # cpu or auto
+    WHISPER_COMPUTE_TYPE: str = "int8"  # int8, float16, float32
 
     # Audio clip storage
     STORAGE_DIR: str = "./storage"

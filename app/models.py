@@ -2,7 +2,7 @@
 
 from datetime import datetime, timezone
 
-from sqlalchemy import Boolean, Column, DateTime, ForeignKey, Integer, String, Text, func
+from sqlalchemy import Boolean, Column, DateTime, Float, ForeignKey, Integer, String, Text, func
 from sqlalchemy.orm import relationship
 
 from app.database import Base
@@ -35,6 +35,7 @@ class SleepSession(Base):
 
     user = relationship("User", back_populates="sleep_sessions", lazy="selectin")
     events = relationship("AudioEvent", back_populates="session", cascade="all, delete-orphan", lazy="selectin")
+    motion_samples = relationship("MotionSample", back_populates="session", cascade="all, delete-orphan", lazy="selectin")
     analysis = relationship("SleepAnalysis", back_populates="session", uselist=False, cascade="all, delete-orphan", lazy="selectin")
 
 
@@ -55,6 +56,23 @@ class AudioEvent(Base):
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 
     session = relationship("SleepSession", back_populates="events", lazy="selectin")
+
+
+class MotionSample(Base):
+    """Accelerometer sample for sleep phase analysis (Phase 3)."""
+    __tablename__ = "motion_samples"
+
+    id = Column(Integer, primary_key=True, index=True)
+    session_id = Column(Integer, ForeignKey("sleep_sessions.id", ondelete="CASCADE"), nullable=False)
+    timestamp = Column(DateTime(timezone=True), nullable=False)
+    acc_x = Column(Float, nullable=False)
+    acc_y = Column(Float, nullable=False)
+    acc_z = Column(Float, nullable=False)
+    # Pre-computed magnitude: sqrt(x^2 + y^2 + z^2) - 1 (deviation from gravity)
+    magnitude = Column(Float, nullable=False)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+
+    session = relationship("SleepSession", back_populates="motion_samples", lazy="selectin")
 
 
 class SleepAnalysis(Base):

@@ -1,4 +1,4 @@
-"""Smoke test: register, login, create session, upload event, list, analyze."""
+"""Smoke test: register, login, create session, upload event, motion data, list, analyze."""
 
 import io
 from datetime import datetime, timezone
@@ -83,3 +83,36 @@ def _run_full_flow(client: TestClient):
 
     r = client.get("/api/sleep/sessions", headers=headers)
     assert len(r.json()) == 0
+
+
+def test_motion_upload():
+    with TestClient(app) as client:
+        _run_motion_test(client)
+
+
+def _run_motion_test(client: TestClient):
+    client.post("/api/auth/register", json={
+        "username": "motion_user",
+        "email": "motion@test.com",
+        "password": "supersecret123",
+    })
+    r = client.post("/api/auth/token", data={"username": "motion_user", "password": "supersecret123"})
+    headers = {"Authorization": f"Bearer {r.json()['access_token']}"}
+
+    now = datetime.now(timezone.utc).isoformat()
+    r = client.post("/api/sleep/sessions", json={"started_at": now, "ended_at": now}, headers=headers)
+    session_id = r.json()["id"]
+
+    r = client.post(f"/api/sleep/sessions/{session_id}/motion", json={
+        "samples": [
+            {"timestamp": now, "acc_x": 0.01, "acc_y": -0.02, "acc_z": 1.01},
+            {"timestamp": now, "acc_x": 0.15, "acc_y": 0.03, "acc_z": 0.98},
+            {"timestamp": now, "acc_x": -0.05, "acc_y": 0.1, "acc_z": 1.02},
+        ]
+    }, headers=headers)
+    assert r.status_code == 201, r.text
+    assert r.json()["samples_uploaded"] == 3
+
+    r = client.get(f"/api/sleep/sessions/{session_id}/analysis", headers=headers)
+    assert r.status_code == 200
+    assert len(r.json()["motion_samples"]) == 3
