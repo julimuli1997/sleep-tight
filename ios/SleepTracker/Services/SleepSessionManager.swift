@@ -148,7 +148,9 @@ final class SleepSessionManager: ObservableObject {
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .iso8601
         if let data = try? encoder.encode(savedSessions) {
-            try? data.write(to: fileURL)
+            // Atomic: a crash mid-write would otherwise leave truncated JSON, and
+            // the next launch would silently drop every saved session.
+            try? data.write(to: fileURL, options: .atomic)
         }
     }
 

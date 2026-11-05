@@ -15,7 +15,7 @@ final class APIClient: ObservableObject {
     /// Without this, an expired token shows up as "the server is rejecting my
     /// messages" on every screen while the uploads had already gone through.
     func perform(_ request: URLRequest) async throws -> (Data, URLResponse) {
-        let (data, response) = try await perform(request)
+        let (data, response) = try await session.data(for: request)
         if let http = response as? HTTPURLResponse, http.statusCode == 401 {
             logout()
         }

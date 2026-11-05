@@ -140,6 +140,7 @@ scripts/ios.sh doctor     # Xcode, Zertifikat, Profil-Ablauf, Team-Mismatch, Ger
 scripts/ios.sh build      # Simulator-Build, ~23 s wenn warm
 scripts/ios.sh run        # bauen + installieren + starten
 scripts/ios.sh device     # aufs angeschlossene iPhone, mit Konsolen-Ausgabe
+scripts/ios.sh smoke      # APIClient gegen den laufenden Server: Upload, Analyse, Download
 scripts/ios.sh symbols    # prüft alle SF-Symbol-Namen vor dem Build
 ```
 
