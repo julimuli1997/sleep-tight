@@ -9,6 +9,9 @@ final class SleepSessionManager: ObservableObject {
     @Published var isRecording = false
     @Published var detectedEventCount = 0
     @Published var currentLevel: Float = -160
+    @Published var noiseFloorDb: Float?
+    @Published var activeThreshold: Float = -35
+    @Published var calibrationSecondsRemaining = 0
     @Published var motionSampleCount = 0
     @Published var savedSessions: [SleepSession] = []
     @Published var uploadStatus: UploadStatus = .idle
@@ -38,6 +41,9 @@ final class SleepSessionManager: ObservableObject {
         detector.$isRecording.receive(on: DispatchQueue.main).assign(to: &$isRecording)
         detector.$detectedEventCount.receive(on: DispatchQueue.main).assign(to: &$detectedEventCount)
         detector.$currentLevel.receive(on: DispatchQueue.main).assign(to: &$currentLevel)
+        detector.$noiseFloorDb.receive(on: DispatchQueue.main).assign(to: &$noiseFloorDb)
+        detector.$activeThreshold.receive(on: DispatchQueue.main).assign(to: &$activeThreshold)
+        detector.$calibrationSecondsRemaining.receive(on: DispatchQueue.main).assign(to: &$calibrationSecondsRemaining)
         motionTracker.$sampleCount.receive(on: DispatchQueue.main).assign(to: &$motionSampleCount)
     }
 

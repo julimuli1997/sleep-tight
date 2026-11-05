@@ -40,6 +40,7 @@ struct RecordingView: View {
                                 RoundedRectangle(cornerRadius: 4).fill(levelColor(normalized)).frame(width: geo.size.width * normalized)
                             }
                         }.frame(height: 8).padding(.horizontal, 40)
+                        gateLine
                     }
                 }
 
@@ -78,8 +79,36 @@ struct RecordingView: View {
         .padding().background(.regularMaterial).clipShape(RoundedRectangle(cornerRadius: 16)).padding(.horizontal, 24)
     }
 
+    /// Calibration state and the numbers behind the gate, so the level bar is
+    /// not the only feedback: "Quiet" only means something next to the floor.
+    @ViewBuilder
+    private var gateLine: some View {
+        if sessionManager.calibrationSecondsRemaining > 0 {
+            Label("Calibrating noise floor… \(sessionManager.calibrationSecondsRemaining)s", systemImage: "waveform.badge.mic")
+                .font(.caption).foregroundStyle(.secondary)
+        } else if let floor = sessionManager.noiseFloorDb {
+            Text("Noise floor \(dbText(floor)) dBFS · gate \(dbText(sessionManager.activeThreshold)) dBFS")
+                .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+        } else {
+            Text("Gate \(dbText(sessionManager.activeThreshold)) dBFS (fixed)")
+                .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+        }
+    }
+
+    private func dbText(_ value: Float) -> String {
+        String(format: "%.0f", value)
+    }
+
+    /// Bands are relative to the measured floor once it exists: the gate sits 8 dB
+    /// above it, so "Quiet" is exactly the range that will not trigger an event.
     private var levelLabel: String {
         let db = sessionManager.currentLevel
+        if let floor = sessionManager.noiseFloorDb {
+            if db < floor + 2 { return "Silent" }
+            if db < floor + 8 { return "Quiet" }
+            if db < floor + 20 { return "Moderate" }
+            return "Loud"
+        }
         if db < -60 { return "Silent" }
         if db < -35 { return "Quiet" }
         if db < -15 { return "Moderate" }
@@ -87,8 +116,16 @@ struct RecordingView: View {
     }
 
     private func normalizeLevel(_ db: Float) -> CGFloat {
-        let clamped = max(-60, min(0, db))
-        return CGFloat((clamped + 60) / 60)
+        // Before calibration: fixed -60…0 dBFS scale. Afterwards: floor-6 … +30, so
+        // the bar actually moves instead of sitting near zero all night.
+        guard let floor = sessionManager.noiseFloorDb else {
+            let clamped = max(-60, min(0, db))
+            return CGFloat((clamped + 60) / 60)
+        }
+        let low = floor - 6
+        let high = low + 36
+        let clamped = max(low, min(high, db))
+        return CGFloat((clamped - low) / (high - low))
     }
 
     private func levelColor(_ value: CGFloat) -> Color {

@@ -8,11 +8,26 @@ final class AudioEventDetector: NSObject, ObservableObject {
     @Published var currentLevel: Float = -160
     @Published var detectedEventCount = 0
     @Published var lastEventType: String = "—"
+    /// Measured ambient level, nil until calibration finished.
+    @Published private(set) var noiseFloorDb: Float?
+    /// The gate currently in force. Equals `threshold` until calibration ends.
+    @Published private(set) var activeThreshold: Float = -35
+    /// 1 means calibrated (or adaptive off); below that, seconds remaining.
+    @Published private(set) var calibrationSecondsRemaining: Int = 0
 
+    /// Fallback gate: used while calibrating and when `adaptiveGate` is off.
     var threshold: Float = -35.0
+    /// Measure the room for `calibrationDuration`, then gate `gateMarginDb` above it.
+    var adaptiveGate: Bool = true
+    var calibrationDuration: TimeInterval = 60
+    var gateMarginDb: Float = 8.0
     var minEventDuration: TimeInterval = 2.0
     var silenceGap: TimeInterval = 5.0
     var clipDuration: TimeInterval = 30.0
+
+    private let estimator = NoiseFloorEstimator()
+    private var calibrationSamples: [Float] = []
+    private var calibratedGate: Float?
 
     private var recorder: AVAudioRecorder?
     private var levelTimer: Timer?
@@ -50,10 +65,45 @@ final class AudioEventDetector: NSObject, ObservableObject {
         isRecording = true
         detectedEvents = []
         detectedEventCount = 0
+        calibrationSamples = []
+        calibratedGate = nil
+        noiseFloorDb = nil
+        activeThreshold = threshold
+        calibrationSecondsRemaining = adaptiveGate ? Int(calibrationDuration.rounded()) : 0
         levelTimer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in
             self?.checkLevel()
         }
         RunLoop.current.add(levelTimer!, forMode: .common)
+    }
+
+    /// The gate in force right now: the calibrated one once it exists.
+    private var effectiveGate: Float {
+        (adaptiveGate ? calibratedGate : nil) ?? threshold
+    }
+
+    /// Collects ambient samples for the first `calibrationDuration` seconds, then
+    /// fixes the gate at the measured floor plus the margin.
+    private func calibrate(level: Float, now: Date) {
+        guard let start = sessionStartTime else { return }
+        calibrationSamples.append(level)
+        let remaining = calibrationDuration - now.timeIntervalSince(start)
+        if remaining > 0 {
+            DispatchQueue.main.async { self.calibrationSecondsRemaining = Int(remaining.rounded(.up)) }
+            return
+        }
+        calibrationSecondsRemaining = 0
+        guard let floor = NoiseFloorEstimator.median(calibrationSamples) else {
+            // Nothing usable (mic muted the whole window): keep the fallback gate.
+            calibrationSamples = []
+            return
+        }
+        let gate = estimator.gate(forFloor: floor, marginDb: gateMarginDb)
+        calibrationSamples = []
+        calibratedGate = gate
+        DispatchQueue.main.async {
+            self.noiseFloorDb = floor
+            self.activeThreshold = gate
+        }
     }
 
     func stopRecording() -> (URL?, [DetectedEvent]) {
@@ -71,6 +121,8 @@ final class AudioEventDetector: NSObject, ObservableObject {
         eventStartTime = nil
         lastSoundTime = nil
         isRecording = false
+        calibrationSamples = []
+        calibrationSecondsRemaining = 0
         return (continuousFileURL, detectedEvents)
     }
 
@@ -81,7 +133,10 @@ final class AudioEventDetector: NSObject, ObservableObject {
         let peak = recorder.peakPower(forChannel: 0)
         let now = Date()
         DispatchQueue.main.async { self.currentLevel = level }
-        if level > threshold {
+        if adaptiveGate, calibratedGate == nil {
+            calibrate(level: level, now: now)
+        }
+        if level > effectiveGate {
             if eventStartTime == nil {
                 eventStartTime = now
                 peakLevelDuringEvent = peak
