@@ -67,7 +67,7 @@ struct RecordingView: View {
             case .uploading(let progress):
                 VStack(spacing: 8) { ProgressView(value: progress); Text("Uploading... \(Int(progress * 100))%").font(.caption).foregroundStyle(.secondary) }
             case .success:
-                Label("Uploaded — ask Hermes to analyze", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
+                Label("Uploaded — analysis started on the backend", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
             case .failed(let msg):
                 VStack(spacing: 4) {
                     Label("Upload failed", systemImage: "xmark.circle.fill").foregroundStyle(.red)

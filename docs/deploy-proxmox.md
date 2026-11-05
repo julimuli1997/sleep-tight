@@ -603,7 +603,7 @@ ein weiterer Grund, für Postgres irgendwann Alembic einzuführen.
 - [ ] `ufw` aktiv; Port 8001 **nicht** öffentlich (nur Tailnet oder Caddy)
 - [ ] `unattended-upgrades` installiert
 - [ ] Tailscale-ACL: wer im Tailnet ist, sieht die API — Geräte prüfen
-- [ ] `ANALYSIS_API_KEY` getrennt vom Hermes-Key (eigener Key, eigener Verbrauch)
+- [ ] `ANALYSIS_API_KEY` als eigenen Key anlegen (nicht den Key einer anderen Anwendung wiederverwenden — eigener Verbrauch, eigene Sperre)
 - [ ] Backups getestet, nicht nur eingerichtet: einmal DB zurückkopieren und Start prüfen
 - [ ] Bei Verdacht auf Kompromittierung: `SECRET_KEY` rotieren (loggt alle aus,
       Provider-Keys müssen neu eingetragen werden) und Provider-Key beim Anbieter

@@ -435,7 +435,11 @@ install.sh               Deploy/Update auf Debian/Ubuntu
 [Hermes Agent](https://hermes-agent.nousresearch.com/docs/) ist ein Open-Source-
 Terminal-Agent (Nous Research), der Dateien und Shell benutzen kann. Damit kannst
 du deine Nächte in normaler Sprache abfragen, ohne in der App zu scrollen.
-Optional — die App funktioniert ohne.
+
+**Für den Betrieb ist Hermes nicht nötig.** Die Analyse läuft komplett im Backend:
+die App lädt hoch, ruft `/analyze` auf, und der Worker schickt *einen* Aufruf an
+deinen Provider. Hermes ist nur die bequemste Art, an die gespeicherten Daten zu
+kommen — nichts in der Pipeline hängt daran.
 
 ```bash
 curl -fsSL https://hermes-agent.nousresearch.com/install.sh | bash
