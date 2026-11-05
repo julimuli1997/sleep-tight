@@ -125,6 +125,24 @@ final class APIClient: ObservableObject {
         let (_, _) = try await session.data(for: req)
     }
 
+    func uploadMotionData(sessionID: Int, samples: [MotionSampleData]) async throws {
+        let url = URL(string: "\(apiBaseURL)/api/sleep/sessions/\(sessionID)/motion")!
+        var req = try authenticatedRequest(url: url, method: "POST")
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        let payload: [String: Any] = [
+            "samples": samples.map { s in
+                [
+                    "timestamp": iso8601(s.timestamp),
+                    "acc_x": s.accX,
+                    "acc_y": s.accY,
+                    "acc_z": s.accZ,
+                ]
+            }
+        ]
+        req.httpBody = try JSONSerialization.data(withJSONObject: payload)
+        let (_, _) = try await session.data(for: req)
+    }
+
     private func authenticatedRequest(url: URL, method: String) throws -> URLRequest {
         var req = URLRequest(url: url)
         req.httpMethod = method

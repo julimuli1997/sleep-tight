@@ -10,6 +10,7 @@ struct AudioEvent: Identifiable, Codable {
     var remoteID: Int?
     var transcript: String?
 
+
     init(
         id: UUID = UUID(),
         occurredAt: Date,
@@ -36,7 +37,9 @@ struct SleepSession: Identifiable, Codable {
     var endedAt: Date?
     var status: String
     var events: [AudioEvent]
+    var motionSamples: [MotionSampleData]
     var remoteID: Int?
+
 
     init(
         id: UUID = UUID(),
@@ -44,6 +47,7 @@ struct SleepSession: Identifiable, Codable {
         endedAt: Date? = nil,
         status: String = "recording",
         events: [AudioEvent] = [],
+        motionSamples: [MotionSampleData] = [],
         remoteID: Int? = nil
     ) {
         self.id = id
@@ -51,11 +55,34 @@ struct SleepSession: Identifiable, Codable {
         self.endedAt = endedAt
         self.status = status
         self.events = events
+        self.motionSamples = motionSamples
         self.remoteID = remoteID
     }
 
     var durationMinutes: Double {
         guard let ended = endedAt else { return 0 }
         return ended.timeIntervalSince(startedAt) / 60
+    }
+}
+
+/// Accelerometer sample for sleep phase analysis (Phase 3).
+struct MotionSampleData: Identifiable, Codable {
+    let id: UUID
+    let timestamp: Date
+    let accX: Double
+    let accY: Double
+    let accZ: Double
+
+    init(id: UUID = UUID(), timestamp: Date, accX: Double, accY: Double, accZ: Double) {
+        self.id = id
+        self.timestamp = timestamp
+        self.accX = accX
+        self.accY = accY
+        self.accZ = accZ
+    }
+
+    /// Deviation from gravity (1G). Higher = more movement.
+    var magnitude: Double {
+        sqrt(accX * accX + accY * accY + accZ * accZ) - 1.0
     }
 }

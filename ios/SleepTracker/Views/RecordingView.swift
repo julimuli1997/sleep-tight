@@ -20,13 +20,20 @@ struct RecordingView: View {
                 }
                 .onTapGesture { if sessionManager.isRecording { sessionManager.stopSession() } else { sessionManager.startSession() } }
 
+
                 if sessionManager.isRecording {
                     VStack(spacing: 12) {
                         HStack {
-                            Label("\(sessionManager.detectedEventCount)", systemImage: "waveform.badge.exclamationmark").font(.title2.monospacedDigit())
+                            Label("\(sessionManager.detectedEventCount)", systemImage: "waveform.badge.exclamationmark")
+                                .font(.title2.monospacedDigit())
                             Spacer()
-                            Label(levelLabel, systemImage: "speaker.wave.2").font(.title2.monospacedDigit())
-                        }.padding(.horizontal, 40)
+                            Label("\(sessionManager.motionSampleCount)", systemImage: "figure.sleep")
+                                .font(.title2.monospacedDigit())
+                            Spacer()
+                            Label(levelLabel, systemImage: "speaker.wave.2")
+                                .font(.title2.monospacedDigit())
+                        }
+                        .padding(.horizontal, 40)
                         GeometryReader { geo in
                             RoundedRectangle(cornerRadius: 4).fill(.gray.opacity(0.2)).overlay(alignment: .leading) {
                                 let normalized = normalizeLevel(sessionManager.currentLevel)
@@ -34,7 +41,6 @@ struct RecordingView: View {
                             }
                         }.frame(height: 8).padding(.horizontal, 40)
                     }
-                }
 
                 if let lastSession = sessionManager.savedSessions.first, lastSession.status == "ready_to_upload" || sessionManager.uploadStatus != .idle {
                     uploadCard(for: lastSession)

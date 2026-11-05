@@ -9,9 +9,11 @@ final class SleepSessionManager: ObservableObject {
     @Published var isRecording = false
     @Published var detectedEventCount = 0
     @Published var currentLevel: Float = -160
+    @Published var motionSampleCount = 0
     @Published var savedSessions: [SleepSession] = []
     @Published var uploadStatus: UploadStatus = .idle
     @Published var errorMessage: String?
+
 
     enum UploadStatus: Equatable {
         case idle
@@ -21,6 +23,7 @@ final class SleepSessionManager: ObservableObject {
     }
 
     private let detector = AudioEventDetector()
+    private let motionTracker = MotionTracker()
     private var cancellables = Set<AnyCancellable>()
 
     private var storageDir: URL {
@@ -35,11 +38,13 @@ final class SleepSessionManager: ObservableObject {
         detector.$isRecording.receive(on: DispatchQueue.main).assign(to: &$isRecording)
         detector.$detectedEventCount.receive(on: DispatchQueue.main).assign(to: &$detectedEventCount)
         detector.$currentLevel.receive(on: DispatchQueue.main).assign(to: &$currentLevel)
+        motionTracker.$sampleCount.receive(on: DispatchQueue.main).assign(to: &$motionSampleCount)
     }
 
     func startSession() {
         do {
             try detector.startRecording()
+            motionTracker.startTracking()
             currentSession = SleepSession(startedAt: Date())
             errorMessage = nil
         } catch {
@@ -49,9 +54,13 @@ final class SleepSessionManager: ObservableObject {
 
     func stopSession() {
         let (continuousURL, events) = detector.stopRecording()
+        let motionSamples = motionTracker.stopTracking()
         guard var session = currentSession else { return }
         session.endedAt = Date()
         session.status = "recorded"
+        session.motionSamples = motionSamples.map { s in
+            MotionSampleData(timestamp: s.timestamp, accX: s.accX, accY: s.accY, accZ: s.accZ)
+        }
         Task {
             if let continuousURL = continuousURL, !events.isEmpty {
                 let audioEvents = await detector.extractClips(from: continuousURL, events: events, outputDir: storageDir)
@@ -82,6 +91,9 @@ final class SleepSessionManager: ObservableObject {
                 uploadStatus = .uploading(progress: progress)
             }
             uploadStatus = .uploading(progress: 0.9)
+            if !session.motionSamples.isEmpty {
+                try await apiClient.uploadMotionData(sessionID: remoteSessionID, samples: session.motionSamples)
+            }
             try await apiClient.triggerAnalysis(sessionID: remoteSessionID)
             if let sessionIndex = savedSessions.firstIndex(where: { $0.id == session.id }) {
                 savedSessions[sessionIndex].remoteID = remoteSessionID
@@ -89,10 +101,7 @@ final class SleepSessionManager: ObservableObject {
                 saveSessions()
             }
             uploadStatus = .success
-            Task {
-                try? await Task.sleep(nanoseconds: 3_000_000_000)
-                uploadStatus = .idle
-            }
+            Task { try? await Task.sleep(nanoseconds: 3_000_000_000); uploadStatus = .idle }
         } catch {
             uploadStatus = .failed(error.localizedDescription)
         }
