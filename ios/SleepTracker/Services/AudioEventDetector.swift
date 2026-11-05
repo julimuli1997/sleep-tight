@@ -46,8 +46,8 @@ final class AudioEventDetector: NSObject, ObservableObject {
         var eventType: String
     }
 
-    func startRecording() throws {
-        try AudioSessionController.shared.beginRecording()
+    func startRecording() async throws {
+        try await AudioSessionController.shared.beginRecording()
         let dir = FileManager.default.temporaryDirectory
         let url = dir.appendingPathComponent("sleep_continuous_\(Date().timeIntervalSince1970).m4a")
         continuousFileURL = url

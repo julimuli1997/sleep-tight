@@ -31,7 +31,7 @@ final class ClipPlayer: ObservableObject {
 
     // MARK: - Loading
 
-    func load(url: URL, eventID: UUID, autoplay: Bool) {
+    func load(url: URL, eventID: UUID, autoplay: Bool) async {
         teardown()
         let item = AVPlayerItem(url: url)
         let player = AVPlayer(playerItem: item)
@@ -72,15 +72,15 @@ final class ClipPlayer: ObservableObject {
             }
         }
 
-        if autoplay { play() }
+        if autoplay { await play() }
     }
 
     // MARK: - Transport
 
-    func play() {
+    func play() async {
         guard let player else { return }
         do {
-            try audioSession.beginPlayback()
+            try await audioSession.beginPlayback()
         } catch {
             errorMessage = "Could not start playback: \(error.localizedDescription)"
             return
@@ -105,8 +105,8 @@ final class ClipPlayer: ObservableObject {
         isPlaying = false
     }
 
-    func toggle() {
-        isPlaying ? pause() : play()
+    func toggle() async {
+        if isPlaying { pause() } else { await play() }
     }
 
     func seek(to seconds: TimeInterval, resume: Bool = true) {
@@ -119,7 +119,7 @@ final class ClipPlayer: ObservableObject {
         )
         position = clamped
         if resume, wantsPlayback, !isPlaying {
-            play()
+            Task { await play() }
         }
     }
 

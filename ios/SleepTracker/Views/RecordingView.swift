@@ -18,7 +18,7 @@ struct RecordingView: View {
                         Text(sessionManager.isRecording ? "Recording" : "Ready").font(.headline).foregroundStyle(.secondary)
                     }
                 }
-                .onTapGesture { if sessionManager.isRecording { sessionManager.stopSession() } else { sessionManager.startSession() } }
+                .onTapGesture { if sessionManager.isRecording { sessionManager.stopSession() } else { Task { await sessionManager.startSession() } } }
 
 
                 if sessionManager.isRecording {
@@ -27,7 +27,7 @@ struct RecordingView: View {
                             Label("\(sessionManager.detectedEventCount)", systemImage: "waveform.badge.exclamationmark")
                                 .font(.title2.monospacedDigit())
                             Spacer()
-                            Label("\(sessionManager.motionSampleCount)", systemImage: "figure.sleep")
+                            Label("\(sessionManager.motionSampleCount)", systemImage: "figure.walk.motion")
                                 .font(.title2.monospacedDigit())
                             Spacer()
                             Label(levelLabel, systemImage: "speaker.wave.2")

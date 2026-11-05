@@ -50,9 +50,9 @@ final class SleepSessionManager: ObservableObject {
         motionTracker.$sampleCount.receive(on: DispatchQueue.main).assign(to: &$motionSampleCount)
     }
 
-    func startSession() {
+    func startSession() async {
         do {
-            try detector.startRecording()
+            try await detector.startRecording()
             motionTracker.startTracking()
             currentSession = SleepSession(startedAt: Date())
             errorMessage = nil

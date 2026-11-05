@@ -51,34 +51,44 @@ final class AudioSessionController: ObservableObject {
 
     /// Recording keeps the original options: mixing lets an alarm through, and
     /// ducking keeps it audible instead of silencing it for eight hours.
-    func beginRecording() throws {
+    func beginRecording() async throws {
         if mode == .playback { deactivate() }
         try session.setCategory(
             .playAndRecord,
             mode: .default,
             options: [.mixWithOthers, .allowAirPlay, .duckOthers]
         )
-        try session.setActive(true)
+        try await activate()
         mode = .recording
     }
 
     /// Replay is exclusive `.playback`: at night the recording should not fight
     /// with whatever else is playing, and `.spokenAudio` keeps the route sane
     /// (speaker, not the earpiece the last call left behind).
-    func beginPlayback() throws {
+    func beginPlayback() async throws {
         // Never steal the session from an in-flight recording.
         guard mode != .recording else { return }
         try session.setCategory(.playback, mode: .spokenAudio, options: [])
-        try session.setActive(true)
+        try await activate()
         mode = .playback
+    }
+
+    /// Asynchronous on purpose. The synchronous `setActive` blocks the caller
+    /// while CoreAudio talks to the hardware, and the runtime says so out loud:
+    /// "This method can lead to UI unresponsiveness if called on the main
+    /// thread." Everything here is main-actor, so the async variant is required.
+    private func activate() async throws {
+        try await session.setActive(true)
     }
 
     func deactivate() {
         guard mode != .idle else { return }
-        try? session.setActive(false, options: .notifyOthersOnDeactivation)
         mode = .idle
         isInterrupted = false
         shouldResumeAfterInterruption = false
+        // Callers are sync (AVPlayer end-of-item, timer expiry, view teardown) and
+        // nothing after this depends on the session being down, so the hop is fine.
+        Task { try? await session.setActive(false, options: .notifyOthersOnDeactivation) }
     }
 
     // MARK: - Notifications

@@ -50,7 +50,7 @@ final class ClipPlaybackController: ObservableObject {
                     if self.player.isPlaying { self.player.pauseForInterruption() }
                     self.timer.pause()
                 } else if self.wasPlayingBeforeInterruption, self.audioSession.shouldResumeAfterInterruption {
-                    self.player.play()
+                    Task { await self.player.play() }
                     self.timer.resume()
                 }
             }
@@ -69,7 +69,7 @@ final class ClipPlaybackController: ObservableObject {
     /// one swaps the item (and keeps a running sleep timer counting).
     func toggle(event: AudioEvent, session: SleepSession, apiClient: APIClient) async {
         if selectedEventID == event.id, player.loadedEventID == event.id {
-            player.toggle()
+            await player.toggle()
             return
         }
         await load(event: event, session: session, autoplay: true, apiClient: apiClient)
@@ -89,7 +89,7 @@ final class ClipPlaybackController: ObservableObject {
         errorMessage = nil
         do {
             let url = try await store.url(sessionID: sessionID, eventID: eventID, apiClient: apiClient)
-            player.load(url: url, eventID: UUID(), autoplay: autoplay)
+            await player.load(url: url, eventID: UUID(), autoplay: autoplay)
             selectedEventID = nil
             loadedTitle = title
             loadedSubtitle = subtitle
@@ -110,7 +110,7 @@ final class ClipPlaybackController: ObservableObject {
                 sessionID: session.remoteID ?? 0,
                 apiClient: apiClient
             )
-            player.load(url: url, eventID: event.id, autoplay: autoplay)
+            await player.load(url: url, eventID: event.id, autoplay: autoplay)
             selectedEventID = event.id
             loadedTitle = event.eventType.capitalized
             loadedSubtitle = event.occurredAt.formatted(date: .omitted, time: .standard)

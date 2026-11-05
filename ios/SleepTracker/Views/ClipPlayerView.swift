@@ -97,7 +97,7 @@ struct ClipPlayerView: View {
             .disabled(player.duration == 0)
 
             Button {
-                player.toggle()
+                Task { await player.toggle() }
             } label: {
                 Image(systemName: player.isPlaying ? "pause.circle.fill" : "play.circle.fill")
                     .font(.system(size: 38))
