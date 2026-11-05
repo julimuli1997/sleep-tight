@@ -9,7 +9,9 @@ final class APIClient: ObservableObject {
     private let session = URLSession.shared
 
     init() {
-        apiBaseURL = KeychainHelper.loadAPIURL() ?? "http://localhost:8000"
+        // Default points at the backend hosted on the Mac (see docs/analysis-worker.md).
+        // Override per device in Settings → Backend → API URL (persisted in Keychain).
+        apiBaseURL = KeychainHelper.loadAPIURL() ?? "http://192.0.2.10:8001"
         isAuthenticated = KeychainHelper.loadToken() != nil
     }
 

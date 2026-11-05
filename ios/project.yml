@@ -32,6 +32,14 @@ targets:
           - audio
         NSMicrophoneUsageDescription: "Sleep Tracker needs microphone access to detect snoring, talking, and breathing events while you sleep."
         NSMotionUsageDescription: "Sleep Tracker uses motion sensors to track your sleep phases."
+        # Dev: the backend is plain HTTP on the LAN or tailnet (no TLS).
+        # Without these, URLSession rejects http://192.168.x.x and http://100.x.x.x
+        # ("App Transport Security has blocked a cleartext HTTP resource load"),
+        # and iOS 14+ silently denies LAN connections with no permission prompt.
+        NSAppTransportSecurity:
+          NSAllowsArbitraryLoads: true
+          NSAllowsLocalNetworking: true
+        NSLocalNetworkUsageDescription: "Sleep Tracker uploads recordings to your own backend on the local network."
         UIRequiresFullScreen: true
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait

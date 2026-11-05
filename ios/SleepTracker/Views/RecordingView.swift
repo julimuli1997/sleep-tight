@@ -41,6 +41,7 @@ struct RecordingView: View {
                             }
                         }.frame(height: 8).padding(.horizontal, 40)
                     }
+                }
 
                 if let lastSession = sessionManager.savedSessions.first, lastSession.status == "ready_to_upload" || sessionManager.uploadStatus != .idle {
                     uploadCard(for: lastSession)

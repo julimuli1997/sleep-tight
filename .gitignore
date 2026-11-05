@@ -39,3 +39,7 @@ storage/*
 htmlcov/
 tests/storage_test/
 logs/
+
+# Xcode user state / Finder duplicates
+xcuserdata/
+ios/SleepTracker 2.xcodeproj/

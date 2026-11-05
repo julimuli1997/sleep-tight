@@ -6,7 +6,7 @@ struct LoginView: View {
     @State private var username = ""
     @State private var email = ""
     @State private var password = ""
-    @State private var apiURL = "http://localhost:8000"
+    @State private var apiURL = ""
     @State private var error: String?
     @State private var isLoading = false
 
@@ -21,8 +21,9 @@ struct LoginView: View {
 
                 VStack(alignment: .leading, spacing: 6) {
                     Text("Backend URL").font(.caption).foregroundStyle(.secondary)
-                    TextField("http://localhost:8000", text: $apiURL).textFieldStyle(.roundedBorder).autocorrectionDisabled().textInputAutocapitalization(.never)
+                    TextField("http://192.0.2.10:8001", text: $apiURL).textFieldStyle(.roundedBorder).autocorrectionDisabled().textInputAutocapitalization(.never)
                 }
+                .onAppear { if apiURL.isEmpty { apiURL = apiClient.apiBaseURL } }
 
                 VStack(spacing: 12) {
                     TextField("Username", text: $username).textFieldStyle(.roundedBorder).autocorrectionDisabled().textInputAutocapitalization(.never)
