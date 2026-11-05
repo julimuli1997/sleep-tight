@@ -1,6 +1,11 @@
 import Foundation
 import AVFoundation
 import Combine
+import OSLog
+
+/// Export failures used to vanish: the old `catch` was unreachable because
+/// `export()` does not throw. A log line is the only trace missing clips leave.
+private let log = Logger(subsystem: "com.julimuli1997.SleepTracker", category: "audio")
 
 /// Detects audio events during sleep by monitoring microphone levels.
 @MainActor
@@ -69,10 +74,15 @@ final class AudioEventDetector: NSObject, ObservableObject {
         noiseFloorDb = nil
         activeThreshold = threshold
         calibrationSecondsRemaining = adaptiveGate ? Int(calibrationDuration.rounded()) : 0
-        levelTimer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in
-            self?.checkLevel()
+        // A timer block is nonisolated, but this one fires on the run loop it is
+        // added to. `assumeIsolated` states that instead of hopping through a
+        // Task twice a second all night, and `RunLoop.main` replaces `.current`
+        // (which has no meaningful value inside an async function).
+        let timer = Timer(timeInterval: 0.5, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.checkLevel() }
         }
-        RunLoop.current.add(levelTimer!, forMode: .common)
+        RunLoop.main.add(timer, forMode: .common)
+        levelTimer = timer
     }
 
     /// The gate in force right now: the calibrated one once it exists.
@@ -186,12 +196,16 @@ final class AudioEventDetector: NSObject, ObservableObject {
             exporter.outputURL = clipURL
             exporter.outputFileType = .m4a
             exporter.timeRange = range
-            do {
-                try await exporter.export()
-                if exporter.status == .completed {
-                    audioEvents.append(AudioEvent(occurredAt: event.startTime, durationSeconds: Int(clipEnd - clipStart), eventType: event.eventType, clipURL: clipURL))
-                }
-            } catch { continue }
+            // `export()` is the non-throwing async variant and returns nothing;
+            // the outcome is read from `status` afterwards. A do/try/catch around
+            // it can never fire - that is what the compiler was pointing at.
+            await exporter.export()
+            guard exporter.status == .completed else {
+                // Keep the reason visible instead of silently skipping.
+                log.error("clip export failed for \(clipURL.lastPathComponent, privacy: .public): \(String(describing: exporter.error), privacy: .public)")
+                continue
+            }
+            audioEvents.append(AudioEvent(occurredAt: event.startTime, durationSeconds: Int(clipEnd - clipStart), eventType: event.eventType, clipURL: clipURL))
         }
         return audioEvents
     }

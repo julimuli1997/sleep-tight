@@ -11,12 +11,11 @@ struct ContentView: View {
                 LoginView()
             }
         }
+        .tint(Theme.indigo)
     }
 }
 
 struct MainTabView: View {
-    @EnvironmentObject var sessionManager: SleepSessionManager
-
     var body: some View {
         TabView {
             RecordingView()
@@ -26,6 +25,6 @@ struct MainTabView: View {
             SettingsView()
                 .tabItem { Label("Settings", systemImage: "gearshape.fill") }
         }
-        .tint(.indigo)
+        .tint(Theme.indigo)
     }
 }

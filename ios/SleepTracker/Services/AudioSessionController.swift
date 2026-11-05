@@ -73,12 +73,18 @@ final class AudioSessionController: ObservableObject {
         mode = .playback
     }
 
-    /// Asynchronous on purpose. The synchronous `setActive` blocks the caller
-    /// while CoreAudio talks to the hardware, and the runtime says so out loud:
-    /// "This method can lead to UI unresponsiveness if called on the main
-    /// thread." Everything here is main-actor, so the async variant is required.
+    /// AVAudioSession's `setActive` is **synchronous**; `try await` on it compiles
+    /// and still blocks the caller. CoreAudio is what the runtime means by "This
+    /// method can lead to UI unresponsiveness if called on the main thread"
+    /// (AVAudioSession_iOS.mm:978), so the hop off the main actor is explicit.
+    private func setActive(_ active: Bool, options: AVAudioSession.SetActiveOptions = []) async throws {
+        try await Task.detached(priority: .userInitiated) {
+            try AVAudioSession.sharedInstance().setActive(active, options: options)
+        }.value
+    }
+
     private func activate() async throws {
-        try await session.setActive(true)
+        try await setActive(true)
     }
 
     func deactivate() {
@@ -88,7 +94,7 @@ final class AudioSessionController: ObservableObject {
         shouldResumeAfterInterruption = false
         // Callers are sync (AVPlayer end-of-item, timer expiry, view teardown) and
         // nothing after this depends on the session being down, so the hop is fine.
-        Task { try? await session.setActive(false, options: .notifyOthersOnDeactivation) }
+        Task { try? await setActive(false, options: .notifyOthersOnDeactivation) }
     }
 
     // MARK: - Notifications

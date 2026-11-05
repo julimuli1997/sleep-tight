@@ -5,18 +5,58 @@ struct HistoryView: View {
 
     var body: some View {
         NavigationStack {
-            List {
+            ZStack {
+                AppBackground()
+
                 if sessionManager.savedSessions.isEmpty {
-                    ContentUnavailableView("No sessions yet", systemImage: "moon.zzz", description: Text("Start recording to track your sleep"))
+                    emptyState
                 } else {
-                    ForEach(sessionManager.savedSessions) { session in
-                        NavigationLink(destination: SessionDetailView(session: session)) { SessionRowView(session: session) }
+                    List {
+                        ForEach(sessionManager.savedSessions) { session in
+                            NavigationLink(destination: SessionDetailView(session: session)) {
+                                SessionRowView(session: session)
+                            }
+                            .buttonStyle(.plain)
+                            .listRowBackground(Color.clear)
+                            .listRowSeparator(.hidden)
+                            .listRowInsets(EdgeInsets(top: 6, leading: 20, bottom: 6, trailing: 20))
+                        }
+                        .onDelete { indexSet in
+                            for index in indexSet { sessionManager.deleteSession(sessionManager.savedSessions[index]) }
+                        }
                     }
-                    .onDelete { indexSet in for index in indexSet { sessionManager.deleteSession(sessionManager.savedSessions[index]) } }
+                    .listStyle(.plain)
+                    .scrollContentBackground(.hidden)
                 }
             }
             .navigationTitle("History")
+            .navigationBarTitleDisplayMode(.inline)
         }
+    }
+
+    private var emptyState: some View {
+        VStack(spacing: 14) {
+            ZStack {
+                Circle()
+                    .fill(RadialGradient(colors: [Theme.violet.opacity(0.20), Theme.violet.opacity(0)],
+                                         center: .center, startRadius: 6, endRadius: 62))
+                    .frame(width: 130, height: 130)
+                Image(systemName: "moon.zzz")
+                    .font(.system(size: 44, weight: .light))
+                    .foregroundStyle(Theme.accent)
+            }
+
+            VStack(spacing: 6) {
+                Text("No nights yet")
+                    .font(.system(.title3, design: .rounded).weight(.semibold))
+                Text("Tap the moon on the Sleep tab to start your first night.")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                    .frame(maxWidth: 260)
+            }
+        }
+        .padding(.bottom, 40)
     }
 }
 
@@ -24,30 +64,76 @@ struct SessionRowView: View {
     let session: SleepSession
 
     var body: some View {
-        HStack {
-            VStack(alignment: .leading, spacing: 4) {
-                Text(session.startedAt, format: .dateTime.month().day().hour().minute()).font(.headline)
-                HStack(spacing: 12) {
-                    Label("\(session.events.count)", systemImage: "waveform").font(.caption)
-                    Label("\(Int(session.durationMinutes)) min", systemImage: "clock").font(.caption)
-                }.foregroundStyle(.secondary)
+        HStack(spacing: 14) {
+            ZStack {
+                Circle()
+                    .fill(statusColor.opacity(0.13))
+                    .frame(width: 42, height: 42)
+                Image(systemName: statusIcon)
+                    .font(.system(size: 17, weight: .medium))
+                    .foregroundStyle(statusColor)
             }
-            Spacer()
-            statusBadge(session.status)
+
+            VStack(alignment: .leading, spacing: 3) {
+                Text(session.startedAt, format: .dateTime.weekday(.abbreviated).month(.abbreviated).day())
+                    .font(.system(.subheadline, design: .rounded).weight(.semibold))
+                Text(metaText)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+
+            Spacer(minLength: 8)
+
+            StatusPill(text: statusText, color: statusColor)
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 14)
+        .background {
+            RoundedRectangle(cornerRadius: 18, style: .continuous)
+                .fill(Theme.surface(colorScheme))
+                .shadow(color: Theme.shadow(colorScheme), radius: 10, y: 4)
+        }
+        .overlay {
+            RoundedRectangle(cornerRadius: 18, style: .continuous)
+                .strokeBorder(Theme.hairline(colorScheme), lineWidth: 1)
         }
     }
 
-    private func statusBadge(_ status: String) -> some View {
-        let (text, color): (String, Color) = {
-            switch status {
-            case "recording": return ("Recording", .red)
-            case "recorded", "ready_to_upload": return ("Ready", .orange)
-            case "uploaded": return ("Uploaded", .blue)
-            case "analyzed": return ("Analyzed", .green)
-            default: return (status, .gray)
-            }
-        }()
-        return Text(text).font(.caption2).padding(.horizontal, 8).padding(.vertical, 4).background(color.opacity(0.15)).foregroundStyle(color).clipShape(Capsule())
+    @Environment(\.colorScheme) private var colorScheme
+
+    private var metaText: String {
+        let count = session.events.count
+        return "\(count) \(count == 1 ? "event" : "events") · \(session.durationLabel)"
+    }
+
+    private var statusText: String {
+        switch session.status {
+        case "recording": return "Recording"
+        case "recorded", "ready_to_upload": return "Ready"
+        case "uploaded": return "Uploaded"
+        case "analyzed": return "Analyzed"
+        default: return session.status
+        }
+    }
+
+    private var statusColor: Color {
+        switch session.status {
+        case "recording": return Theme.coral
+        case "recorded", "ready_to_upload": return Theme.goldInk
+        case "uploaded": return Theme.indigo
+        case "analyzed": return Theme.mint
+        default: return .secondary
+        }
+    }
+
+    private var statusIcon: String {
+        switch session.status {
+        case "recording": return "moon.fill"
+        case "recorded", "ready_to_upload": return "arrow.up.circle"
+        case "uploaded": return "icloud"
+        case "analyzed": return "sparkles"
+        default: return "moon"
+        }
     }
 }
 
@@ -74,7 +160,7 @@ struct SessionDetailView: View {
             Section("Session") {
                 LabeledContent("Started", value: session.startedAt.formatted(date: .abbreviated, time: .shortened))
                 if let ended = session.endedAt { LabeledContent("Ended", value: ended.formatted(date: .abbreviated, time: .shortened)) }
-                LabeledContent("Duration", value: "\(Int(session.durationMinutes)) minutes")
+                LabeledContent("Duration", value: session.durationLabel)
             }
             Section("Detected Events (\(session.events.count))") {
                 if session.events.isEmpty {
@@ -93,8 +179,11 @@ struct SessionDetailView: View {
             playerSection
             aiSection
         }
+        .scrollContentBackground(.hidden)
+        .background(AppBackground())
         .navigationTitle("Session Detail")
         .navigationBarTitleDisplayMode(.inline)
+        .tint(Theme.indigo)
         .task {
             await loadExistingRun()
             // Warm the cache so the first tap plays immediately instead of
@@ -251,7 +340,7 @@ struct SessionDetailView: View {
     private func eventRow(_ event: AudioEvent) -> some View {
         HStack {
             Image(systemName: playback.isSelected(event) ? "waveform.circle.fill" : eventIcon(event.eventType))
-                .foregroundStyle(playback.isSelected(event) ? Color.accentColor : .indigo)
+                .foregroundStyle(playback.isSelected(event) ? Color.accentColor : Theme.indigo)
             VStack(alignment: .leading) {
                 Text(event.eventType.capitalized).font(.subheadline)
                 Text(event.occurredAt, format: .dateTime.hour().minute().second())

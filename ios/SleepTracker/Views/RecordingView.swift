@@ -4,105 +4,238 @@ struct RecordingView: View {
     @EnvironmentObject var sessionManager: SleepSessionManager
     @EnvironmentObject var apiClient: APIClient
 
+    private var isRecording: Bool { sessionManager.isRecording }
+
     var body: some View {
         NavigationStack {
-            VStack(spacing: 32) {
-                Spacer()
-                ZStack {
-                    Circle().stroke(lineWidth: 4).frame(width: 200, height: 200).foregroundStyle(.tertiary)
-                    if sessionManager.isRecording {
-                        Circle().fill(.red.opacity(0.15)).frame(width: 180, height: 180).overlay { Circle().stroke(.red, lineWidth: 3).frame(width: 180, height: 180) }
-                    }
-                    VStack(spacing: 8) {
-                        Image(systemName: sessionManager.isRecording ? "stop.circle.fill" : "moon.fill").font(.system(size: 50)).foregroundStyle(sessionManager.isRecording ? .red : .indigo)
-                        Text(sessionManager.isRecording ? "Recording" : "Ready").font(.headline).foregroundStyle(.secondary)
-                    }
-                }
-                .onTapGesture { if sessionManager.isRecording { sessionManager.stopSession() } else { Task { await sessionManager.startSession() } } }
+            ZStack {
+                AppBackground()
 
+                GeometryReader { proxy in
+                    ScrollView {
+                        VStack(spacing: 24) {
+                            Spacer(minLength: 0)
 
-                if sessionManager.isRecording {
-                    VStack(spacing: 12) {
-                        HStack {
-                            Label("\(sessionManager.detectedEventCount)", systemImage: "waveform.badge.exclamationmark")
-                                .font(.title2.monospacedDigit())
-                            Spacer()
-                            // The measured value instead of a glyph: this is the level the
-                            // microphone is picking up right now, in dBFS.
-                            Text("\(dbText(sessionManager.currentLevel)) dB")
-                                .font(.title2.monospacedDigit())
-                                .foregroundStyle(levelColor(normalizeLevel(sessionManager.currentLevel)))
-                            Spacer()
-                            Label(levelLabel, systemImage: "speaker.wave.2")
-                                .font(.title2.monospacedDigit())
-                        }
-                        .padding(.horizontal, 40)
-                        GeometryReader { geo in
-                            RoundedRectangle(cornerRadius: 4).fill(.gray.opacity(0.2)).overlay(alignment: .leading) {
-                                let normalized = normalizeLevel(sessionManager.currentLevel)
-                                RoundedRectangle(cornerRadius: 4).fill(levelColor(normalized)).frame(width: geo.size.width * normalized)
+                            VStack(spacing: 16) {
+                                MoonButton(isRecording: isRecording,
+                                           level: normalizeLevel(sessionManager.currentLevel)) {
+                                    toggleRecording()
+                                }
+
+                                statusBlock
                             }
-                        }.frame(height: 8).padding(.horizontal, 40)
-                        gateLine
-                    }
-                }
 
-                if let lastSession = sessionManager.savedSessions.first, lastSession.status == "ready_to_upload" || sessionManager.uploadStatus != .idle {
-                    uploadCard(for: lastSession)
+                            if isRecording {
+                                meterCard
+                                    .transition(.opacity.combined(with: .move(edge: .bottom)))
+                            }
+
+                            uploadSection
+
+                            Spacer(minLength: 0)
+                        }
+                        .padding(.horizontal, 22)
+                        .padding(.top, 8)
+                        .padding(.bottom, 24)
+                        .frame(minHeight: proxy.size.height, alignment: .center)
+                        .animation(.spring(response: 0.4, dampingFraction: 0.85), value: isRecording)
+                    }
+                    .scrollBounceBehavior(.basedOnSize)
                 }
-                Spacer()
             }
-            .navigationTitle("Sleep").navigationBarTitleDisplayMode(.inline)
+            .navigationTitle("Sleep")
+            .navigationBarTitleDisplayMode(.inline)
         }
     }
 
-    private func uploadCard(for session: SleepSession) -> some View {
-        VStack(spacing: 12) {
-            switch sessionManager.uploadStatus {
-            case .idle:
-                if session.status == "ready_to_upload" {
-                    VStack(spacing: 8) {
-                        Text("Session ready to upload").font(.headline)
-                        Text("\(session.events.count) events detected • \(Int(session.durationMinutes)) min").font(.caption).foregroundStyle(.secondary)
-                        Button("Upload & Analyze") { Task { await sessionManager.uploadSession(session, apiClient: apiClient) } }.buttonStyle(.borderedProminent).tint(.indigo)
+    // MARK: - Status under the moon
+
+    private var statusBlock: some View {
+        VStack(spacing: 7) {
+            if isRecording {
+                HStack(spacing: 8) {
+                    LiveDot()
+                    Text("Listening")
+                        .font(.system(.headline, design: .rounded))
+                    TimelineView(.periodic(from: .now, by: 1)) { _ in
+                        Text(elapsedText)
+                            .font(.system(.subheadline, design: .rounded).monospacedDigit())
+                            .foregroundStyle(.secondary)
                     }
                 }
-            case .uploading(let progress):
-                VStack(spacing: 8) { ProgressView(value: progress); Text("Uploading... \(Int(progress * 100))%").font(.caption).foregroundStyle(.secondary) }
-            case .success:
-                Label("Uploaded — analysis started on the backend", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
-            case .failed(let msg):
-                VStack(spacing: 4) {
-                    Label("Upload failed", systemImage: "xmark.circle.fill").foregroundStyle(.red)
-                    Text(msg).font(.caption).foregroundStyle(.secondary)
-                    Button("Retry") { Task { await sessionManager.uploadSession(session, apiClient: apiClient) } }
-                }
+                Text("Tap the moon to stop")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            } else {
+                Text("Tap the moon to start")
+                    .font(.system(.headline, design: .rounded))
+
+                Text("It listens for snoring, talking and breathing — the audio never leaves your server.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                    .frame(maxWidth: 290)
             }
         }
-        .padding().background(.regularMaterial).clipShape(RoundedRectangle(cornerRadius: 16)).padding(.horizontal, 24)
+        .animation(.easeInOut(duration: 0.2), value: isRecording)
+    }
+
+    private var elapsedText: String {
+        guard let start = sessionManager.currentSession?.startedAt else { return "00:00" }
+        let seconds = max(0, Int(Date().timeIntervalSince(start)))
+        return String(format: "%02d:%02d", seconds / 60, seconds % 60)
+    }
+
+    // MARK: - Live meter
+
+    private var meterCard: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Text(dbText(sessionManager.currentLevel))
+                    .font(.system(size: 38, weight: .semibold, design: .rounded).monospacedDigit())
+                    .contentTransition(.numericText())
+                Text("dBFS")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+
+                Spacer()
+
+                Label("\(sessionManager.detectedEventCount)", systemImage: "waveform")
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(Theme.indigo)
+            }
+
+            meterBar
+
+            HStack {
+                Text(levelLabel)
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(.secondary)
+                Spacer()
+                Text(gateSummary)
+                    .font(.caption2.monospacedDigit())
+                    .foregroundStyle(.tertiary)
+            }
+        }
+        .card()
+    }
+
+    private var meterBar: some View {
+        let normalized = normalizeLevel(sessionManager.currentLevel)
+        return GeometryReader { geo in
+            ZStack(alignment: .leading) {
+                Capsule()
+                    .fill(Color.primary.opacity(0.08))
+
+                Capsule()
+                    .fill(Theme.level)
+                    .mask(alignment: .leading) {
+                        Rectangle().frame(width: max(10, geo.size.width * normalized))
+                    }
+                    .animation(.linear(duration: 0.18), value: normalized)
+            }
+        }
+        .frame(height: 10)
     }
 
     /// Calibration state and the numbers behind the gate, so the level bar is
     /// not the only feedback: "Quiet" only means something next to the floor.
+    private var gateSummary: String {
+        if sessionManager.calibrationSecondsRemaining > 0 {
+            return "calibrating \(sessionManager.calibrationSecondsRemaining)s"
+        }
+        if let floor = sessionManager.noiseFloorDb {
+            return "floor \(dbText(floor)) · gate \(dbText(sessionManager.activeThreshold))"
+        }
+        return "gate \(dbText(sessionManager.activeThreshold)) fixed"
+    }
+
+    // MARK: - Upload
+
     @ViewBuilder
-    private var gateLine: some View {
-        VStack(spacing: 2) {
-            if sessionManager.calibrationSecondsRemaining > 0 {
-                Label("Calibrating noise floor… \(sessionManager.calibrationSecondsRemaining)s", systemImage: "waveform.badge.mic")
-                    .font(.caption).foregroundStyle(.secondary)
-            } else if let floor = sessionManager.noiseFloorDb {
-                Text("Noise floor \(dbText(floor)) dBFS · gate \(dbText(sessionManager.activeThreshold)) dBFS")
-                    .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
-            } else {
-                Text("Gate \(dbText(sessionManager.activeThreshold)) dBFS (fixed)")
-                    .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+    private var uploadSection: some View {
+        if let lastSession = sessionManager.savedSessions.first,
+           lastSession.status == "ready_to_upload" || sessionManager.uploadStatus != .idle {
+            uploadCard(for: lastSession)
+        }
+    }
+
+    private func uploadCard(for session: SleepSession) -> some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(spacing: 12) {
+                ZStack {
+                    Circle().fill(Theme.indigo.opacity(0.12)).frame(width: 40, height: 40)
+                    Image(systemName: "arrow.up.circle.fill")
+                        .font(.system(size: 20))
+                        .foregroundStyle(Theme.indigo)
+                }
+
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(uploadTitle)
+                        .font(.system(.subheadline, design: .rounded).weight(.semibold))
+                    Text("\(session.events.count) \(session.events.count == 1 ? "event" : "events") · \(session.durationLabel)")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+
+                Spacer()
+
+                if session.status != "ready_to_upload", case .success = sessionManager.uploadStatus {
+                    Image(systemName: "checkmark.circle.fill")
+                        .foregroundStyle(Theme.mint)
+                }
             }
-            // Still visible, but no longer as a walking figure next to the dB value:
-            // the accelerometer count is not a level and does not belong in that slot.
-            if sessionManager.motionSampleCount > 0 {
-                Text("\(sessionManager.motionSampleCount) motion samples")
-                    .font(.caption2.monospacedDigit()).foregroundStyle(.tertiary)
+
+            switch sessionManager.uploadStatus {
+            case .idle:
+                if session.status == "ready_to_upload" {
+                    Button("Upload & analyze") {
+                        Task { await sessionManager.uploadSession(session, apiClient: apiClient) }
+                    }
+                    .buttonStyle(PrimaryButtonStyle())
+                }
+            case .uploading(let progress):
+                VStack(alignment: .leading, spacing: 8) {
+                    ProgressView(value: progress)
+                        .tint(Theme.indigo)
+                    Text("Uploading \(Int(progress * 100))%")
+                        .font(.caption.monospacedDigit())
+                        .foregroundStyle(.secondary)
+                }
+            case .success:
+                Label("Uploaded — analysis is running on the backend", systemImage: "checkmark.circle.fill")
+                    .font(.footnote)
+                    .foregroundStyle(Theme.mint)
+            case .failed(let message):
+                VStack(alignment: .leading, spacing: 8) {
+                    Label(message, systemImage: "xmark.circle.fill")
+                        .font(.footnote)
+                        .foregroundStyle(Theme.coral)
+                    Button("Retry upload") {
+                        Task { await sessionManager.uploadSession(session, apiClient: apiClient) }
+                    }
+                    .buttonStyle(SoftButtonStyle())
+                }
             }
+        }
+        .card()
+    }
+
+    private var uploadTitle: String {
+        if case .failed = sessionManager.uploadStatus { return "Upload failed" }
+        if case .uploading = sessionManager.uploadStatus { return "Sending your night" }
+        if case .success = sessionManager.uploadStatus { return "Night uploaded" }
+        return "Night ready to upload"
+    }
+
+    // MARK: - Behaviour
+
+    private func toggleRecording() {
+        UIImpactFeedbackGenerator(style: .soft).impactOccurred()
+        if isRecording {
+            sessionManager.stopSession()
+        } else {
+            Task { await sessionManager.startSession() }
         }
     }
 
@@ -138,10 +271,18 @@ struct RecordingView: View {
         let clamped = max(low, min(high, db))
         return CGFloat((clamped - low) / (high - low))
     }
+}
 
-    private func levelColor(_ value: CGFloat) -> Color {
-        if value < 0.4 { return .green }
-        if value < 0.7 { return .yellow }
-        return .red
+/// Slow blinking dot: "live" without a spinner's urgency.
+private struct LiveDot: View {
+    @State private var on = false
+
+    var body: some View {
+        Circle()
+            .fill(Theme.coral)
+            .frame(width: 8, height: 8)
+            .opacity(on ? 1 : 0.35)
+            .animation(.easeInOut(duration: 1.1).repeatForever(autoreverses: true), value: on)
+            .onAppear { on = true }
     }
 }

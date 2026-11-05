@@ -63,6 +63,12 @@ struct SleepSession: Identifiable, Codable {
         guard let ended = endedAt else { return 0 }
         return ended.timeIntervalSince(startedAt) / 60
     }
+
+    /// "7h 13m" once a night is longer than an hour, "45 min" otherwise.
+    var durationLabel: String {
+        let minutes = Int(durationMinutes)
+        return minutes >= 60 ? "\(minutes / 60)h \(minutes % 60)m" : "\(minutes) min"
+    }
 }
 
 /// Accelerometer sample for sleep phase analysis (Phase 3).

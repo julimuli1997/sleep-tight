@@ -84,10 +84,13 @@ final class APIClient: ObservableObject {
     func createSession(startedAt: Date, endedAt: Date?) async throws -> Int {
         let url = URL(string: "\(apiBaseURL)/api/sleep/sessions")!
         var req = try authenticatedRequest(url: url, method: "POST")
-        let body: [String: Any] = [
-            "started_at": iso8601(startedAt),
-            "ended_at": endedAt.map { iso8601($0) } as Any?,
-        ] as [String: Any]
+        // Omit the key when there is no end time: the backend's field is optional
+        // (`ended_at: datetime | None = None`), and smuggling `Optional<Any>` into
+        // a JSON dictionary either coerces or fails at serialisation.
+        var body: [String: Any] = ["started_at": iso8601(startedAt)]
+        if let endedAt {
+            body["ended_at"] = iso8601(endedAt)
+        }
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
         req.httpBody = try JSONSerialization.data(withJSONObject: body)
         let (data, response) = try await perform(req)
