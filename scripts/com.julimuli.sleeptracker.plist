@@ -22,11 +22,11 @@
 
     <key>ProgramArguments</key>
     <array>
-        <string>/Users/user/Documents/GitHub/Nmap/Sleep tracker app/scripts/serve.sh</string>
+        <string>/Users/user/Documents/GitHub/sleep-tight/scripts/serve.sh</string>
     </array>
 
     <key>WorkingDirectory</key>
-    <string>/Users/user/Documents/GitHub/Nmap/Sleep tracker app</string>
+    <string>/Users/user/Documents/GitHub/sleep-tight</string>
 
     <key>EnvironmentVariables</key>
     <dict>
@@ -42,9 +42,9 @@
     <true/>
 
     <key>StandardOutPath</key>
-    <string>/Users/user/Documents/GitHub/Nmap/Sleep tracker app/logs/backend.log</string>
+    <string>/Users/user/Documents/GitHub/sleep-tight/logs/backend.log</string>
     <key>StandardErrorPath</key>
-    <string>/Users/user/Documents/GitHub/Nmap/Sleep tracker app/logs/backend.log</string>
+    <string>/Users/user/Documents/GitHub/sleep-tight/logs/backend.log</string>
 
     <key>ProcessType</key>
     <string>Interactive</string>
