@@ -1,0 +1,160 @@
+import SwiftUI
+
+/// Inline player for one clip, with the sleep timer attached to it.
+///
+/// Deliberately not a separate screen: replay happens while reading the night's
+/// findings, so the clip has to be playable from the session detail view.
+struct ClipPlayerView: View {
+    @ObservedObject var player: ClipPlayer
+    @ObservedObject var timer: SleepTimerController
+
+    let title: String
+    let subtitle: String
+
+    @State private var isScrubbing = false
+    @State private var scrubPosition: Double = 0
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            header
+            scrubber
+            transport
+        }
+        .padding(.vertical, 4)
+    }
+
+    // MARK: - Header
+
+    private var header: some View {
+        HStack(alignment: .center, spacing: 12) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(.subheadline.weight(.semibold))
+                Text(subtitle).font(.caption).foregroundStyle(.secondary)
+            }
+            Spacer()
+            if timer.isRunning {
+                countdownRing
+            }
+        }
+    }
+
+    private var countdownRing: some View {
+        ZStack {
+            Circle().stroke(Color.accentColor.opacity(0.15), lineWidth: 4)
+            Circle()
+                .trim(from: 0, to: timer.progress)
+                .stroke(Color.accentColor, style: StrokeStyle(lineWidth: 4, lineCap: .round))
+                .rotationEffect(.degrees(-90))
+            Text(timer.format(timer.remaining))
+                .font(.system(size: 11, weight: .semibold).monospacedDigit())
+                .foregroundStyle(timer.isFading ? .orange : .primary)
+        }
+        .frame(width: 52, height: 52)
+        .accessibilityLabel("Sleep timer, \(timer.format(timer.remaining)) remaining")
+    }
+
+    // MARK: - Scrubber
+
+    private var scrubber: some View {
+        VStack(spacing: 2) {
+            Slider(
+                value: Binding(
+                    get: { isScrubbing ? scrubPosition : player.position },
+                    set: { scrubPosition = $0 }
+                ),
+                in: 0...max(player.duration, 0.1),
+                onEditingChanged: { editing in
+                    if editing {
+                        isScrubbing = true
+                        scrubPosition = player.position
+                    } else {
+                        player.seek(to: scrubPosition)
+                        isScrubbing = false
+                    }
+                }
+            )
+            .disabled(player.duration == 0)
+
+            HStack {
+                Text(player.format(isScrubbing ? scrubPosition : player.position))
+                Spacer()
+                Text(player.duration > 0 ? player.format(player.duration) : "—")
+            }
+            .font(.caption2.monospacedDigit())
+            .foregroundStyle(.secondary)
+        }
+    }
+
+    // MARK: - Transport
+
+    private var transport: some View {
+        HStack(spacing: 18) {
+            Button {
+                player.skip(by: -10)
+            } label: {
+                Image(systemName: "gobackward.10")
+            }
+            .disabled(player.duration == 0)
+
+            Button {
+                player.toggle()
+            } label: {
+                Image(systemName: player.isPlaying ? "pause.circle.fill" : "play.circle.fill")
+                    .font(.system(size: 38))
+                    .foregroundStyle(.indigo)
+            }
+            .disabled(player.duration == 0)
+
+            Button {
+                player.skip(by: 10)
+            } label: {
+                Image(systemName: "goforward.10")
+            }
+            .disabled(player.duration == 0)
+
+            Spacer()
+
+            speedMenu
+            timerMenu
+        }
+        .buttonStyle(.plain)
+    }
+
+    private var speedMenu: some View {
+        Menu {
+            ForEach([0.5, 1.0, 1.5, 2.0], id: \.self) { rate in
+                Button {
+                    player.speed = Float(rate)
+                } label: {
+                    if player.speed == Float(rate) {
+                        Label(rateLabel(rate), systemImage: "checkmark")
+                    } else {
+                        Text(rateLabel(rate))
+                    }
+                }
+            }
+        } label: {
+            Label(rateLabel(Double(player.speed)), systemImage: "speedometer")
+                .font(.caption.weight(.medium))
+        }
+    }
+
+    private var timerMenu: some View {
+        Menu {
+            ForEach(SleepTimerController.presets, id: \.self) { minutes in
+                Button("\(minutes) min") { timer.start(minutes: minutes) }
+            }
+            if timer.isRunning {
+                Divider()
+                Button("Stop timer", role: .destructive) { timer.cancel() }
+            }
+        } label: {
+            Label(timer.isRunning ? timer.format(timer.remaining) : "Timer", systemImage: "moon.zzz")
+                .font(.caption.weight(.medium))
+        }
+    }
+
+    private func rateLabel(_ rate: Double) -> String {
+        rate == 1.0 ? "1×" : "\(rate.formatted(.number.precision(.fractionLength(0...1))))×"
+    }
+}

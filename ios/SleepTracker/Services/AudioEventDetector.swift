@@ -3,6 +3,7 @@ import AVFoundation
 import Combine
 
 /// Detects audio events during sleep by monitoring microphone levels.
+@MainActor
 final class AudioEventDetector: NSObject, ObservableObject {
     @Published var isRecording = false
     @Published var currentLevel: Float = -160
@@ -46,9 +47,7 @@ final class AudioEventDetector: NSObject, ObservableObject {
     }
 
     func startRecording() throws {
-        let session = AVAudioSession.sharedInstance()
-        try session.setCategory(.playAndRecord, mode: .default, options: [.mixWithOthers, .allowAirPlay, .duckOthers])
-        try session.setActive(true)
+        try AudioSessionController.shared.beginRecording()
         let dir = FileManager.default.temporaryDirectory
         let url = dir.appendingPathComponent("sleep_continuous_\(Date().timeIntervalSince1970).m4a")
         continuousFileURL = url
@@ -128,6 +127,9 @@ final class AudioEventDetector: NSObject, ObservableObject {
 
     private func checkLevel() {
         guard let recorder = recorder else { return }
+        // During a call the mic belongs to someone else and averagePower returns
+        // garbage; feeding that through the detector logs phantom events.
+        guard !AudioSessionController.shared.isInterrupted else { return }
         recorder.updateMeters()
         let level = recorder.averagePower(forChannel: 0)
         let peak = recorder.peakPower(forChannel: 0)

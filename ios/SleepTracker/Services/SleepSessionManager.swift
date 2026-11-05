@@ -38,6 +38,9 @@ final class SleepSessionManager: ObservableObject {
 
     init() {
         loadSavedSessions()
+        // Clips are kept within a byte/age budget; do this on launch so a device
+        // never starts a night with a full disk.
+        AudioClipStore.shared.enforceRetention()
         detector.$isRecording.receive(on: DispatchQueue.main).assign(to: &$isRecording)
         detector.$detectedEventCount.receive(on: DispatchQueue.main).assign(to: &$detectedEventCount)
         detector.$currentLevel.receive(on: DispatchQueue.main).assign(to: &$currentLevel)
@@ -69,8 +72,22 @@ final class SleepSessionManager: ObservableObject {
         }
         Task {
             if let continuousURL = continuousURL, !events.isEmpty {
-                let audioEvents = await detector.extractClips(from: continuousURL, events: events, outputDir: storageDir)
-                session.events = audioEvents
+                // Extract into tmp, then adopt into managed storage (Application
+                // Support, excluded from backup). tmp is purgeable and clipURL is
+                // persisted, so a clip that stays there becomes a dangling URL.
+                let extracted = await detector.extractClips(
+                    from: continuousURL,
+                    events: events,
+                    outputDir: FileManager.default.temporaryDirectory
+                )
+                session.events = extracted.map { event in
+                    var copy = event
+                    if let source = event.clipURL,
+                       let managed = try? AudioClipStore.shared.adopt(source, for: event) {
+                        copy.clipURL = managed
+                    }
+                    return copy
+                }
             }
             session.status = "ready_to_upload"
             currentSession = session
@@ -107,6 +124,9 @@ final class SleepSessionManager: ObservableObject {
                 saveSessions()
             }
             uploadStatus = .success
+            // The backend now holds every clip, so the local copies are a cache
+            // with a budget instead of an unbounded archive.
+            AudioClipStore.shared.enforceRetention()
             Task { try? await Task.sleep(nanoseconds: 3_000_000_000); uploadStatus = .idle }
         } catch {
             uploadStatus = .failed(error.localizedDescription)

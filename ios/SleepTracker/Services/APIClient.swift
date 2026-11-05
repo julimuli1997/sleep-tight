@@ -128,6 +128,32 @@ final class APIClient: ObservableObject {
         let (_, _) = try await session.data(for: req)
     }
 
+    /// Fetches one clip with the bearer token.
+    ///
+    /// Clips are downloaded, never streamed: `AVPlayer` cannot attach an
+    /// Authorization header, so a stream would need the token in the URL (logged
+    /// by every proxy on the way) or a private API. Download-then-play also makes
+    /// a second tap instant and survives a network drop mid-night.
+    func downloadClip(sessionID: Int, eventID: Int) async throws -> Data {
+        let url = URL(string: "\(apiBaseURL)/api/sleep/sessions/\(sessionID)/events/\(eventID)/audio")!
+        let req = try authenticatedRequest(url: url, method: "GET")
+        let data: Data
+        let response: URLResponse
+        do {
+            (data, response) = try await session.data(for: req)
+        } catch {
+            throw APIError.server(error.localizedDescription)
+        }
+        guard let http = response as? HTTPURLResponse else { throw APIError.requestFailed }
+        if http.statusCode == 410 {
+            throw APIError.server("This clip is no longer stored on the backend.")
+        }
+        guard (200..<300).contains(http.statusCode) else {
+            throw APIError.server(Self.errorMessage(from: data, status: http.statusCode))
+        }
+        return data
+    }
+
     func uploadMotionData(sessionID: Int, samples: [MotionSampleData]) async throws {
         let url = URL(string: "\(apiBaseURL)/api/sleep/sessions/\(sessionID)/motion")!
         var req = try authenticatedRequest(url: url, method: "POST")

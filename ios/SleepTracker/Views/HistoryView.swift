@@ -60,6 +60,7 @@ struct SessionDetailView: View {
     @State private var isRunning = false
     @State private var errorMessage: String?
     @State private var previewPayload: JSONValue?
+    @StateObject private var playback = ClipPlaybackController()
 
     private var hasRemoteCopy: Bool { session.remoteID != nil }
 
@@ -80,23 +81,30 @@ struct SessionDetailView: View {
                     Text("No events detected").foregroundStyle(.secondary)
                 } else {
                     ForEach(session.events) { event in
-                        HStack {
-                            Image(systemName: eventIcon(event.eventType)).foregroundStyle(.indigo)
-                            VStack(alignment: .leading) {
-                                Text(event.eventType.capitalized).font(.subheadline)
-                                Text(event.occurredAt, format: .dateTime.hour().minute().second()).font(.caption).foregroundStyle(.secondary)
-                            }
-                            Spacer()
-                            Text("\(event.durationSeconds)s").font(.caption).foregroundStyle(.secondary)
+                        Button {
+                            Task { await playback.toggle(event: event, session: session, apiClient: apiClient) }
+                        } label: {
+                            eventRow(event)
                         }
+                        .buttonStyle(.plain)
                     }
                 }
             }
+            playerSection
             aiSection
         }
         .navigationTitle("Session Detail")
         .navigationBarTitleDisplayMode(.inline)
-        .task { await loadExistingRun() }
+        .task {
+            await loadExistingRun()
+            // Warm the cache so the first tap plays immediately instead of
+            // waiting on TLS: the plan's <500 ms time-to-play only holds if the
+            // bytes are already local.
+            if session.remoteID != nil {
+                await playback.prefetch(session: session, apiClient: apiClient)
+            }
+        }
+        .onDisappear { playback.handleDisappear() }
         .sheet(isPresented: Binding(
             get: { previewPayload != nil },
             set: { if !$0 { previewPayload = nil } }
@@ -124,7 +132,9 @@ struct SessionDetailView: View {
                         Text(summary).font(.callout)
                     }
                     ForEach(result.findings ?? []) { finding in
-                        FindingCard(finding: finding)
+                        FindingCard(finding: finding) { eventID in
+                            playFinding(eventID: eventID, label: finding.label)
+                        }
                     }
                     ForEach(result.recommendations ?? [], id: \.self) { recommendation in
                         Label(recommendation, systemImage: "lightbulb").font(.callout)
@@ -237,12 +247,74 @@ struct SessionDetailView: View {
         default: return "questionmark.circle"
         }
     }
+
+    private func eventRow(_ event: AudioEvent) -> some View {
+        HStack {
+            Image(systemName: playback.isSelected(event) ? "waveform.circle.fill" : eventIcon(event.eventType))
+                .foregroundStyle(playback.isSelected(event) ? Color.accentColor : .indigo)
+            VStack(alignment: .leading) {
+                Text(event.eventType.capitalized).font(.subheadline)
+                Text(event.occurredAt, format: .dateTime.hour().minute().second())
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            Spacer()
+            if playback.preparingEventID == event.id {
+                ProgressView()
+            } else {
+                Text("\(event.durationSeconds)s").font(.caption).foregroundStyle(.secondary)
+            }
+        }
+        .contentShape(Rectangle())
+    }
+
+    /// The player appears once something is loaded and stays put while the user
+    /// scrolls through findings — navigating must not drop the audio session.
+    @ViewBuilder
+    private var playerSection: some View {
+        if playback.isPlayerVisible {
+            Section {
+                ClipPlayerView(
+                    player: playback.player,
+                    timer: playback.timer,
+                    title: playback.loadedTitle ?? "Clip",
+                    subtitle: playback.loadedSubtitle ?? ""
+                )
+                if let message = playback.errorMessage {
+                    Text(message).font(.caption).foregroundStyle(.red)
+                }
+            } header: {
+                Text("Replay")
+            } footer: {
+                Text("Clips are cached on this device: \(ByteCountFormatter.string(fromByteCount: playback.cachedBytes, countStyle: .file)) of 500 MB.")
+            }
+        }
+    }
+
+    /// A finding cites a remote event id. Prefer the local copy when the session
+    /// was recorded here, so replay works without a network.
+    private func playFinding(eventID: Int, label: String) {
+        guard let remoteSessionID = session.remoteID else { return }
+        if let local = session.events.first(where: { $0.remoteID == eventID }) {
+            Task { await playback.toggle(event: local, session: session, apiClient: apiClient) }
+            return
+        }
+        Task {
+            await playback.playRemote(
+                sessionID: remoteSessionID,
+                eventID: eventID,
+                title: label,
+                subtitle: "Event \(eventID)",
+                apiClient: apiClient
+            )
+        }
+    }
 }
 
 /// One finding as a card. `event_ids` are already validated server-side, so a
 /// chip can only ever point at a clip the model was actually shown.
 struct FindingCard: View {
     let finding: AgentFinding
+    let onPlay: (Int) -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -257,12 +329,17 @@ struct FindingCard: View {
             if let ids = finding.eventIds, !ids.isEmpty {
                 HStack(spacing: 6) {
                     ForEach(ids, id: \.self) { id in
-                        Text("Event \(id)")
-                            .font(.caption2)
-                            .padding(.horizontal, 6)
-                            .padding(.vertical, 2)
-                            .background(Color.accentColor.opacity(0.15))
-                            .clipShape(Capsule())
+                        Button {
+                            onPlay(id)
+                        } label: {
+                            Label("Event \(id)", systemImage: "play.fill")
+                                .font(.caption2)
+                                .padding(.horizontal, 6)
+                                .padding(.vertical, 3)
+                                .background(Color.accentColor.opacity(0.15))
+                                .clipShape(Capsule())
+                        }
+                        .buttonStyle(.plain)
                     }
                 }
             }
