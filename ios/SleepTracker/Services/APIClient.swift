@@ -1,0 +1,173 @@
+import Foundation
+
+/// HTTP client for communicating with the Sleep Tracker backend.
+@MainActor
+final class APIClient: ObservableObject {
+    @Published var isAuthenticated = false
+    @Published var apiBaseURL: String
+
+    private let session = URLSession.shared
+
+    init() {
+        apiBaseURL = KeychainHelper.loadAPIURL() ?? "http://localhost:8000"
+        isAuthenticated = KeychainHelper.loadToken() != nil
+    }
+
+    struct AuthResponse: Decodable {
+        let access_token: String
+        let token_type: String
+    }
+
+    struct UserResponse: Decodable {
+        let id: Int
+        let username: String
+        let email: String
+    }
+
+    func register(username: String, email: String, password: String) async throws {
+        let url = URL(string: "\(apiBaseURL)/api/auth/register")!
+        var req = URLRequest(url: url)
+        req.httpMethod = "POST"
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        let body: [String: Any] = [
+            "username": username,
+            "email": email,
+            "password": password,
+        ]
+        req.httpBody = try JSONSerialization.data(withJSONObject: body)
+        let (_, _) = try await session.data(for: req)
+        try await login(username: username, password: password)
+    }
+
+    func login(username: String, password: String) async throws {
+        let url = URL(string: "\(apiBaseURL)/api/auth/token")!
+        var req = URLRequest(url: url)
+        req.httpMethod = "POST"
+        req.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
+        let bodyString = "username=\(username.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? "")&password=\(password.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? "")"
+        req.httpBody = bodyString.data(using: .utf8)
+        let (data, response) = try await session.data(for: req)
+        guard let httpResp = response as? HTTPURLResponse, httpResp.statusCode == 200 else {
+            throw APIError.invalidCredentials
+        }
+        let auth = try JSONDecoder().decode(AuthResponse.self, from: data)
+        KeychainHelper.saveToken(auth.access_token)
+        isAuthenticated = true
+    }
+
+    func logout() {
+        KeychainHelper.deleteToken()
+        isAuthenticated = false
+    }
+
+    struct CreateSessionResponse: Decodable {
+        let id: Int
+    }
+
+    func createSession(startedAt: Date, endedAt: Date?) async throws -> Int {
+        let url = URL(string: "\(apiBaseURL)/api/sleep/sessions")!
+        var req = try authenticatedRequest(url: url, method: "POST")
+        let body: [String: Any] = [
+            "started_at": iso8601(startedAt),
+            "ended_at": endedAt.map { iso8601($0) } as Any?,
+        ] as [String: Any]
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        req.httpBody = try JSONSerialization.data(withJSONObject: body)
+        let (data, response) = try await session.data(for: req)
+        guard let httpResp = response as? HTTPURLResponse, httpResp.statusCode == 201 else {
+            throw APIError.requestFailed
+        }
+        let result = try JSONDecoder().decode(CreateSessionResponse.self, from: data)
+        return result.id
+    }
+
+    func uploadEvent(
+        sessionID: Int,
+        occurredAt: Date,
+        eventType: String,
+        durationSeconds: Int,
+        audioFileURL: URL
+    ) async throws -> Int {
+        let url = URL(string: "\(apiBaseURL)/api/sleep/sessions/\(sessionID)/events")!
+        var req = try authenticatedRequest(url: url, method: "POST")
+        let boundary = UUID().uuidString
+        req.setValue("multipart/form-data; boundary=\(boundary)", forHTTPHeaderField: "Content-Type")
+        var body = Data()
+        func appendField(_ name: String, _ value: String) {
+            body.append("--\(boundary)\r\n".data(using: .utf8)!)
+            body.append("Content-Disposition: form-data; name=\"\(name)\"\r\n\r\n".data(using: .utf8)!)
+            body.append("\(value)\r\n".data(using: .utf8)!)
+        }
+        appendField("occurred_at", iso8601(occurredAt))
+        appendField("event_type", eventType)
+        appendField("duration_seconds", String(durationSeconds))
+        let audioData = try Data(contentsOf: audioFileURL)
+        let filename = audioFileURL.lastPathComponent
+        body.append("--\(boundary)\r\n".data(using: .utf8)!)
+        body.append("Content-Disposition: form-data; name=\"audio\"; filename=\"\(filename)\"\r\n".data(using: .utf8)!)
+        body.append("Content-Type: audio/m4a\r\n\r\n".data(using: .utf8)!)
+        body.append(audioData)
+        body.append("\r\n".data(using: .utf8)!)
+        body.append("--\(boundary)--\r\n".data(using: .utf8)!)
+        req.httpBody = body
+        let (data, response) = try await session.data(for: req)
+        guard let httpResp = response as? HTTPURLResponse, httpResp.statusCode == 201 else {
+            throw APIError.requestFailed
+        }
+        struct EventResponse: Decodable { let id: Int }
+        let result = try JSONDecoder().decode(EventResponse.self, from: data)
+        return result.id
+    }
+
+    func triggerAnalysis(sessionID: Int) async throws {
+        let url = URL(string: "\(apiBaseURL)/api/sleep/sessions/\(sessionID)/analyze")!
+        let req = try authenticatedRequest(url: url, method: "POST")
+        let (_, _) = try await session.data(for: req)
+    }
+
+    func uploadMotionData(sessionID: Int, samples: [MotionSampleData]) async throws {
+        let url = URL(string: "\(apiBaseURL)/api/sleep/sessions/\(sessionID)/motion")!
+        var req = try authenticatedRequest(url: url, method: "POST")
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        let payload: [String: Any] = [
+            "samples": samples.map { s in
+                [
+                    "timestamp": iso8601(s.timestamp),
+                    "acc_x": s.accX,
+                    "acc_y": s.accY,
+                    "acc_z": s.accZ,
+                ]
+            }
+        ]
+        req.httpBody = try JSONSerialization.data(withJSONObject: payload)
+        let (_, _) = try await session.data(for: req)
+    }
+
+    private func authenticatedRequest(url: URL, method: String) throws -> URLRequest {
+        var req = URLRequest(url: url)
+        req.httpMethod = method
+        guard let token = KeychainHelper.loadToken() else {
+            throw APIError.notAuthenticated
+        }
+        req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        return req
+    }
+
+    private func iso8601(_ date: Date) -> String {
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return formatter.string(from: date)
+    }
+
+    func updateAPIURL(_ url: String) {
+        apiBaseURL = url
+        KeychainHelper.saveAPIURL(url)
+    }
+}
+
+enum APIError: Error {
+    case invalidCredentials
+    case notAuthenticated
+    case requestFailed
+    case decodingError
+}
