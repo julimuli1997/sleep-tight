@@ -18,6 +18,12 @@ struct SettingsView: View {
                         Button("Logout", role: .destructive) { apiClient.logout() }
                     }
                 }
+                Section {
+                    NavigationLink { AISettingsView() } label: { Label("AI model & API key", systemImage: "sparkles") }
+                    NavigationLink { PrivacyView(policy: .default) { _ in } } label: { Label("What gets sent", systemImage: "hand.raised") }
+                } header: { Text("Intelligence") } footer: {
+                    Text("Bring your own model. The request goes from your backend to your provider — nothing else is involved.")
+                }
                 Section("About") {
                     LabeledContent("Version", value: "0.1.0")
                     LabeledContent("Audio detection", value: "Event-based")

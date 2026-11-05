@@ -6,7 +6,7 @@ final class APIClient: ObservableObject {
     @Published var isAuthenticated = false
     @Published var apiBaseURL: String
 
-    private let session = URLSession.shared
+    let session = URLSession.shared
 
     init() {
         // Default is the backend on the Mac, reached over the tailnet with a real
@@ -156,6 +156,15 @@ final class APIClient: ObservableObject {
         return req
     }
 
+    /// Builds an authenticated request for the AI/settings endpoints, which live
+    /// in `APIClient+AI.swift`.
+    func aiRequest(path: String, method: String) throws -> URLRequest {
+        guard let url = URL(string: "\(apiBaseURL)\(path)") else {
+            throw APIError.requestFailed
+        }
+        return try authenticatedRequest(url: url, method: method)
+    }
+
     private func iso8601(_ date: Date) -> String {
         let formatter = ISO8601DateFormatter()
         formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
@@ -168,9 +177,21 @@ final class APIClient: ObservableObject {
     }
 }
 
-enum APIError: Error {
+enum APIError: Error, LocalizedError {
     case invalidCredentials
     case notAuthenticated
     case requestFailed
     case decodingError
+    /// Message from the backend's `{"detail": ...}` body, safe to show.
+    case server(String)
+
+    var errorDescription: String? {
+        switch self {
+        case .invalidCredentials: return "Invalid username or password"
+        case .notAuthenticated: return "Not signed in"
+        case .requestFailed: return "The server rejected the request"
+        case .decodingError: return "Unexpected response from the server"
+        case .server(let message): return message
+        }
+    }
 }
