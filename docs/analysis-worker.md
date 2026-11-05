@@ -135,6 +135,53 @@ ANALYSIS_MODE=worker OLLAMA_API_KEY=... uvicorn app.main:app --host 0.0.0.0 --po
 The queue is in-process, so run exactly **one** app instance per database. If
 you ever need several, move the queue to a real broker first.
 
+## Two ways to run one, and the shared pieces
+
+Both paths use the same prompt, the same `AnalysisResult` contract and the same
+validator. They differ only in how the answer is delivered:
+
+| Path | Endpoint | Behaviour |
+|---|---|---|
+| queued | `POST /api/sleep/sessions/{id}/analyze` | 202 + queue; status via `/analysis` |
+| synchronous | `POST /api/sleep/sessions/{id}/agent` | runs inline, returns the run; `/agent` returns the latest |
+
+`POST /api/sleep/sessions/{id}/agent/preview` returns the exact envelope a run
+would send and stores nothing — it is how the app can show what "off" means.
+
+## Settings, provider keys and the data-sharing policy
+
+`app/routers/settings.py` owns per-user intelligence settings:
+
+* `GET /api/settings` — selected provider, presets, what is stored per provider,
+  and the privacy policy.
+* `PUT /api/settings/llm` — `api_key` omitted keeps the stored key, `""` deletes
+  it, any value replaces it. The key is write-only; the response carries
+  `has_key` plus the last four characters, never the key.
+* `PUT /api/settings/privacy` — booleans only. Unknown keys are dropped.
+* `POST /api/settings/llm/test` — one 16-token probe against the resolved config.
+
+Provider resolution (`app/services/provider_config.py`): the user's saved config
+wins, otherwise the environment (`ANALYSIS_*`, falling back to `OLLAMA_API_KEY`).
+An incomplete user row falls through to the environment instead of failing.
+Keys are encrypted at rest with Fernet keyed from `SECRET_KEY`
+(`app/core/keyvault.py`); rotating `SECRET_KEY` invalidates them and the user
+re-enters theirs.
+
+`app/services/privacy.py` decides which stored fields may leave the machine.
+The filter runs server-side, immediately before the envelope is built, so the
+client cannot add fields: "off" means the field does not exist in the payload.
+Everything that survives is still sanitized and length-capped — the policy
+decides *whether* a transcript is sent, never *what* it contains.
+
+Contract note: `/analysis` returns `findings`, `recommendations` and
+`confidence` as **separate keys**. An earlier version nested the whole
+`AnalysisResult` under `findings`, so clients decoded a dict where a list was
+expected and the failure only appeared in the app.
+
+Audit: every `/agent` call writes one `agent_runs` row holding the payload that
+went out, the raw reply, tokens and latency; the validated result is mirrored
+into `sleep_analyses` so both paths feed the same card UI.
+
 ## Tests
 
 ```bash

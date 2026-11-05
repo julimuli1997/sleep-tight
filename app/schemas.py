@@ -1,6 +1,8 @@
 """Pydantic v2 schemas for request/response validation."""
 
 from datetime import datetime
+from typing import Any
+
 from pydantic import BaseModel, ConfigDict, EmailStr, Field
 
 
@@ -141,3 +143,90 @@ class SessionWithAnalysis(BaseModel):
 
     session: SleepSessionOut
     analysis: AnalysisOut | None = None
+
+
+# --- Intelligence settings --------------------------------------------------
+class ProviderPresetOut(BaseModel):
+    """One entry in the app's provider picker."""
+
+    id: str
+    label: str
+    kind: str
+    base_url: str
+    model: str
+    needs_key: bool
+
+
+class LLMConfigOut(BaseModel):
+    """The selected provider. The key itself is write-only."""
+
+    provider: str
+    model: str
+    base_url: str
+    has_key: bool
+    key_hint: str | None = None
+
+
+class SavedProviderOut(BaseModel):
+    """What is already stored for one provider, so switching back is lossless."""
+
+    model: str
+    base_url: str
+    has_key: bool
+    key_hint: str | None = None
+
+
+class PrivacyPolicy(BaseModel):
+    """Which fields the backend may put on the wire. Absent key = unchanged default."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    transcripts: bool = True
+    event_details: bool = True
+    motion: bool = True
+    session_times: bool = True
+    redact_times: bool = True
+
+
+class LLMUpdate(BaseModel):
+    provider: str
+    model: str = ""
+    base_url: str = ""
+    # omitted -> keep this provider's stored key, "" -> delete it, value -> replace it
+    api_key: str | None = None
+
+
+class SettingsOut(BaseModel):
+    llm: LLMConfigOut
+    privacy: PrivacyPolicy
+    providers: list[ProviderPresetOut]
+    saved: dict[str, SavedProviderOut]
+
+
+class LLMTestOut(BaseModel):
+    ok: bool
+    provider: str
+    model: str
+    latency_ms: int
+    reply: str
+
+
+# --- Agent runs -------------------------------------------------------------
+class AgentPreviewOut(BaseModel):
+    policy: PrivacyPolicy
+    payload: dict
+
+
+class AgentRunOut(BaseModel):
+    id: int
+    provider: str | None = None
+    model: str | None = None
+    status: str
+    latency_ms: int | None = None
+    prompt_tokens: int | None = None
+    completion_tokens: int | None = None
+    result: AnalysisResult | None = None
+    raw: str | None = None
+    payload: Any | None = None
+    error: str | None = None
+    created_at: str | None = None

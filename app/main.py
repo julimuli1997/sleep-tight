@@ -8,7 +8,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.core.config import settings
 from app.database import create_tables
-from app.routers import auth, sleep
+from app.routers import auth, settings as settings_router, sleep
 from app.services.analysis_queue import analysis_queue
 
 logger = logging.getLogger(__name__)
@@ -47,6 +47,7 @@ app.add_middleware(
 # Routers
 app.include_router(auth.router, prefix="/api/auth", tags=["auth"])
 app.include_router(sleep.router, prefix="/api/sleep", tags=["sleep"])
+app.include_router(settings_router.router, prefix="/api", tags=["settings"])
 
 
 @app.get("/health", tags=["system"])

@@ -13,16 +13,18 @@ from sqlalchemy.orm import selectinload
 from app.core.config import settings
 from app.core.security import get_current_active_user
 from app.database import get_db
-from app.models import AudioEvent, MotionSample, SleepAnalysis, SleepSession, User
+from app.models import AgentRun, AudioEvent, MotionSample, SleepAnalysis, SleepSession, User
 from app.schemas import (
+    AgentRunOut,
     AudioEventOut,
     MotionBatchCreate,
     SleepSessionCreate,
     SleepSessionOut,
     SleepSessionSummary,
 )
+from app.services import agent, provider_config
 from app.services.analysis_queue import analysis_queue
-from app.services.analysis_worker import transcribe_missing
+from app.services.analysis_worker import AnalysisError, transcribe_missing
 from app.services.rate_limit import SlidingWindowLimiter
 
 router = APIRouter(prefix="/sessions")
@@ -48,6 +50,23 @@ def sniff_audio_extension(head: bytes) -> str | None:
         return "aac" if ((head[1] >> 1) & 0x03) == 0 else "mp3"
     return None
 
+
+
+async def _owned_session(db: AsyncSession, session_id: int, user_id: int) -> SleepSession:
+    """Fetch a session with everything the analysis paths touch, scoped to the owner."""
+    result = await db.execute(
+        select(SleepSession)
+        .options(
+            selectinload(SleepSession.events),
+            selectinload(SleepSession.motion_samples),
+            selectinload(SleepSession.analysis),
+        )
+        .where(SleepSession.id == session_id, SleepSession.user_id == user_id)
+    )
+    session = result.scalar_one_or_none()
+    if session is None:
+        raise HTTPException(status_code=404, detail="Sleep session not found")
+    return session
 
 
 @router.post("", response_model=SleepSessionOut, status_code=status.HTTP_201_CREATED)
@@ -322,6 +341,75 @@ async def trigger_analysis(
     }
 
 
+@router.post("/{session_id}/agent/preview")
+async def preview_agent_payload(
+    session_id: int,
+    current_user: User = Depends(get_current_active_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Exactly the envelope a run would send, with the current privacy policy.
+
+    Nothing leaves the machine and no model is called; the app shows this so the
+    user can see what "off" means before flipping a switch.
+    """
+    session = await _owned_session(db, session_id, current_user.id)
+    if not session.events:
+        raise HTTPException(status_code=400, detail="No audio events to analyze")
+
+    policy = await provider_config.policy_for(db, current_user.id)
+    return await agent.preview(db, session, policy)
+
+
+@router.post("/{session_id}/agent", response_model=AgentRunOut)
+async def run_agent(
+    session_id: int,
+    current_user: User = Depends(get_current_active_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Run one analysis synchronously and return it (the app's detail view path).
+
+    Same prompt, contract and validation as the queued worker; the run is
+    recorded in ``agent_runs`` and mirrored into ``sleep_analyses``.
+    """
+    session = await _owned_session(db, session_id, current_user.id)
+    if not session.events:
+        raise HTTPException(status_code=400, detail="No audio events to analyze")
+
+    if not analyze_limiter.allow(f"user:{current_user.id}"):
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="analysis rate limit reached",
+            headers={"Retry-After": str(analyze_limiter.retry_after(f"user:{current_user.id}"))},
+        )
+
+    policy = await provider_config.policy_for(db, current_user.id)
+    config = await provider_config.resolve(db, current_user.id)
+    try:
+        return await agent.run(db, session, current_user.id, config, policy)
+    except AnalysisError as exc:
+        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(exc)) from exc
+
+
+@router.get("/{session_id}/agent", response_model=AgentRunOut)
+async def latest_agent_run(
+    session_id: int,
+    current_user: User = Depends(get_current_active_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """The most recent stored run for this session, or 404 if there is none."""
+    session = await _owned_session(db, session_id, current_user.id)
+    result = await db.execute(
+        select(AgentRun)
+        .where(AgentRun.session_id == session.id, AgentRun.user_id == current_user.id)
+        .order_by(AgentRun.id.desc())
+        .limit(1)
+    )
+    run = result.scalar_one_or_none()
+    if run is None:
+        raise HTTPException(status_code=404, detail="No analysis run for this session")
+    return agent.serialize_stored(run, session.analysis)
+
+
 @router.get("/{session_id}/analysis")
 async def get_analysis(
     session_id: int,
@@ -356,18 +444,26 @@ async def get_analysis(
     analysis = session.analysis
     analysis_data = None
     if analysis is not None:
-        try:
-            findings = json.loads(analysis.findings) if analysis.findings else None
-        except json.JSONDecodeError:
-            findings = None
+        stored: dict = {}
+        if analysis.findings:
+            try:
+                stored = json.loads(analysis.findings) or {}
+            except json.JSONDecodeError:
+                stored = {}
+        # Flat shape on purpose: findings/recommendations/confidence are their own
+        # fields. Nesting the whole AnalysisResult under "findings" made clients
+        # decode into a dict where a list was expected.
         analysis_data = {
+            "id": analysis.id,
             "status": analysis.status,
             "attempts": analysis.attempts,
             "model": analysis.model,
             "last_error": analysis.last_error,
             "summary": analysis.summary,
             "quality_score": analysis.quality_score,
-            "findings": findings,
+            "confidence": stored.get("confidence"),
+            "findings": stored.get("findings") or [],
+            "recommendations": stored.get("recommendations") or [],
             "updated_at": analysis.updated_at.isoformat() if analysis.updated_at else None,
         }
 

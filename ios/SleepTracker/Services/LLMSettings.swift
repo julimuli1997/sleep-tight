@@ -37,7 +37,6 @@ struct LLMConfig: Codable, Equatable {
 struct PrivacyPolicy: Codable, Equatable {
     var transcripts: Bool
     var eventDetails: Bool
-    var acousticMetrics: Bool
     var motion: Bool
     var sessionTimes: Bool
     var redactTimes: Bool
@@ -45,7 +44,6 @@ struct PrivacyPolicy: Codable, Equatable {
     enum CodingKeys: String, CodingKey {
         case transcripts, motion
         case eventDetails = "event_details"
-        case acousticMetrics = "acoustic_metrics"
         case sessionTimes = "session_times"
         case redactTimes = "redact_times"
     }
@@ -53,7 +51,6 @@ struct PrivacyPolicy: Codable, Equatable {
     static let `default` = PrivacyPolicy(
         transcripts: true,
         eventDetails: true,
-        acousticMetrics: true,
         motion: true,
         sessionTimes: true,
         redactTimes: true
@@ -61,7 +58,7 @@ struct PrivacyPolicy: Codable, Equatable {
 
     /// Nothing that carries meaning is being shared.
     var sendsNothing: Bool {
-        !(transcripts || eventDetails || acousticMetrics || motion || sessionTimes)
+        !(transcripts || eventDetails || motion || sessionTimes)
     }
 }
 
@@ -102,18 +99,42 @@ struct LLMTestResult: Codable {
     }
 }
 
-/// What the model was asked to return.
-struct AgentResult: Codable {
+/// One validated finding. `eventIds` reference events the model was shown, so a
+/// finding can point back at the clip it is about.
+struct AgentFinding: Codable, Identifiable, Equatable {
+    let label: String
+    let detail: String
+    let confidence: Double
+    let eventIds: [Int]?
+
+    var id: String { "\(label)|\(eventIds ?? [])|\(detail.prefix(24))" }
+
+    enum CodingKeys: String, CodingKey {
+        case label, detail, confidence
+        case eventIds = "event_ids"
+    }
+}
+
+/// The analysis contract the backend enforces (`AnalysisResult`, extra keys
+/// rejected). Optional here because a failed run carries no result.
+struct AgentResult: Codable, Equatable {
     let summary: String?
-    let observations: [String]?
-    let suggestions: [String]?
-    let confidence: String?
+    let qualityScore: Int?
+    let confidence: Double?
+    let findings: [AgentFinding]?
+    let recommendations: [String]?
+
+    enum CodingKeys: String, CodingKey {
+        case summary, confidence, findings, recommendations
+        case qualityScore = "quality_score"
+    }
 }
 
 struct AgentRun: Codable, Identifiable {
     let id: Int
-    let provider: String
-    let model: String
+    let provider: String?
+    let model: String?
+    let status: String?
     let latencyMS: Int?
     let promptTokens: Int?
     let completionTokens: Int?
@@ -124,7 +145,7 @@ struct AgentRun: Codable, Identifiable {
     let createdAt: String?
 
     enum CodingKeys: String, CodingKey {
-        case id, provider, model, result, raw, payload, error
+        case id, provider, model, status, result, raw, payload, error
         case latencyMS = "latency_ms"
         case promptTokens = "prompt_tokens"
         case completionTokens = "completion_tokens"

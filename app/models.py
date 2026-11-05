@@ -2,7 +2,7 @@
 
 from datetime import datetime, timezone
 
-from sqlalchemy import Boolean, Column, DateTime, Float, ForeignKey, Integer, String, Text, func
+from sqlalchemy import Boolean, Column, DateTime, Float, ForeignKey, Integer, String, Text, UniqueConstraint, func
 from sqlalchemy.orm import relationship
 
 from app.database import Base
@@ -100,3 +100,62 @@ class SleepAnalysis(Base):
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 
     session = relationship("SleepSession", back_populates="analysis", lazy="selectin")
+
+
+class UserSettings(Base):
+    """Per-user intelligence settings: which provider is selected, and the policy."""
+
+    __tablename__ = "user_settings"
+
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    # Selected provider id, one of llm.PROVIDERS
+    provider = Column(String, nullable=False, default="openai", server_default="openai")
+    # JSON object of privacy booleans (see services/privacy.DEFAULT_POLICY)
+    privacy = Column(Text, nullable=False, default="{}", server_default="{}")
+    updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
+
+
+class ProviderSetting(Base):
+    """One row per (user, provider): model, base URL and the encrypted key.
+
+    The key never leaves the server in plaintext — the API only ever reports
+    whether one is stored plus its last four characters.
+    """
+
+    __tablename__ = "provider_settings"
+    __table_args__ = (UniqueConstraint("user_id", "provider", name="uq_provider_setting_user"),)
+
+    id = Column(Integer, primary_key=True, index=True)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    provider = Column(String, nullable=False)
+    model = Column(String, nullable=False, default="", server_default="")
+    base_url = Column(String, nullable=False, default="", server_default="")
+    api_key_enc = Column(Text, nullable=True)
+    key_hint = Column(String, nullable=True)
+    updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
+
+
+class AgentRun(Base):
+    """Audit trail for one synchronous /agent call (and the queued worker's twin).
+
+    Stores exactly what went out (``payload``) and what came back (``raw``), so a
+    surprising analysis can be diagnosed without re-sending data anywhere.
+    """
+
+    __tablename__ = "agent_runs"
+
+    id = Column(Integer, primary_key=True, index=True)
+    session_id = Column(Integer, ForeignKey("sleep_sessions.id", ondelete="CASCADE"), nullable=False)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    provider = Column(String, nullable=True)
+    model = Column(String, nullable=True)
+    status = Column(String, nullable=False, default="succeeded", server_default="succeeded")
+    latency_ms = Column(Integer, nullable=True)
+    prompt_tokens = Column(Integer, nullable=True)
+    completion_tokens = Column(Integer, nullable=True)
+    # JSON: the exact envelope sent to the provider
+    payload = Column(Text, nullable=True)
+    # Raw assistant reply, truncated
+    raw = Column(Text, nullable=True)
+    last_error = Column(Text, nullable=True)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())

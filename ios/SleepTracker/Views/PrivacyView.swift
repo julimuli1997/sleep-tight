@@ -25,7 +25,6 @@ struct PrivacyView: View {
             Section {
                 Toggle("Transcripts", isOn: $policy.transcripts)
                 Toggle("Event list", isOn: $policy.eventDetails)
-                Toggle("Acoustic metrics", isOn: $policy.acousticMetrics)
                 Toggle("Movement data", isOn: $policy.motion)
                 Toggle("Session times", isOn: $policy.sessionTimes)
             } header: {
