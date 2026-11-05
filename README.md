@@ -133,6 +133,35 @@ curl -s $BASE/api/settings -H "Authorization: Bearer $T" | head -c 300; echo
 
 ## 3. App bauen und aufs iPhone bringen
 
+### Schnellweg (empfohlen)
+
+```bash
+scripts/ios.sh doctor     # Xcode, Zertifikat, Profil-Ablauf, Team-Mismatch, Gerät
+scripts/ios.sh build      # Simulator-Build, ~23 s wenn warm
+scripts/ios.sh run        # bauen + installieren + starten
+scripts/ios.sh device     # aufs angeschlossene iPhone, mit Konsolen-Ausgabe
+scripts/ios.sh symbols    # prüft alle SF-Symbol-Namen vor dem Build
+```
+
+Drei Dinge, die das Skript abfängt, weil sie hier schon Zeit gekostet haben:
+
+* **Team-Mismatch.** `xcodegen generate` schreibt `project.pbxproj` aus
+  `project.yml` neu — ein in Xcode von Hand gesetztes `DEVELOPMENT_TEAM` ist
+  danach weg. `device` liest das Team stattdessen aus dem Keychain und übergibt es
+  an `xcodebuild`. `doctor` warnt, wenn im Projekt ein anderes Team steht als im
+  Zertifikat.
+* **Abgelaufenes Profil.** Eine freie Apple ID signiert 7 Tage; `doctor` zeigt das
+  Ablaufdatum und warnt ab 3 Tagen Restzeit. „App startet plötzlich nicht mehr" ist
+  meistens genau das.
+* **Stummer Startfehler.** `device` startet mit `devicectl … --console`, deshalb
+  steht der Grund (Signatur, Entitlement, Crash-Trace) im Terminal statt in einer
+  nichtssagenden iOS-Meldung.
+
+Der Build-Cache liegt in `.build/ios` und bleibt erhalten — deshalb 23 s statt
+2½ Minuten pro Iteration.
+
+### Der manuelle Weg in Xcode
+
 ```bash
 cd ios
 xcodegen generate        # erzeugt SleepTracker.xcodeproj aus project.yml
@@ -400,6 +429,7 @@ ausgelieferten Quelldateien lauffähig — das Muster steht im Projekt-Skill.
 | Upload 415 | kein echtes Audio | Magic Bytes entscheiden, nicht die Dateiendung |
 | `no such column` nach Update | SQLite-Schema geändert | `app/database.py` → `_SQLITE_ADDED_COLUMNS`, sonst manuell `ALTER TABLE` |
 | Score wirkt falsch | `confidence < 0.4` | ist Absicht: „zu wenig Daten" statt Scheinurteil |
+| App lässt sich nicht mehr starten | Profil der freien Apple ID abgelaufen (7 Tage) oder Team-Mismatch | `scripts/ios.sh doctor`, dann `scripts/ios.sh device` — die Konsole nennt den Grund |
 
 ---
 

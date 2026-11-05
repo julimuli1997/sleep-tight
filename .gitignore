@@ -43,3 +43,6 @@ logs/
 # Xcode user state / Finder duplicates
 xcuserdata/
 ios/SleepTracker 2.xcodeproj/
+
+# iOS build cache (scripts/ios.sh)
+.build/

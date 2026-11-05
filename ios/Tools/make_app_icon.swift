@@ -34,29 +34,29 @@ let nightBottom: UInt32 = 0x33206B
 let moonLight: UInt32 = 0xFFFBEC
 let moonWarm: UInt32 = 0xF6DCA4
 
-let moonCenter = CGPoint(x: 462, y: 536)
-let moonRadius: CGFloat = 296
-let cutoutCenter = CGPoint(x: 596, y: 596)   // up-and-right = crescent opens NE
-let cutoutRadius: CGFloat = 248
+let moonCenter = CGPoint(x: 438, y: 520)
+let moonRadius: CGFloat = 286
+let cutoutCenter = CGPoint(x: 689, y: 683)   // up-and-right = crescent opens NE
+let cutoutRadius: CGFloat = 252
 
-// Audio meter in the crescent's bay: (x, height, alpha).
-// Three bars only — five would turn to hairlines at 60px.
-let barWidth: CGFloat = 52
-let barHeights: [CGFloat] = [150, 262, 186]
-let barGap: CGFloat = 40
-let barCenterX: CGFloat = 676
-let barCenterY: CGFloat = 556
+// Audio meter in the crescent's bay.
+// Three bars only — five would turn to hairlines at 60px. Shared baseline so it
+// reads as a level meter rather than a bar chart; the crest peaks in the middle
+// (a meter's silhouette) but sits low enough to fill the bay's open mouth.
+let barWidth: CGFloat = 58
+let barCenters: [CGFloat] = [496, 590, 684]
+let barHeights: [CGFloat] = [150, 215, 180]
+let barBaseline: CGFloat = 770
 let barColor: UInt32 = 0xFFF4D4
 
 // Background dust, not a star chart: (x, y, radius, alpha).
 let dust: [(CGFloat, CGFloat, CGFloat, CGFloat)] = [
-    (818, 792, 15, 0.95),
-    (886, 668, 9, 0.75),
-    (742, 878, 7, 0.55),
-    (206, 838, 8, 0.50),
+    (826, 286, 12, 0.85),
+    (196, 846, 9, 0.55),
+    (880, 566, 7, 0.45),
 ]
 // One four-point sparkle for character at large sizes.
-let sparkle = (x: CGFloat(848), y: CGFloat(742), size: CGFloat(64))
+let sparkle = (x: CGFloat(864), y: CGFloat(872), size: CGFloat(56))
 // -----------------------------------------------------------------------------
 
 let output: URL = {
@@ -183,19 +183,29 @@ ctx.endTransparencyLayer()
 ctx.restoreGState()
 
 // --- audio meter --------------------------------------------------------------
+// Warm pool behind the meter: the same light that lights the moon spills into
+// the bay, so the bars read as part of the mark rather than a sticker on top.
+ctx.drawRadialGradient(
+    CGGradient(colorsSpace: space,
+               colors: [color(0xFFCE86, 0.22), color(0xFFB45A, 0.0)] as CFArray,
+               locations: [0.0, 1.0])!,
+    startCenter: CGPoint(x: 596, y: 640), startRadius: 0,
+    endCenter: CGPoint(x: 596, y: 640), endRadius: 300,
+    options: [.drawsAfterEndLocation])
+
 // Pill bars, rounded caps = radius = half width. Drawn on the canvas (no cutout),
 // so the glow reads as light spilling into the bay.
-let totalBarWidth = CGFloat(barHeights.count) * barWidth + CGFloat(barHeights.count - 1) * barGap
-var barX = barCenterX - totalBarWidth / 2
+for (index, barCenterX) in barCenters.enumerated() {
+    let top = barBaseline - barHeights[index]
+    let rect = CGRect(x: barCenterX - barWidth / 2, y: top, width: barWidth,
+                      height: barHeights[index])
 
-for (index, height) in barHeights.enumerated() {
-    let rect = CGRect(x: barX, y: barCenterY - height / 2, width: barWidth, height: height)
     ctx.saveGState()
-    ctx.setShadow(offset: .zero, blur: 34, color: color(0xFFE9B0, 0.45))
+    ctx.setShadow(offset: .zero, blur: 34, color: color(0xFFE9B0, 0.42))
     ctx.addPath(CGPath(roundedRect: rect, cornerWidth: barWidth / 2, cornerHeight: barWidth / 2,
                        transform: nil))
     let g = CGGradient(colorsSpace: space,
-                       colors: [color(0xFFFDF2), color(barColor), color(0xF2D493)] as CFArray,
+                       colors: [color(0xFFFDF4), color(barColor), color(0xF0CE8C)] as CFArray,
                        locations: [0.0, 0.45, 1.0])!
     ctx.clip()
     ctx.drawLinearGradient(g,
@@ -203,8 +213,6 @@ for (index, height) in barHeights.enumerated() {
                            end: CGPoint(x: rect.midX, y: rect.minY),
                            options: [.drawsBeforeStartLocation, .drawsAfterEndLocation])
     ctx.restoreGState()
-    _ = index
-    barX += barWidth + barGap
 }
 
 // --- vignette -----------------------------------------------------------------
