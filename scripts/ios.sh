@@ -54,6 +54,7 @@ usage: scripts/ios.sh <command> [options]
   build             simulator build (persistent cache in .build/ios)
   run [--logs]      build + install + launch in the simulator
   device            build + install + launch on the connected iPhone
+  console           attach to the running app's output (ctrl-c to detach)
   smoke [--url U] [--clip F]
                     end-to-end check of the real APIClient against a running
                     backend: register, login, create session, multipart upload,
@@ -82,12 +83,44 @@ xcodebuild_quiet() {
     die "build failed — full log: $log_file"
 }
 
-# The one identity that can sign is the one in the Keychain; a team id written
-# into the project by hand may belong to a different Mac.
+# The team ID is the certificate's OU field. The parenthesised value in the CN
+# ("Apple Development: name (XXXXXXXXXX)") is the individual's ID, not the team -
+# parsing the CN produced a team with no Xcode account and broke the device build.
 keychain_team() {
-    security find-identity -v -p codesigning 2>/dev/null \
-        | sed -n 's/.*Apple Development: .* (\([A-Z0-9]\{10\}\))".*/\1/p' \
-        | head -1
+    local pem; pem="$(mktemp)"
+    if ! security find-certificate -a -c "Apple Development" -p 2>/dev/null >"$pem"; then
+        rm -f "$pem"
+        return 1
+    fi
+    openssl x509 -noout -subject -in "$pem" 2>/dev/null \
+        | grep -oE 'OU=[A-Z0-9]{10}' | cut -d= -f2 | head -1
+    rm -f "$pem"
+}
+
+# Team of the newest unexpired provisioning profile for this bundle id. This is
+# the team that can actually install on a device, which is not necessarily the
+# team printed by the certificate.
+profile_team_for() {
+    local bundle="$1" dir file decoded team appid expiry
+    local best_team="" best_expiry=""
+    for dir in "$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles" \
+               "$HOME/Library/MobileDevice/Provisioning Profiles"; do
+        [[ -d "$dir" ]] || continue
+        for file in "$dir"/*.mobileprovision; do
+            [[ -f "$file" ]] || continue
+            decoded="$(security cms -D -i "$file" 2>/dev/null)" || continue
+            appid="$(plutil -extract Entitlements.application-identifier raw -o - - <<<"$decoded" 2>/dev/null || true)"
+            [[ "$appid" == *"$bundle" ]] || continue
+            expiry="$(plutil -extract ExpirationDate raw -o - - <<<"$decoded" 2>/dev/null || true)"
+            team="$(plutil -extract TeamIdentifier.0 raw -o - - <<<"$decoded" 2>/dev/null || true)"
+            [[ -n "$team" && -n "$expiry" ]] || continue
+            if [[ -z "$best_expiry" || "$expiry" > "$best_expiry" ]]; then
+                best_expiry="$expiry"
+                best_team="$team"
+            fi
+        done
+    done
+    printf '%s' "$best_team"
 }
 
 project_team() {
@@ -119,22 +152,43 @@ gen_if_needed() {
 sim_app_path() { echo "$DERIVED/Build/Products/${CONFIG}-iphonesimulator/SleepTracker.app"; }
 device_app_path() { echo "$DERIVED/Build/Products/${CONFIG}-iphoneos/SleepTracker.app"; }
 
-# Physical devices only: `devicectl list devices` also lists simulators.
-physical_device_udid() {
+# Physical devices only. `devicectl list devices` also lists simulators, and the
+# discriminator is nested: hardwareProperties.reality is "physical" on a device
+# and "simulated" on a simulator. deviceProperties has no reality key at all,
+# which is why an earlier version of this function reported "no iPhone connected"
+# while the phone was plugged in.
+# Emits: identifier <tab> name <tab> os <tab> developerMode <tab> transport
+physical_devices() {
     local out; out="$(mktemp)"
-    xcrun devicectl list devices --json-output "$out" --quiet >/dev/null 2>&1 || return 1
-    python3 - "$out" <<'PY' 2>/dev/null || return 1
+    if ! xcrun devicectl list devices --json-output "$out" --quiet >/dev/null 2>&1; then
+        rm -f "$out"
+        return 1
+    fi
+    python3 - "$out" <<'PY'
 import json, sys
-data = json.load(open(sys.argv[1]))
+try:
+    data = json.load(open(sys.argv[1]))
+except Exception:
+    sys.exit(1)
 for device in data.get("result", {}).get("devices", []):
     props = device.get("deviceProperties", {}) or {}
-    connection = device.get("connectionProperties", {}) or {}
-    if props.get("reality", props.get("marketingName", "")) == "physical" or connection.get("pairingState") == "paired":
-        if (props.get("reality") or "") == "physical":
-            print(device["identifier"])
-            break
+    conn = device.get("connectionProperties", {}) or {}
+    hardware = device.get("hardwareProperties", {}) or {}
+    if hardware.get("reality") != "physical":
+        continue
+    print("\t".join([
+        device.get("identifier", "?"),
+        props.get("name", "?"),
+        props.get("osVersionNumber", "?"),
+        props.get("developerModeStatus", "unknown"),
+        conn.get("transportType", "?"),
+    ]))
 PY
     rm -f "$out"
+}
+
+physical_device_udid() {
+    physical_devices 2>/dev/null | head -1 | cut -f1
 }
 
 # --- commands ---------------------------------------------------------------
@@ -149,20 +203,26 @@ cmd_doctor() {
     echo
 
     log "code signing"
-    local team; team="$(keychain_team || true)"
-    if [[ -n "$team" ]]; then
-        ok "identity: Apple Development, team ${team}"
+    local cert_team profile_team project_teams
+    cert_team="$(keychain_team || true)"
+    profile_team="$(profile_team_for "$BUNDLE_ID" || true)"
+    project_teams="$(project_team || true)"
+    if [[ -n "$cert_team" ]]; then
+        ok "certificate  team $cert_team (from the certificate's OU)"
     else
-        warn "no Apple Development identity in the Keychain — signing will fail"
+        warn "no Apple Development certificate in the Keychain — signing will fail"
     fi
-    local yml_team
-    yml_team="$(awk '/^[[:space:]]+DEVELOPMENT_TEAM:/ {gsub(/["[:space:]]/, "", $2); print $2; exit}' "$IOS_DIR/project.yml" 2>/dev/null)"
-    printf '  project.yml   DEVELOPMENT_TEAM: %s\n' "${yml_team:-(none)}"
-    printf '  pbxproj       DEVELOPMENT_TEAM: %s\n' "$(project_team || echo '(none)')"
-    local in_project; in_project="$(project_team || true)"
-    if [[ -n "$in_project" && -n "$team" && "$in_project" != *"$team"* ]]; then
-        warn "the project names a different team (${in_project}) than your certificate (${team})"
-        note "this script passes the Keychain team on the command line, so it cannot bite you here"
+    if [[ -n "$profile_team" ]]; then
+        ok "profile       team $profile_team for $BUNDLE_ID"
+    else
+        warn "no provisioning profile for $BUNDLE_ID — scripts/ios.sh device will ask Xcode to create one"
+    fi
+    printf '  project       DEVELOPMENT_TEAM: %s\n' "${project_teams:-(none)}"
+    if [[ -n "$cert_team" && -n "$profile_team" && "$cert_team" != "$profile_team" ]]; then
+        warn "certificate and profile disagree ($cert_team vs $profile_team)"
+        note "the profile is stale; -allowProvisioningUpdates in 'device' replaces it"
+    elif [[ -n "$cert_team" ]]; then
+        ok "certificate and profile agree — 'device' can sign"
     fi
     echo
 
@@ -189,8 +249,21 @@ cmd_doctor() {
     echo
 
     log "devices"
-    local udid; udid="$(physical_device_udid || true)"
-    if [[ -n "$udid" ]]; then ok "iPhone connected: $udid"; else note "no physical iPhone connected (simulator only)"; fi
+    local devices
+    devices="$(physical_devices || true)"
+    if [[ -n "$devices" ]]; then
+        local id name os devmode transport
+        while IFS=$'\t' read -r id name os devmode transport; do
+            [[ -n "${id:-}" ]] || continue
+            ok "$name — iOS $os via $transport (id $id)"
+            if [[ "$devmode" != "enabled" ]]; then
+                warn "  Developer Mode is off on $name — Settings → Privacy & Security → Developer Mode → on, then restart"
+            fi
+        done <<<"$devices"
+    else
+        note "no physical iPhone connected"
+        note "plug it in with a cable, unlock it, tap 'Trust', enter the passcode"
+    fi
     note "simulators: $(xcrun simctl list devices available 2>/dev/null | grep -c 'iPhone' || echo 0) iPhone(s) available"
     echo
 
@@ -233,9 +306,22 @@ cmd_run() {
 cmd_device() {
     gen_if_needed
     local udid; udid="$(physical_device_udid || true)"
-    [[ -n "$udid" ]] || die "no iPhone connected — plug it in, unlock it, trust this Mac"
+    if [[ -z "$udid" ]]; then
+        warn "no iPhone found"
+        cat <<'CHECK' >&2
+     1. plug the iPhone in with a cable (wireless pairing is not enough for install)
+     2. unlock it and tap "Trust" on the phone, then enter the passcode
+     3. Settings → Privacy & Security → Developer Mode → on (iOS 16+), then restart
+     4. check the Mac sees it:  xcrun devicectl list devices --filter "reality = physical"
+CHECK
+        exit 1
+    fi
     local team; team="$(keychain_team || true)"
-    [[ -n "$team" ]] || die "no signing identity in the Keychain"
+    [[ -n "$team" ]] || die "no Apple Development certificate in the Keychain"
+    local profile_team; profile_team="$(profile_team_for "$BUNDLE_ID" || true)"
+    if [[ -n "$profile_team" && "$profile_team" != "$team" ]]; then
+        warn "the existing profile is for team $profile_team, the certificate is $team — asking Xcode for a fresh one"
+    fi
 
     log "building for device $udid (team $team)"
     # -allowProvisioningUpdates lets Xcode refresh the 7-day profile instead of
@@ -251,12 +337,26 @@ cmd_device() {
     xcrun devicectl device install app --device "$udid" "$app" >/dev/null
     ok "installed"
 
-    log "launching with console attached (this prints why a launch fails)"
-    xcrun devicectl device process launch --console --terminate-existing --device "$udid" "$BUNDLE_ID" || {
-        warn "launch failed — the reason is in the output above"
-        note "typical causes: expired profile (see 'scripts/ios.sh doctor'), untrusted developer, or a crash trace"
+    log "launching"
+    # --console waits until the app terminates, so it is not the default: it is
+    # the fallback when the plain launch fails, and its own command otherwise.
+    if xcrun devicectl device process launch --terminate-existing --device "$udid" "$BUNDLE_ID"; then
+        ok "running on the iPhone"
+    else
+        warn "launch failed — re-running with the console attached"
+        xcrun devicectl device process launch --console --terminate-existing --device "$udid" "$BUNDLE_ID" || true
+        note "typical causes: expired profile (scripts/ios.sh doctor), Developer Mode off, untrusted developer"
         exit 1
-    }
+    fi
+}
+
+# Attach to the app's stdout/stderr and the system log of the launch. Waits until
+# the app exits (that is what --console does), so it is a separate command.
+cmd_console() {
+    local udid; udid="$(physical_device_udid || true)"
+    [[ -n "$udid" ]] || die "no iPhone connected — see scripts/ios.sh help"
+    log "attaching to $BUNDLE_ID on the device (ctrl-c to detach)"
+    xcrun devicectl device process launch --console --terminate-existing --device "$udid" "$BUNDLE_ID"
 }
 
 cmd_symbols() {
@@ -324,6 +424,7 @@ case "${1:-help}" in
     build)   cmd_build ;;
     run)     shift; cmd_run "${1:-}" ;;
     device)  cmd_device ;;
+    console) cmd_console ;;
     symbols) cmd_symbols ;;
     smoke)   shift; cmd_smoke "$@" ;;
     clean)   cmd_clean ;;
