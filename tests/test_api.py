@@ -1,10 +1,23 @@
 """Smoke test: register, login, create session, upload event, motion data, list, analyze."""
 
 import io
+import wave
 from datetime import datetime, timezone
 
 from fastapi.testclient import TestClient
 from app.main import app
+
+
+def _wav_bytes(seconds: float = 0.1, rate: int = 8000) -> bytes:
+    """Minimal valid WAV container — uploads are magic-byte validated."""
+    buf = io.BytesIO()
+    with wave.open(buf, "wb") as handle:
+        handle.setnchannels(1)
+        handle.setsampwidth(2)
+        handle.setframerate(rate)
+        handle.writeframes(b"\x00\x00" * int(rate * seconds))
+    return buf.getvalue()
+
 
 def test_health():
     with TestClient(app) as client:
@@ -47,7 +60,7 @@ def _run_full_flow(client: TestClient):
     session = r.json()
     session_id = session["id"]
 
-    fake_audio = io.BytesIO(b"fake-audio-data-for-testing")
+    fake_audio = io.BytesIO(_wav_bytes())
     r = client.post(
         f"/api/sleep/sessions/{session_id}/events",
         data={"occurred_at": now, "event_type": "snoring", "duration_seconds": 30},

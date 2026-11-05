@@ -29,7 +29,8 @@ class SleepSession(Base):
     user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
     started_at = Column(DateTime(timezone=True), nullable=False)
     ended_at = Column(DateTime(timezone=True), nullable=True)
-    # Status: "recording", "uploaded", "analyzed"
+    # Status: "recording", "uploaded", "analysis_queued", "analyzing",
+    # "analyzed", "analysis_failed"
     status = Column(String, default="uploaded", nullable=False)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 
@@ -80,12 +81,22 @@ class SleepAnalysis(Base):
 
     id = Column(Integer, primary_key=True, index=True)
     session_id = Column(Integer, ForeignKey("sleep_sessions.id", ondelete="CASCADE"), nullable=False, unique=True)
+    # Analysis lifecycle: "queued" | "running" | "succeeded" | "failed"
+    status = Column(String, nullable=False, default="queued", server_default="queued")
+    attempts = Column(Integer, nullable=False, default=0, server_default="0")
+    last_error = Column(Text, nullable=True)
+    # Which model produced this, and a hash of the exact prompt for audit
+    model = Column(String, nullable=True)
+    prompt_sha256 = Column(String, nullable=True)
+    updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
     # The full AI-generated analysis as structured text
     summary = Column(Text, nullable=True)
-    # Key findings as a simple delimited string (could be JSON later)
+    # Validated findings, JSON-encoded (list of {label, detail, confidence, event_ids})
     findings = Column(Text, nullable=True)
     # Overall sleep quality score 1-10
     quality_score = Column(Integer, nullable=True)
+    # Raw model reply, truncated — audit trail for injection / regression checks
+    raw_response = Column(Text, nullable=True)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 
     session = relationship("SleepSession", back_populates="analysis", lazy="selectin")

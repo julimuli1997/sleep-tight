@@ -32,3 +32,34 @@ async def create_tables() -> None:
     """Create all tables — for dev/SQLite. Use Alembic migrations in production."""
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
+        await _ensure_sqlite_columns(conn)
+
+
+# Columns added after a table already existed. ``create_all`` never alters an
+# existing table, so a dev SQLite file from an older checkout would otherwise
+# fail with "no such column". Production (Postgres) is expected to use Alembic.
+_SQLITE_ADDED_COLUMNS: dict[str, dict[str, str]] = {
+    "sleep_analyses": {
+        "status": "VARCHAR NOT NULL DEFAULT 'queued'",
+        "attempts": "INTEGER NOT NULL DEFAULT 0",
+        "last_error": "TEXT",
+        "model": "VARCHAR",
+        "prompt_sha256": "VARCHAR",
+        "updated_at": "DATETIME",
+        "raw_response": "TEXT",
+    },
+}
+
+
+async def _ensure_sqlite_columns(conn) -> None:
+    if "sqlite" not in settings.DATABASE_URL:
+        return
+    for table, columns in _SQLITE_ADDED_COLUMNS.items():
+        result = await conn.exec_driver_sql(f"PRAGMA table_info({table})")
+        existing = {row[1] for row in result.fetchall()}
+        if not existing:
+            continue
+        for name, ddl in columns.items():
+            if name in existing:
+                continue
+            await conn.exec_driver_sql(f"ALTER TABLE {table} ADD COLUMN {name} {ddl}")

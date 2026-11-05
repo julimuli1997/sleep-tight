@@ -97,15 +97,43 @@ class SleepSessionSummary(BaseModel):
 
 
 # --- Analysis ---
+class AnalysisFinding(BaseModel):
+    """One model-produced finding. extra='forbid' so injected fields are rejected."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    label: str = Field(min_length=1, max_length=120)
+    detail: str = Field(min_length=1, max_length=600)
+    confidence: float = Field(ge=0, le=1)
+    event_ids: list[int] = Field(default_factory=list, max_length=20)
+
+
+class AnalysisResult(BaseModel):
+    """Strict contract for the analysis worker's model output."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    summary: str = Field(min_length=1, max_length=2000)
+    quality_score: int = Field(ge=1, le=10)
+    confidence: float = Field(ge=0, le=1)
+    findings: list[AnalysisFinding] = Field(default_factory=list, max_length=20)
+    recommendations: list[str] = Field(default_factory=list, max_length=10)
+
+
 class AnalysisOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id: int
     session_id: int
+    status: str
+    attempts: int
+    last_error: str | None = None
+    model: str | None = None
     summary: str | None
     findings: str | None
     quality_score: int | None
     created_at: datetime
+    updated_at: datetime | None = None
 
 
 class SessionWithAnalysis(BaseModel):

@@ -1,5 +1,7 @@
 """Sleep session router: create sessions, upload events+audio, motion data, list/detail, analyze."""
 
+import json
+import mimetypes
 import uuid
 from datetime import datetime
 
@@ -19,8 +21,33 @@ from app.schemas import (
     SleepSessionOut,
     SleepSessionSummary,
 )
+from app.services.analysis_queue import analysis_queue
+from app.services.analysis_worker import transcribe_missing
+from app.services.rate_limit import SlidingWindowLimiter
 
 router = APIRouter(prefix="/sessions")
+
+analyze_limiter = SlidingWindowLimiter(settings.ANALYSIS_RATE_LIMIT_PER_HOUR, window_seconds=3600.0)
+
+# Magic-byte sniffing: the stored extension is decided by content, never by the
+# client-supplied filename (which can carry traversal or a misleading suffix).
+_M4A_BRANDS = {b"M4A ", b"M4B ", b"mp42", b"mp41", b"isom", b"iso2", b"dash"}
+
+
+def sniff_audio_extension(head: bytes) -> str | None:
+    if len(head) >= 12 and head[:4] == b"RIFF" and head[8:12] == b"WAVE":
+        return "wav"
+    if head[:4] == b"caff":
+        return "caf"
+    if len(head) >= 12 and head[4:8] == b"ftyp":
+        return "m4a" if head[8:12] in _M4A_BRANDS else "mp4"
+    if head[:3] == b"ID3":
+        return "mp3"
+    if head[:1] == b"\xff" and len(head) > 1 and (head[1] & 0xE0) == 0xE0:
+        # MPEG frame sync; ADTS AAC has layer bits 00, MPEG audio has 01/10/11.
+        return "aac" if ((head[1] >> 1) & 0x03) == 0 else "mp3"
+    return None
+
 
 
 @router.post("", response_model=SleepSessionOut, status_code=status.HTTP_201_CREATED)
@@ -101,7 +128,12 @@ async def upload_event(
     current_user: User = Depends(get_current_active_user),
     db: AsyncSession = Depends(get_db),
 ):
-    """Upload a single audio event clip for a sleep session."""
+    """Upload a single audio event clip for a sleep session.
+
+    Hardened: the body is streamed to disk with a byte cap, the extension is
+    decided by magic bytes (never by the client filename), and the per-session
+    event count is bounded.
+    """
     result = await db.execute(
         select(SleepSession).where(SleepSession.id == session_id, SleepSession.user_id == current_user.id)
     )
@@ -109,18 +141,57 @@ async def upload_event(
     if not session:
         raise HTTPException(status_code=404, detail="Sleep session not found")
 
-    ext = audio.filename.rsplit(".", 1)[-1] if audio.filename else "m4a"
+    existing = await db.execute(
+        select(func.count(AudioEvent.id)).where(AudioEvent.session_id == session_id)
+    )
+    if int(existing.scalar_one() or 0) >= settings.MAX_EVENTS_PER_SESSION:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail=f"session already has the maximum of {settings.MAX_EVENTS_PER_SESSION} events",
+        )
+
+    head = await audio.read(64)
+    if not head:
+        raise HTTPException(status_code=400, detail="Empty audio file")
+
+    ext = sniff_audio_extension(head)
+    if ext is None:
+        raise HTTPException(
+            status_code=status.HTTP_415_UNSUPPORTED_MEDIA_TYPE,
+            detail="Unsupported audio container (expected m4a, mp4, wav, mp3, caf or aac)",
+        )
+    if ext not in settings.allowed_audio_extensions:
+        raise HTTPException(
+            status_code=status.HTTP_415_UNSUPPORTED_MEDIA_TYPE,
+            detail=f"Audio type '{ext}' is not allowed",
+        )
+
     filename = f"{session_id}_{uuid.uuid4().hex[:12]}.{ext}"
     filepath = settings.storage_path / filename
-    content = await audio.read()
-    if not content:
-        raise HTTPException(status_code=400, detail="Empty audio file")
-    filepath.write_bytes(content)
 
+    written = 0
+    try:
+        with filepath.open("wb") as target:
+            written += len(head)
+            if written > settings.MAX_AUDIO_BYTES:
+                raise HTTPException(status_code=413, detail="Audio clip too large")
+            target.write(head)
+            while True:
+                chunk = await audio.read(1 << 20)
+                if not chunk:
+                    break
+                written += len(chunk)
+                if written > settings.MAX_AUDIO_BYTES:
+                    raise HTTPException(status_code=413, detail="Audio clip too large")
+                target.write(chunk)
+    except BaseException:
+        filepath.unlink(missing_ok=True)
+        raise
 
     try:
         ts = datetime.fromisoformat(occurred_at)
     except ValueError:
+        filepath.unlink(missing_ok=True)
         raise HTTPException(status_code=422, detail="occurred_at must be ISO 8601")
 
     event = AudioEvent(
@@ -175,13 +246,19 @@ async def upload_motion_data(
 @router.post("/{session_id}/analyze", status_code=status.HTTP_202_ACCEPTED)
 async def trigger_analysis(
     session_id: int,
+    force: bool = False,
     current_user: User = Depends(get_current_active_user),
     db: AsyncSession = Depends(get_db),
 ):
-    """Trigger transcription for a session's audio events."""
+    """Trigger analysis for a session.
+
+    ANALYSIS_MODE=inline  — transcribe here and return the transcripts (legacy).
+    ANALYSIS_MODE=worker  — queue one fixed-shape, tool-less analysis run and
+                            return immediately with the queue state.
+    """
     result = await db.execute(
         select(SleepSession)
-        .options(selectinload(SleepSession.events))
+        .options(selectinload(SleepSession.events), selectinload(SleepSession.analysis))
         .where(SleepSession.id == session_id, SleepSession.user_id == current_user.id)
     )
     session = result.scalar_one_or_none()
@@ -191,14 +268,40 @@ async def trigger_analysis(
     if not session.events:
         raise HTTPException(status_code=400, detail="No audio events to analyze")
 
-    from app.services.transcription import transcribe_audio_file
+    if not analyze_limiter.allow(f"user:{current_user.id}"):
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="analysis rate limit reached",
+            headers={"Retry-After": str(analyze_limiter.retry_after(f"user:{current_user.id}"))},
+        )
 
+    if settings.ANALYSIS_MODE == "worker":
+        if not settings.analysis_enabled:
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="analysis worker not configured: set ANALYSIS_API_KEY or OLLAMA_API_KEY",
+            )
+        existing = session.analysis
+        if existing is not None and existing.status in ("queued", "running") and not force:
+            return {
+                "session_id": session.id,
+                "status": existing.status,
+                "queued": False,
+                "events": [],
+            }
+
+        queued = await analysis_queue.submit(session.id)
+        return {
+            "session_id": session.id,
+            "status": "queued" if queued else "running",
+            "queued": queued,
+            "events": [],
+        }
+
+    # --- inline mode (legacy) -------------------------------------------
+    await transcribe_missing(session)
     transcripts = []
     for event in session.events:
-        if event.transcript is None:
-            filepath = settings.storage_path / event.audio_path
-            text = await transcribe_audio_file(filepath)
-            event.transcript = text
         transcripts.append({
             "event_id": event.id,
             "event_type": event.event_type,
@@ -210,11 +313,11 @@ async def trigger_analysis(
     session.status = "analyzed"
     await db.commit()
 
-
     return {
         "session_id": session.id,
         "started_at": session.started_at.isoformat(),
         "ended_at": session.ended_at.isoformat() if session.ended_at else None,
+        "status": session.status,
         "events": transcripts,
     }
 
@@ -225,10 +328,14 @@ async def get_analysis(
     current_user: User = Depends(get_current_active_user),
     db: AsyncSession = Depends(get_db),
 ):
-    """Get the transcribed events + motion data for a session — used by Hermes to analyze."""
+    """Transcribed events + motion data + the stored analysis result (if any)."""
     result = await db.execute(
         select(SleepSession)
-        .options(selectinload(SleepSession.events), selectinload(SleepSession.motion_samples))
+        .options(
+            selectinload(SleepSession.events),
+            selectinload(SleepSession.motion_samples),
+            selectinload(SleepSession.analysis),
+        )
         .where(SleepSession.id == session_id, SleepSession.user_id == current_user.id)
     )
     session = result.scalar_one_or_none()
@@ -246,12 +353,31 @@ async def get_analysis(
             "audio_url": f"/api/sleep/sessions/{session.id}/events/{event.id}/audio",
         })
 
+    analysis = session.analysis
+    analysis_data = None
+    if analysis is not None:
+        try:
+            findings = json.loads(analysis.findings) if analysis.findings else None
+        except json.JSONDecodeError:
+            findings = None
+        analysis_data = {
+            "status": analysis.status,
+            "attempts": analysis.attempts,
+            "model": analysis.model,
+            "last_error": analysis.last_error,
+            "summary": analysis.summary,
+            "quality_score": analysis.quality_score,
+            "findings": findings,
+            "updated_at": analysis.updated_at.isoformat() if analysis.updated_at else None,
+        }
+
     return {
         "session_id": session.id,
         "started_at": session.started_at.isoformat(),
         "ended_at": session.ended_at.isoformat() if session.ended_at else None,
         "status": session.status,
         "events": events_data,
+        "analysis": analysis_data,
         "motion_samples": [
             {
                 "timestamp": ms.timestamp.isoformat(),
@@ -290,7 +416,8 @@ async def download_audio(
     if not filepath.exists():
         raise HTTPException(status_code=410, detail="Audio file no longer available")
 
-    return FileResponse(filepath, media_type="audio/mpeg", filename=event.audio_path)
+    media_type = mimetypes.guess_type(event.audio_path)[0] or "application/octet-stream"
+    return FileResponse(filepath, media_type=media_type, filename=event.audio_path)
 
 
 @router.delete("/{session_id}", status_code=status.HTTP_204_NO_CONTENT)
