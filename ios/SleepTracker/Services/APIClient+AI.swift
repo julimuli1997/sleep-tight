@@ -80,7 +80,7 @@ extension APIClient {
 
     func latestAgentRun(sessionID: Int) async throws -> AgentRun? {
         let request = try aiRequest(path: "/api/sleep/sessions/\(sessionID)/agent", method: "GET")
-        let (data, response) = try await session.data(for: request)
+        let (data, response) = try await perform(request)
         guard let http = response as? HTTPURLResponse else { throw APIError.requestFailed }
         if http.statusCode == 404 { return nil }
         guard (200..<300).contains(http.statusCode) else {
@@ -92,7 +92,7 @@ extension APIClient {
     // MARK: - Helpers
 
     private func send<T: Decodable>(_ request: URLRequest) async throws -> T {
-        let (data, response) = try await session.data(for: request)
+        let (data, response) = try await perform(request)
         guard let http = response as? HTTPURLResponse else { throw APIError.requestFailed }
         guard (200..<300).contains(http.statusCode) else {
             throw APIError.server(Self.errorMessage(from: data, status: http.statusCode))

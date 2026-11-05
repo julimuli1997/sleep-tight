@@ -391,6 +391,7 @@ ausgelieferten Quelldateien lauffähig — das Muster steht im Projekt-Skill.
 | Symptom | Ursache | Fix |
 |---|---|---|
 | App: „Connection failed" | `127.0.0.1` eingetragen | echte Adresse eintragen (§4), Keychain-Wert überschreibt den Default |
+| Alles plötzlich `401`, Uploads waren vorher ok | Token abgelaufen (früher 60 min) | neu einloggen; mit dem aktuellen Stand 30 Tage gültig, und die App wirft dich bei 401 selbst auf den Login |
 | `/healthz` → 404 | falscher Pfad | `/health` |
 | Analyse immer `503` | `ANALYSIS_MODE=worker` ohne Key | Key setzen **und Prozess neu starten** |
 | Neue Routen 404, alte gehen | Prozess läuft mit altem Code | `systemctl restart sleeptracker` bzw. Server neu starten |

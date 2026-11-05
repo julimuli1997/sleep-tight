@@ -8,6 +8,20 @@ final class APIClient: ObservableObject {
 
     let session = URLSession.shared
 
+    /// Single place where an expired token is noticed.
+    ///
+    /// Every request funnels through here, so a 401 clears the Keychain token and
+    /// flips `isAuthenticated`, which drops ContentView back to the login screen.
+    /// Without this, an expired token shows up as "the server is rejecting my
+    /// messages" on every screen while the uploads had already gone through.
+    func perform(_ request: URLRequest) async throws -> (Data, URLResponse) {
+        let (data, response) = try await perform(request)
+        if let http = response as? HTTPURLResponse, http.statusCode == 401 {
+            logout()
+        }
+        return (data, response)
+    }
+
     init() {
         // Default is the backend on the Mac, reached over the tailnet with a real
         // TLS cert (tailscale serve 8001). Works on and off the LAN, and avoids
@@ -38,7 +52,7 @@ final class APIClient: ObservableObject {
             "password": password,
         ]
         req.httpBody = try JSONSerialization.data(withJSONObject: body)
-        let (_, _) = try await session.data(for: req)
+        let (_, _) = try await perform(req)
         try await login(username: username, password: password)
     }
 
@@ -49,7 +63,7 @@ final class APIClient: ObservableObject {
         req.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
         let bodyString = "username=\(username.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? "")&password=\(password.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? "")"
         req.httpBody = bodyString.data(using: .utf8)
-        let (data, response) = try await session.data(for: req)
+        let (data, response) = try await perform(req)
         guard let httpResp = response as? HTTPURLResponse, httpResp.statusCode == 200 else {
             throw APIError.invalidCredentials
         }
@@ -76,7 +90,7 @@ final class APIClient: ObservableObject {
         ] as [String: Any]
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
         req.httpBody = try JSONSerialization.data(withJSONObject: body)
-        let (data, response) = try await session.data(for: req)
+        let (data, response) = try await perform(req)
         guard let httpResp = response as? HTTPURLResponse, httpResp.statusCode == 201 else {
             throw APIError.requestFailed
         }
@@ -113,7 +127,7 @@ final class APIClient: ObservableObject {
         body.append("\r\n".data(using: .utf8)!)
         body.append("--\(boundary)--\r\n".data(using: .utf8)!)
         req.httpBody = body
-        let (data, response) = try await session.data(for: req)
+        let (data, response) = try await perform(req)
         guard let httpResp = response as? HTTPURLResponse, httpResp.statusCode == 201 else {
             throw APIError.requestFailed
         }
@@ -125,7 +139,7 @@ final class APIClient: ObservableObject {
     func triggerAnalysis(sessionID: Int) async throws {
         let url = URL(string: "\(apiBaseURL)/api/sleep/sessions/\(sessionID)/analyze")!
         let req = try authenticatedRequest(url: url, method: "POST")
-        let (_, _) = try await session.data(for: req)
+        let (_, _) = try await perform(req)
     }
 
     /// Fetches one clip with the bearer token.
@@ -140,7 +154,7 @@ final class APIClient: ObservableObject {
         let data: Data
         let response: URLResponse
         do {
-            (data, response) = try await session.data(for: req)
+            (data, response) = try await perform(req)
         } catch {
             throw APIError.server(error.localizedDescription)
         }
@@ -169,7 +183,7 @@ final class APIClient: ObservableObject {
             }
         ]
         req.httpBody = try JSONSerialization.data(withJSONObject: payload)
-        let (_, _) = try await session.data(for: req)
+        let (_, _) = try await perform(req)
     }
 
     private func authenticatedRequest(url: URL, method: String) throws -> URLRequest {

@@ -20,7 +20,13 @@ class Settings(BaseSettings):
 
     # JWT
     ALGORITHM: str = "HS256"
-    ACCESS_TOKEN_EXPIRE_MINUTES: int = 60
+    # There is no refresh flow, and the app keeps the token in the Keychain and
+    # uses it for hours (a night's recording, then reading it back the next
+    # morning). A one-hour token meant every request after the first hour came
+    # back 401 - uploads had already succeeded, so it looked like the server was
+    # rejecting the user. 30 days trades that for a monthly re-login; narrow it
+    # with the env var if you expose the API beyond a private network.
+    ACCESS_TOKEN_EXPIRE_MINUTES: int = 60 * 24 * 30
 
     # Whisper model for local transcription (faster-whisper)
     WHISPER_MODEL: str = "base"  # tiny, base, small, medium, large-v3
