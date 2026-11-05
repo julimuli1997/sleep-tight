@@ -28,14 +28,24 @@ asyncio queue (app/services/analysis_queue.py)
         |
         v
 analyze_session(session_id)                      app/services/analysis_worker.py
-  1. transcribe any clip still missing a transcript (local faster-whisper, idempotent)
-  2. project the session into a minimal data envelope (sanitized, length-capped)
+  1. enrich any clip still missing data (local, idempotent, no network):
+     a. faster-whisper transcript of the clip
+     b. acoustic features: peak/rms dBFS, zero-crossing rate, spectral
+        centroid, band energies (app/services/acoustics.py, PyAV + numpy)
+  2. project the session into a minimal data envelope (sanitized, length-capped,
+     filtered by the user's privacy policy)
   3. one chat completion call to ANALYSIS_BASE_URL (JSON mode, temperature 0)
   4. validate against AnalysisResult (extra keys forbidden)
      - invalid -> retry once with the validation error framed as data
   5. persist SleepAnalysis (status, attempts, model, prompt sha256, raw reply)
      and set session.status = analyzed | analysis_failed
 ```
+
+The acoustic stage exists because the model never hears the audio: without those
+numbers a snoring event reaches the model as the word "snoring" from a duration
+heuristic, and a 30-second rumble is indistinguishable from a door slam. The
+features are computed from the clip itself, in the payload, only when the user
+leaves `acoustic_metrics` enabled.
 
 Because the authoritative state lives in `sleep_sessions.status`, a restart
 re-enqueues anything left in `analysis_queued` (`AnalysisQueue.resume_pending`).

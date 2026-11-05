@@ -54,6 +54,10 @@ class AudioEvent(Base):
     audio_path = Column(String, nullable=False)
     # Whisper transcription (filled after analysis)
     transcript = Column(Text, nullable=True)
+    # Acoustic features as JSON (see services/acoustics.py): peak/rms in dBFS,
+    # zero-crossing rate, spectral centroid, band energies. Computed locally on
+    # first analysis; None when the clip could not be decoded.
+    metrics = Column(Text, nullable=True)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 
     session = relationship("SleepSession", back_populates="events", lazy="selectin")

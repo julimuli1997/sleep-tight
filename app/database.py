@@ -48,6 +48,10 @@ _SQLITE_ADDED_COLUMNS: dict[str, dict[str, str]] = {
         "updated_at": "DATETIME",
         "raw_response": "TEXT",
     },
+    "audio_events": {
+        # Acoustic features (app/services/acoustics.py), JSON-encoded.
+        "metrics": "TEXT",
+    },
 }
 
 

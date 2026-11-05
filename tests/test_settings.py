@@ -75,6 +75,7 @@ def test_settings_reports_presets_and_env_fallback():
         assert body["privacy"] == {
             "transcripts": True,
             "event_details": True,
+            "acoustic_metrics": True,
             "motion": True,
             "session_times": True,
             "redact_times": True,

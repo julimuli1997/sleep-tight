@@ -37,6 +37,7 @@ struct LLMConfig: Codable, Equatable {
 struct PrivacyPolicy: Codable, Equatable {
     var transcripts: Bool
     var eventDetails: Bool
+    var acousticMetrics: Bool
     var motion: Bool
     var sessionTimes: Bool
     var redactTimes: Bool
@@ -44,6 +45,7 @@ struct PrivacyPolicy: Codable, Equatable {
     enum CodingKeys: String, CodingKey {
         case transcripts, motion
         case eventDetails = "event_details"
+        case acousticMetrics = "acoustic_metrics"
         case sessionTimes = "session_times"
         case redactTimes = "redact_times"
     }
@@ -51,6 +53,7 @@ struct PrivacyPolicy: Codable, Equatable {
     static let `default` = PrivacyPolicy(
         transcripts: true,
         eventDetails: true,
+        acousticMetrics: true,
         motion: true,
         sessionTimes: true,
         redactTimes: true
@@ -58,7 +61,7 @@ struct PrivacyPolicy: Codable, Equatable {
 
     /// Nothing that carries meaning is being shared.
     var sendsNothing: Bool {
-        !(transcripts || eventDetails || motion || sessionTimes)
+        !(transcripts || eventDetails || acousticMetrics || motion || sessionTimes)
     }
 }
 

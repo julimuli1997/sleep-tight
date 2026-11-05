@@ -242,8 +242,12 @@ Auf dem Tab **Sleep** den Kreis antippen. Was dann passiert:
    **kein** Event auslöst.
 3. **Clips.** Um jedes Event wird ein 30-s-Fenster geschnitten (16 kHz, mono, AAC,
    ~80 KB). Sie liegen unter `Application Support/SleepTracker/Clips`, nicht in
-   `tmp` — und werden bei Bedarf nach alter/ Größe aufgeräumt (500 MB, 30 Tage).
-4. **Stoppen** → Session steht auf *Ready to upload* → **Upload & Analyze**.
+   `tmp` — und werden bei Bedarf nach Alter/Größe aufgeräumt (500 MB, 30 Tage).
+4. **Messung im Backend.** Beim ersten Analysieren wird jeder Clip lokal
+   ausgewertet: Whisper liefert das Transkript, `app/services/acoustics.py`
+   berechnet Peak und RMS in dBFS, Zero-Crossing-Rate, Spektral-Zentroide und
+   vier Bandenergien. Das Modell hört das Audio **nie** — es bekommt diese Zahlen.
+5. **Stoppen** → Session steht auf *Ready to upload* → **Upload & Analyze**.
    Die App legt die Session an, lädt Clips und Bewegungssensoren hoch und stößt die
    Analyse an.
 
@@ -263,6 +267,11 @@ Der Tab **History** → Session antippen. Der Abschnitt **AI Summary** zeigt:
   einen neutralen 5er zurückgibt, der sonst wie ein Urteil aussähe.
 * **Findings als Karten**: Label, Detail, Confidence in Prozent und Chips wie
   `▶ Event 3`, die den dazugehörigen Clip abspielen.
+* **Akustik statt Vermutung**: Jedes Event trägt gemessene Zahlen mit (Pegel,
+  Zentroide, Bandenergien). Das Modell darf damit der gespeicherten
+  Klassifikation widersprechen — im Testlauf stand dort: *„labelled 'noise' but
+  its acoustics look like speech: speech band 21.6 dB vs low band 16.7 dB,
+  centroid 960 Hz"*.
 * **Empfehlungen** als Liste.
 * **„What was sent"** — das exakte JSON, das rausgegangen ist.
 

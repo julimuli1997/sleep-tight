@@ -46,6 +46,8 @@ class AudioEventOut(BaseModel):
     occurred_at: datetime
     duration_seconds: int
     transcript: str | None
+    # JSON string here (ORM attribute); /analysis returns it parsed as an object.
+    metrics: str | None = None
 
 
 # --- Motion (Phase 3) ---
@@ -183,6 +185,7 @@ class PrivacyPolicy(BaseModel):
 
     transcripts: bool = True
     event_details: bool = True
+    acoustic_metrics: bool = True
     motion: bool = True
     session_times: bool = True
     redact_times: bool = True

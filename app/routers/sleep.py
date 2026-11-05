@@ -24,7 +24,7 @@ from app.schemas import (
 )
 from app.services import agent, provider_config
 from app.services.analysis_queue import analysis_queue
-from app.services.analysis_worker import AnalysisError, transcribe_missing
+from app.services.analysis_worker import AnalysisError, enrich_session
 from app.services.rate_limit import SlidingWindowLimiter
 
 router = APIRouter(prefix="/sessions")
@@ -50,6 +50,17 @@ def sniff_audio_extension(head: bytes) -> str | None:
         return "aac" if ((head[1] >> 1) & 0x03) == 0 else "mp3"
     return None
 
+
+
+def _parse_metrics(value: str | None) -> dict | None:
+    """Stored acoustic metrics, or None when the clip was never measured."""
+    if not value:
+        return None
+    try:
+        parsed = json.loads(value)
+    except json.JSONDecodeError:
+        return None
+    return parsed if isinstance(parsed, dict) else None
 
 
 async def _owned_session(db: AsyncSession, session_id: int, user_id: int) -> SleepSession:
@@ -318,7 +329,7 @@ async def trigger_analysis(
         }
 
     # --- inline mode (legacy) -------------------------------------------
-    await transcribe_missing(session)
+    await enrich_session(session)
     transcripts = []
     for event in session.events:
         transcripts.append({
@@ -327,6 +338,7 @@ async def trigger_analysis(
             "occurred_at": event.occurred_at.isoformat(),
             "duration_seconds": event.duration_seconds,
             "transcript": event.transcript,
+            "metrics": _parse_metrics(event.metrics),
         })
 
     session.status = "analyzed"
@@ -438,6 +450,7 @@ async def get_analysis(
             "occurred_at": event.occurred_at.isoformat(),
             "duration_seconds": event.duration_seconds,
             "transcript": event.transcript,
+            "metrics": _parse_metrics(event.metrics),
             "audio_url": f"/api/sleep/sessions/{session.id}/events/{event.id}/audio",
         })
 

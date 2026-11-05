@@ -25,10 +25,10 @@ from app.services.analysis_worker import (
     SYSTEM_PROMPT,
     AnalysisError,
     _messages,
+    enrich_session,
     parse_result,
     prompt_fingerprint,
     sanitize_text,
-    transcribe_missing,
 )
 from app.services.provider_config import ProviderConfig
 
@@ -36,7 +36,14 @@ _RAW_LIMIT = 4000
 
 
 async def preview(db: AsyncSession, session: SleepSession, policy: dict[str, bool]) -> dict[str, Any]:
-    """Exactly the envelope that would be sent — nothing leaves the machine."""
+    """Exactly the envelope a run would send — including the local preprocessing.
+
+    A run first transcribes and measures the clips, so a preview that skipped that
+    would show a *different* payload than the one that actually leaves. It runs the
+    same local enrichment (no network) and then stops: no model call, no egress.
+    """
+    if await enrich_session(session):
+        await db.commit()
     payload = privacy.build_payload(session, policy)
     return {"policy": policy, "payload": payload}
 
@@ -56,7 +63,7 @@ async def run(
         )
 
     # Local, idempotent, no network: better input for the model, no extra egress.
-    if await transcribe_missing(session):
+    if await enrich_session(session):
         await db.commit()
 
     payload = privacy.build_payload(session, policy)

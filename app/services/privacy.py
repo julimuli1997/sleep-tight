@@ -15,11 +15,13 @@ from datetime import datetime, timezone
 from typing import Any
 
 from app.core.config import settings
+from app.services.acoustics import whitelisted as whitelist_metrics
 from app.services.text import sanitize_text
 
 DEFAULT_POLICY: dict[str, bool] = {
     "transcripts": True,       # text of what whisper recognised in clips
     "event_details": True,     # one row per detected event: type, time, length
+    "acoustic_metrics": True,  # loudness, pitch and band-energy numbers per event
     "motion": True,            # movement index + sample count
     "session_times": True,     # when you slept; off means no clock times at all
     "redact_times": True,      # express times as offsets from session start
@@ -28,6 +30,7 @@ DEFAULT_POLICY: dict[str, bool] = {
 POLICY_LABELS: dict[str, str] = {
     "transcripts": "Transcripts",
     "event_details": "Event list",
+    "acoustic_metrics": "Acoustic metrics",
     "motion": "Movement data",
     "session_times": "Session times",
     "redact_times": "Relative times only",
@@ -50,7 +53,10 @@ def normalize(raw: Any) -> dict[str, bool]:
 
 
 def anything_enabled(policy: dict[str, bool]) -> bool:
-    return any(policy[key] for key in ("transcripts", "event_details", "motion", "session_times"))
+    return any(
+        policy[key]
+        for key in ("transcripts", "event_details", "acoustic_metrics", "motion", "session_times")
+    )
 
 
 def _as_utc(value: datetime | None) -> datetime | None:
@@ -89,6 +95,18 @@ def motion_block(session: Any) -> dict[str, Any]:
     }
 
 
+def _event_metrics(value: Any) -> dict[str, Any]:
+    """Stored JSON → the whitelisted subset that may leave the machine."""
+    if not value:
+        return {}
+    if isinstance(value, str):
+        try:
+            value = json.loads(value)
+        except json.JSONDecodeError:
+            return {}
+    return whitelist_metrics(value)
+
+
 def build_payload(session: Any, policy: Any = None) -> dict[str, Any]:
     """Project a session into the exact, minimal envelope the model may see.
 
@@ -117,7 +135,7 @@ def build_payload(session: Any, policy: Any = None) -> dict[str, Any]:
             payload["started_at"] = start.isoformat() if start else None
             payload["ended_at"] = end.isoformat() if end else None
 
-    if policy["event_details"] or policy["transcripts"]:
+    if policy["event_details"] or policy["transcripts"] or policy["acoustic_metrics"]:
         rows: list[dict[str, Any]] = []
         for event in events:
             occurred = _as_utc(event.occurred_at)
@@ -134,6 +152,10 @@ def build_payload(session: Any, policy: Any = None) -> dict[str, Any]:
                 transcript = sanitize_text(event.transcript, settings.ANALYSIS_MAX_TRANSCRIPT_CHARS)
                 if transcript:
                     row["transcript"] = transcript
+            if policy["acoustic_metrics"]:
+                metrics = _event_metrics(getattr(event, "metrics", None))
+                if metrics:
+                    row["metrics"] = metrics
             if len(row) > 1:  # more than the bare event_id
                 rows.append(row)
         payload["event_count"] = len(rows)
