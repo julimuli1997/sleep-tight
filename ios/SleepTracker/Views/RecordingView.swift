@@ -1,8 +1,10 @@
 import SwiftUI
+import UIKit
 
 struct RecordingView: View {
     @EnvironmentObject var sessionManager: SleepSessionManager
     @EnvironmentObject var apiClient: APIClient
+    @Environment(\.scenePhase) private var scenePhase
 
     private var isRecording: Bool { sessionManager.isRecording }
 
@@ -23,6 +25,10 @@ struct RecordingView: View {
                                 }
 
                                 statusBlock
+
+                                if let issue = startIssue {
+                                    startIssueCard(issue)
+                                }
                             }
 
                             if isRecording {
@@ -45,7 +51,45 @@ struct RecordingView: View {
             }
             .navigationTitle("Sleep")
             .navigationBarTitleDisplayMode(.inline)
+            // Coming back from Settings must re-read the permission, otherwise the
+            // banner survives a fix the user just made.
+            .onAppear { sessionManager.refreshMicrophonePermission() }
+            .onChange(of: scenePhase) { _, _ in sessionManager.refreshMicrophonePermission() }
         }
+    }
+
+    // MARK: - Why the moon did nothing
+
+    /// A denied microphone is not an exception anywhere in AVFoundation: the
+    /// session activates, `record()` returns false, and the screen stays put.
+    /// This is the sentence that turns that into an explanation.
+    private var startIssue: String? {
+        if sessionManager.microphoneDenied {
+            return "Microphone access is off — nothing can be recorded."
+        }
+        return sessionManager.errorMessage
+    }
+
+    private func startIssueCard(_ message: String) -> some View {
+        VStack(spacing: 10) {
+            Label(message, systemImage: "mic.slash.fill")
+                .font(.footnote)
+                .multilineTextAlignment(.center)
+                .foregroundStyle(Theme.coral)
+            if sessionManager.microphoneDenied {
+                Button("Open Settings") { openSystemSettings() }
+                    .buttonStyle(SoftButtonStyle())
+            }
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity)
+        .background(Theme.coral.opacity(0.12), in: RoundedRectangle(cornerRadius: 16))
+        .transition(.opacity)
+    }
+
+    private func openSystemSettings() {
+        guard let url = URL(string: UIApplication.openSettingsURLString) else { return }
+        UIApplication.shared.open(url)
     }
 
     // MARK: - Status under the moon

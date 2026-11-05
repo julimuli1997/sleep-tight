@@ -1,6 +1,36 @@
 import AVFoundation
 import Combine
 import Foundation
+import OSLog
+
+private let log = Logger(subsystem: "com.julimuli1997.SleepTracker", category: "audioSession")
+
+/// `AVAudioSession` reports failure only as a localized "Session activation
+/// failed" plus an OSStatus. The status is the whole diagnosis, so it is carried
+/// into the message instead of being dropped.
+enum SessionError: LocalizedError {
+    case activationFailed(code: Int)
+
+    var errorDescription: String? {
+        switch self {
+        case .activationFailed(let code):
+            let reason: String
+            switch code {
+            case 561017449:
+                reason = "another app has priority — a phone call, for example"
+            case 561145187:
+                reason = "recording could not start — a call or another recorder is active"
+            case 561015882:
+                reason = "the audio session is busy"
+            case 560557684:
+                reason = "another app interrupted this one"
+            default:
+                reason = "another app is holding the audio session"
+            }
+            return "Audio session could not be activated: \(reason) (OSStatus \(code))."
+        }
+    }
+}
 
 /// The single owner of `AVAudioSession`.
 ///
@@ -53,12 +83,18 @@ final class AudioSessionController: ObservableObject {
     /// ducking keeps it audible instead of silencing it for eight hours.
     func beginRecording() async throws {
         if mode == .playback { deactivate() }
-        try session.setCategory(
-            .playAndRecord,
-            mode: .default,
-            options: [.mixWithOthers, .allowAirPlay, .duckOthers]
-        )
-        try await activate()
+        do {
+            try session.setCategory(
+                .playAndRecord,
+                mode: .default,
+                options: [.mixWithOthers, .allowAirPlay, .duckOthers]
+            )
+            try await activate()
+        } catch {
+            let code = (error as NSError).code
+            log.error("beginRecording failed: OSStatus \(code, privacy: .public)")
+            throw SessionError.activationFailed(code: code)
+        }
         mode = .recording
     }
 
@@ -68,8 +104,14 @@ final class AudioSessionController: ObservableObject {
     func beginPlayback() async throws {
         // Never steal the session from an in-flight recording.
         guard mode != .recording else { return }
-        try session.setCategory(.playback, mode: .spokenAudio, options: [])
-        try await activate()
+        do {
+            try session.setCategory(.playback, mode: .spokenAudio, options: [])
+            try await activate()
+        } catch {
+            let code = (error as NSError).code
+            log.error("beginPlayback failed: OSStatus \(code, privacy: .public)")
+            throw SessionError.activationFailed(code: code)
+        }
         mode = .playback
     }
 

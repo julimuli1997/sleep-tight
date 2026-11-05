@@ -1,6 +1,10 @@
 import Foundation
 import SwiftUI
 import Combine
+import AVFoundation
+import OSLog
+
+private let log = Logger(subsystem: "com.julimuli1997.SleepTracker", category: "session")
 
 /// Manages the sleep session lifecycle: recording, event detection, local storage, and upload.
 @MainActor
@@ -16,6 +20,9 @@ final class SleepSessionManager: ObservableObject {
     @Published var savedSessions: [SleepSession] = []
     @Published var uploadStatus: UploadStatus = .idle
     @Published var errorMessage: String?
+    /// Published so the Sleep tab can explain why the moon does nothing: a denied
+    /// microphone is the one failure that never throws on its own.
+    @Published private(set) var microphoneDenied = false
 
 
     enum UploadStatus: Equatable {
@@ -51,14 +58,25 @@ final class SleepSessionManager: ObservableObject {
     }
 
     func startSession() async {
+        refreshMicrophonePermission()
         do {
             try await detector.startRecording()
             motionTracker.startTracking()
             currentSession = SleepSession(startedAt: Date())
             errorMessage = nil
         } catch {
-            errorMessage = "Failed to start recording: \(error.localizedDescription)"
+            // The Sleep tab shows this; before it was written into a property no
+            // view read, so a refused start looked exactly like a dead button.
+            errorMessage = error.localizedDescription
+            log.error("startSession failed: \(error.localizedDescription, privacy: .public)")
+            refreshMicrophonePermission()
         }
+    }
+
+    /// The one permission state the UI has to know before a tap: `denied` means
+    /// only Settings can help, `undetermined` means the tap will prompt.
+    func refreshMicrophonePermission() {
+        microphoneDenied = AVAudioApplication.shared.recordPermission == .denied
     }
 
     func stopSession() {

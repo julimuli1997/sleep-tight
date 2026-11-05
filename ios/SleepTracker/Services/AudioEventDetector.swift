@@ -7,6 +7,26 @@ import OSLog
 /// `export()` does not throw. A log line is the only trace missing clips leave.
 private let log = Logger(subsystem: "com.julimuli1997.SleepTracker", category: "audio")
 
+/// The cases where a night cannot start at all. They used to fail silently:
+/// `AVAudioRecorder.record()` returns `false` instead of throwing, so the app
+/// showed "recording" while capturing nothing.
+enum DetectorError: LocalizedError {
+    case microphoneDenied
+    case recorderUnavailable
+    case recorderFailedToStart
+
+    var errorDescription: String? {
+        switch self {
+        case .microphoneDenied:
+            return "Microphone access is off. Settings → Sleep Tight → Microphone → on."
+        case .recorderUnavailable:
+            return "The audio recorder could not be created."
+        case .recorderFailedToStart:
+            return "The recorder did not start — another app may be holding the microphone."
+        }
+    }
+}
+
 /// Detects audio events during sleep by monitoring microphone levels.
 @MainActor
 final class AudioEventDetector: NSObject, ObservableObject {
@@ -51,7 +71,29 @@ final class AudioEventDetector: NSObject, ObservableObject {
         var eventType: String
     }
 
+    /// Asks for the microphone only when the user has not decided yet.
+    /// `.denied` is deliberately not re-requested: iOS ignores it anyway, the
+    /// only way back is Settings, so the error message points there.
+    private func ensureMicrophonePermission() async throws {
+        switch AVAudioApplication.shared.recordPermission {
+        case .granted:
+            return
+        case .denied:
+            throw DetectorError.microphoneDenied
+        case .undetermined:
+            guard await AVAudioApplication.requestRecordPermission() else {
+                throw DetectorError.microphoneDenied
+            }
+        @unknown default:
+            throw DetectorError.microphoneDenied
+        }
+    }
+
     func startRecording() async throws {
+        // iOS prompts for the microphone the first time a recorder runs, but an
+        // app whose permission was already denied gets no prompt and no error:
+        // record() returns false. Ask explicitly so the UI can say why.
+        try await ensureMicrophonePermission()
         try await AudioSessionController.shared.beginRecording()
         let dir = FileManager.default.temporaryDirectory
         let url = dir.appendingPathComponent("sleep_continuous_\(Date().timeIntervalSince1970).m4a")
@@ -62,9 +104,17 @@ final class AudioEventDetector: NSObject, ObservableObject {
             AVNumberOfChannelsKey: 1,
             AVEncoderAudioQualityKey: AVAudioQuality.low.rawValue,
         ]
-        recorder = try AVAudioRecorder(url: url, settings: settings)
-        recorder?.isMeteringEnabled = true
-        recorder?.record()
+        guard let recorder = try? AVAudioRecorder(url: url, settings: settings) else {
+            log.error("AVAudioRecorder could not be created for \(url.lastPathComponent, privacy: .public)")
+            throw DetectorError.recorderUnavailable
+        }
+        recorder.isMeteringEnabled = true
+        // `record()` reports failure through its return value, not by throwing.
+        guard recorder.record() else {
+            log.error("recorder.record() returned false — session may be held by another app")
+            throw DetectorError.recorderFailedToStart
+        }
+        self.recorder = recorder
         sessionStartTime = Date()
         isRecording = true
         detectedEvents = []
