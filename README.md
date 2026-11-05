@@ -148,9 +148,10 @@ Drei Dinge, die das Skript abfängt, weil sie hier schon Zeit gekostet haben:
 
 * **Team-Mismatch.** `xcodegen generate` schreibt `project.pbxproj` aus
   `project.yml` neu — ein in Xcode von Hand gesetztes `DEVELOPMENT_TEAM` ist
-  danach weg. `device` liest das Team stattdessen aus dem Keychain und übergibt es
-  an `xcodebuild`. `doctor` warnt, wenn im Projekt ein anderes Team steht als im
-  Zertifikat.
+  danach weg. `device` liest die Team-ID deshalb aus dem `OU` des
+  Signaturzertifikats — nicht aus der Klammer im Namen, das ist die Nutzer-ID —
+  und übergibt sie an `xcodebuild`. `doctor` zeigt Zertifikat, Profil und Projekt
+  nebeneinander und sagt, ob sie übereinstimmen.
 * **Abgelaufenes Profil.** Eine freie Apple ID signiert 7 Tage; `doctor` zeigt das
   Ablaufdatum und warnt ab 3 Tagen Restzeit. „App startet plötzlich nicht mehr" ist
   meistens genau das.
