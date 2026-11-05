@@ -1,0 +1,127 @@
+import Foundation
+import SwiftUI
+import Combine
+
+/// Manages the sleep session lifecycle: recording, event detection, local storage, and upload.
+@MainActor
+final class SleepSessionManager: ObservableObject {
+    @Published var currentSession: SleepSession?
+    @Published var isRecording = false
+    @Published var detectedEventCount = 0
+    @Published var currentLevel: Float = -160
+    @Published var savedSessions: [SleepSession] = []
+    @Published var uploadStatus: UploadStatus = .idle
+    @Published var errorMessage: String?
+
+    enum UploadStatus: Equatable {
+        case idle
+        case uploading(progress: Double)
+        case success
+        case failed(String)
+    }
+
+    private let detector = AudioEventDetector()
+    private var cancellables = Set<AnyCancellable>()
+
+    private var storageDir: URL {
+        let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        let dir = docs.appendingPathComponent("SleepSessions")
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        return dir
+    }
+
+    init() {
+        loadSavedSessions()
+        detector.$isRecording.receive(on: DispatchQueue.main).assign(to: &$isRecording)
+        detector.$detectedEventCount.receive(on: DispatchQueue.main).assign(to: &$detectedEventCount)
+        detector.$currentLevel.receive(on: DispatchQueue.main).assign(to: &$currentLevel)
+    }
+
+    func startSession() {
+        do {
+            try detector.startRecording()
+            currentSession = SleepSession(startedAt: Date())
+            errorMessage = nil
+        } catch {
+            errorMessage = "Failed to start recording: \(error.localizedDescription)"
+        }
+    }
+
+    func stopSession() {
+        let (continuousURL, events) = detector.stopRecording()
+        guard var session = currentSession else { return }
+        session.endedAt = Date()
+        session.status = "recorded"
+        Task {
+            if let continuousURL = continuousURL, !events.isEmpty {
+                let audioEvents = await detector.extractClips(from: continuousURL, events: events, outputDir: storageDir)
+                session.events = audioEvents
+            }
+            session.status = "ready_to_upload"
+            currentSession = session
+            savedSessions.insert(session, at: 0)
+            saveSessions()
+            if let url = continuousURL { try? FileManager.default.removeItem(at: url) }
+        }
+    }
+
+    func uploadSession(_ session: SleepSession, apiClient: APIClient) async {
+        guard session.remoteID == nil else { return }
+        uploadStatus = .uploading(progress: 0.05)
+        do {
+            let remoteSessionID = try await apiClient.createSession(startedAt: session.startedAt, endedAt: session.endedAt)
+            uploadStatus = .uploading(progress: 0.2)
+            let total = max(session.events.count, 1)
+            for (index, event) in session.events.enumerated() {
+                guard let clipURL = event.clipURL else { continue }
+                let remoteEventID = try await apiClient.uploadEvent(sessionID: remoteSessionID, occurredAt: event.occurredAt, eventType: event.eventType, durationSeconds: event.durationSeconds, audioFileURL: clipURL)
+                if let sessionIndex = savedSessions.firstIndex(where: { $0.id == session.id }), let eventIndex = savedSessions[sessionIndex].events.firstIndex(where: { $0.id == event.id }) {
+                    savedSessions[sessionIndex].events[eventIndex].remoteID = remoteEventID
+                }
+                let progress = 0.2 + Double(index + 1) / Double(total) * 0.7
+                uploadStatus = .uploading(progress: progress)
+            }
+            uploadStatus = .uploading(progress: 0.9)
+            try await apiClient.triggerAnalysis(sessionID: remoteSessionID)
+            if let sessionIndex = savedSessions.firstIndex(where: { $0.id == session.id }) {
+                savedSessions[sessionIndex].remoteID = remoteSessionID
+                savedSessions[sessionIndex].status = "uploaded"
+                saveSessions()
+            }
+            uploadStatus = .success
+            Task {
+                try? await Task.sleep(nanoseconds: 3_000_000_000)
+                uploadStatus = .idle
+            }
+        } catch {
+            uploadStatus = .failed(error.localizedDescription)
+        }
+    }
+
+    private func loadSavedSessions() {
+        let fileURL = storageDir.appendingPathComponent("sessions.json")
+        guard let data = try? Data(contentsOf: fileURL) else { return }
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        if let sessions = try? decoder.decode([SleepSession].self, from: data) {
+            savedSessions = sessions
+        }
+    }
+
+    private func saveSessions() {
+        let fileURL = storageDir.appendingPathComponent("sessions.json")
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        if let data = try? encoder.encode(savedSessions) {
+            try? data.write(to: fileURL)
+        }
+    }
+
+    func deleteSession(_ session: SleepSession) {
+        for event in session.events {
+            if let url = event.clipURL { try? FileManager.default.removeItem(at: url) }
+        }
+        savedSessions.removeAll { $0.id == session.id }
+        saveSessions()
+    }
+}
