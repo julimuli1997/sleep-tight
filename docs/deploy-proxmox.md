@@ -10,6 +10,39 @@ nicht aus Erinnerung.
 
 ---
 
+## Schnellweg: `install.sh`
+
+Auf einem frischen Debian/Ubuntu-Gast ist das hier der ganze Deploy:
+
+```bash
+git clone https://github.com/julimuli1997/Sleep-tracker-app.git /tmp/st
+sudo ANALYSIS_API_KEY='<provider-key>' /tmp/st/install.sh \
+     --yes --tailscale --ufw --with-cron
+```
+
+Das Skript ist idempotent und macht alle Schritte aus diesem Dokument:
+Pakete, Dienstbenutzer, Verzeichnisse unter `/var/lib/sleeptracker`, `uv` +
+Python 3.12, Code-Checkout, `.env` mit generiertem `SECRET_KEY`, Whisper-Modell
+vorladen, systemd-Unit, Health-Check inkl. Routen-Prüfung.
+
+```bash
+sudo /opt/sleeptracker/app/install.sh --update      # später: Code + Deps + Restart
+sudo /opt/sleeptracker/app/install.sh --self-test   # Logik prüfen, ändert nichts
+sudo /opt/sleeptracker/app/install.sh --dry-run     # zeigen, was passieren würde
+sudo /opt/sleeptracker/app/install.sh --help        # alle Optionen
+```
+
+Wichtig: ohne `ANALYSIS_API_KEY` startet die Instanz im `inline`-Modus (nur
+Transkription, keine LLM-Analyse). Ein späteres `.env`-Update wird **nicht**
+überschrieben — das Skript fasst eine bestehende Datei nicht an, damit
+`SECRET_KEY` und damit die gespeicherten Provider-Keys erhalten bleiben.
+
+Die folgenden Abschnitte bleiben als Erklärung und für Handarbeit (Migration,
+individuelle Abweichungen) stehen — das Skript ist die ausführbare Fassung
+davon, keine Alternative mit anderem Verhalten.
+
+---
+
 ## 0. Entscheidungen vorab
 
 | Frage | Empfehlung | Warum |
