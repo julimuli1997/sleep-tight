@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  launchd agent for the sleep-tracker backend.
+
+  Install (per-user, starts at login, restarts on crash):
+    cp scripts/com.julimuli.sleeptracker.plist ~/Library/LaunchAgents/
+    launchctl load ~/Library/LaunchAgents/com.julimuli.sleeptracker.plist
+
+  Check / stop:
+    launchctl list | grep sleeptracker
+    tail -f logs/backend.log
+    launchctl unload ~/Library/LaunchAgents/com.julimuli.sleeptracker.plist
+
+  PORT is read from the EnvironmentVariables block below. The app reads its
+  secrets from .env; nothing sensitive belongs in this file.
+-->
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>com.julimuli.sleeptracker</string>
+
+    <key>ProgramArguments</key>
+    <array>
+        <string>/Users/user/Documents/GitHub/Nmap/Sleep tracker app/scripts/serve.sh</string>
+    </array>
+
+    <key>WorkingDirectory</key>
+    <string>/Users/user/Documents/GitHub/Nmap/Sleep tracker app</string>
+
+    <key>EnvironmentVariables</key>
+    <dict>
+        <key>PORT</key>
+        <string>8001</string>
+        <key>PATH</key>
+        <string>/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+    </dict>
+
+    <key>RunAtLoad</key>
+    <true/>
+    <key>KeepAlive</key>
+    <true/>
+
+    <key>StandardOutPath</key>
+    <string>/Users/user/Documents/GitHub/Nmap/Sleep tracker app/logs/backend.log</string>
+    <key>StandardErrorPath</key>
+    <string>/Users/user/Documents/GitHub/Nmap/Sleep tracker app/logs/backend.log</string>
+
+    <key>ProcessType</key>
+    <string>Interactive</string>
+</dict>
+</plist>

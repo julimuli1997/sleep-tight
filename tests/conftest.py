@@ -9,6 +9,11 @@ _STORAGE = Path(__file__).parent / "storage_test"
 os.environ["DATABASE_URL"] = f"sqlite+aiosqlite:///{_DB_PATH}"
 os.environ["SECRET_KEY"] = "test-secret-key-for-testing-only"
 os.environ["STORAGE_DIR"] = str(_STORAGE)
+# A local .env may configure a hosted instance (worker mode, real API key).
+# Tests must not inherit that: pin the LLM out of the default path.
+os.environ["ANALYSIS_MODE"] = "inline"
+os.environ["ANALYSIS_API_KEY"] = ""
+os.environ.pop("OLLAMA_API_KEY", None)
 
 import pytest
 from app.database import engine

@@ -2,6 +2,7 @@
 
 import io
 import json
+import time
 import wave
 from datetime import datetime, timedelta, timezone
 
@@ -301,9 +302,9 @@ def test_worker_mode_queues_and_reports_status(monkeypatch):
 
         # Queue is live in the lifespan; wait for the worker to finish.
         payload = client.get(f"/api/sleep/sessions/{session_id}/analysis", headers=headers).json()
-        for _ in range(100):
-            if payload["status"] in ("analyzed", "analysis_failed"):
-                break
+        deadline = time.time() + 20
+        while payload["status"] not in ("analyzed", "analysis_failed") and time.time() < deadline:
+            time.sleep(0.1)
             payload = client.get(f"/api/sleep/sessions/{session_id}/analysis", headers=headers).json()
         assert payload["status"] == "analyzed", payload
         assert payload["analysis"]["summary"].startswith("Two brief awakenings")
