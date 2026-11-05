@@ -1,4 +1,4 @@
-# Sleep Tracker
+# Sleep Tight
 
 Eine iPhone-App, die nachts Audio-Events erkennt (Schnarchen, Sprechen, Geräusche),
 die passenden Clips speichert und sie von einem eigenen Backend analysieren lässt.

@@ -340,14 +340,21 @@ CHECK
     log "launching"
     # --console waits until the app terminates, so it is not the default: it is
     # the fallback when the plain launch fails, and its own command otherwise.
-    if xcrun devicectl device process launch --terminate-existing --device "$udid" "$BUNDLE_ID"; then
+    local launch_log="$DERIVED/launch.log"
+    if xcrun devicectl device process launch --terminate-existing --device "$udid" "$BUNDLE_ID" >"$launch_log" 2>&1; then
         ok "running on the iPhone"
-    else
-        warn "launch failed — re-running with the console attached"
-        xcrun devicectl device process launch --console --terminate-existing --device "$udid" "$BUNDLE_ID" || true
-        note "typical causes: expired profile (scripts/ios.sh doctor), Developer Mode off, untrusted developer"
-        exit 1
+        return 0
     fi
+    if grep -qi "unlock" "$launch_log"; then
+        warn "the iPhone is locked — unlock it and run 'scripts/ios.sh device' again"
+        note "the app is already installed, a second run only rebuilds what changed"
+        return 1
+    fi
+    sed -n '1,25p' "$launch_log" >&2
+    warn "launch failed — re-running with the console attached"
+    xcrun devicectl device process launch --console --terminate-existing --device "$udid" "$BUNDLE_ID" || true
+    note "typical causes: expired profile (scripts/ios.sh doctor), Developer Mode off, untrusted developer"
+    return 1
 }
 
 # Attach to the app's stdout/stderr and the system log of the launch. Waits until

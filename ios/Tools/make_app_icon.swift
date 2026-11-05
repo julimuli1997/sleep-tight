@@ -1,4 +1,4 @@
-// App icon generator for Sleep Tracker — "The Listening Moon".
+// App icon generator for Sleep Tight — "The Listening Moon".
 //
 // A crescent moon (the app's `.moon.fill` identity) in a deep indigo-to-violet
 // night, with a three-bar audio level meter resting in the crescent's bay:

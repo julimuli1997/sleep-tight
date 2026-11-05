@@ -233,7 +233,7 @@ Danach läuft der Gast auch ohne Internet (LLM-Aufrufe ausgenommen).
 ```bash
 cat >/etc/systemd/system/sleeptracker.service <<'UNIT'
 [Unit]
-Description=Sleep Tracker API
+Description=Sleep Tight API
 After=network-online.target
 Wants=network-online.target
 
@@ -305,14 +305,14 @@ Optional als Watchdog:
 ```bash
 cat >/etc/systemd/system/sleeptracker-health.service <<'UNIT'
 [Unit]
-Description=Sleep Tracker health probe
+Description=Sleep Tight health probe
 [Service]
 Type=oneshot
 ExecStart=/usr/bin/curl -fsS --max-time 5 http://127.0.0.1:8001/health
 UNIT
 cat >/etc/systemd/system/sleeptracker-health.timer <<'UNIT'
 [Unit]
-Description=Probe Sleep Tracker every 5 minutes
+Description=Probe Sleep Tight every 5 minutes
 [Timer]
 OnBootSec=2min
 OnUnitActiveSec=5min

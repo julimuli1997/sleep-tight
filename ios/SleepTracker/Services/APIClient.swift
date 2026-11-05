@@ -1,6 +1,6 @@
 import Foundation
 
-/// HTTP client for communicating with the Sleep Tracker backend.
+/// HTTP client for communicating with the Sleep Tight backend.
 @MainActor
 final class APIClient: ObservableObject {
     @Published var isAuthenticated = false

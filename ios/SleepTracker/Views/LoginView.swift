@@ -15,7 +15,7 @@ struct LoginView: View {
             VStack(spacing: 24) {
                 VStack(spacing: 8) {
                     Image(systemName: "moon.stars.fill").font(.system(size: 60)).foregroundStyle(.indigo.gradient)
-                    Text("Sleep Tracker").font(.largeTitle.bold())
+                    Text("Sleep Tight").font(.largeTitle.bold())
                     Text("Monitor your sleep, analyze your nights").font(.subheadline).foregroundStyle(.secondary)
                 }.padding(.top, 20)
 

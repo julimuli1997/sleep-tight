@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # =============================================================================
-# Sleep Tracker backend — installer / updater
+# Sleep Tight backend — installer / updater
 #
 # Target: Debian 12/13 or Ubuntu 24.04+, systemd, root.
 #
@@ -88,7 +88,7 @@ run() {
 
 usage() {
     cat <<'USAGE'
-Sleep Tracker backend installer
+Sleep Tight backend installer
 
 Usage: ./install.sh [options]
 
@@ -157,7 +157,7 @@ validate_secret_value() {
 render_unit() {
     cat <<UNIT
 [Unit]
-Description=Sleep Tracker API
+Description=Sleep Tight API
 After=network-online.target
 Wants=network-online.target
 
@@ -197,7 +197,7 @@ UNIT
 
 render_cron() {
     cat <<CRON
-# Sleep Tracker housekeeping — installed by install.sh
+# Sleep Tight housekeeping — installed by install.sh
 # The backend has no server-side audio retention, so clips would grow forever.
 # Deleting a clip makes GET .../audio return 410; transcripts and analyses stay.
 30 4 * * * ${SERVICE_USER} find ${DATA_DIR}/storage -type f -name '*.m4a' -mtime +90 -delete
@@ -636,7 +636,7 @@ summary() {
     (( SKIP_SERVICE )) || state="$(systemctl is-active "$SERVICE_NAME" 2>/dev/null || echo inactive)"
 
     echo
-    printf '%sSleep Tracker backend installed%s\n' "$C_BOLD" "$C_RESET"
+    printf '%sSleep Tight backend installed%s\n' "$C_BOLD" "$C_RESET"
     echo "  service   ${SERVICE_NAME}.service (${state})"
     echo "  code      ${APP_DIR} @ ${BRANCH}"
     echo "  python    ${VENV_DIR}"
@@ -662,7 +662,7 @@ main() {
         exit $?
     fi
 
-    printf '%sSleep Tracker backend installer %s%s\n' "$C_BOLD" "$SCRIPT_VERSION" "$C_RESET"
+    printf '%sSleep Tight backend installer %s%s\n' "$C_BOLD" "$SCRIPT_VERSION" "$C_RESET"
     (( DRY_RUN )) && note "dry run: nothing will be changed"
 
     preflight

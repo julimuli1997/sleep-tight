@@ -1,5 +1,5 @@
 [project]
-name = "sleep-tracker-backend"
+name = "sleep-tight-backend"
 version = "0.1.0"
 description = "Sleep tracking backend with audio event analysis"
 authors = [

@@ -30,7 +30,7 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(
-    title="Sleep Tracker API",
+    title="Sleep Tight API",
     version="0.1.0",
     description="Sleep tracking backend with audio event detection and AI analysis",
     lifespan=lifespan,
