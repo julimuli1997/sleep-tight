@@ -10,6 +10,7 @@
 		02930FBBCBB4AB854B3AEC3D /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = E387F2E45980010C92D5E0B8 /* Assets.xcassets */; };
 		0BC8B659AB32831E53FB880E /* PrivacyView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7FC5F0B7CC65F6848B7AF5D3 /* PrivacyView.swift */; };
 		0BFDE33BA2328934900CC08E /* NoiseFloorEstimator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5D317B5D5C74E404EDE12F20 /* NoiseFloorEstimator.swift */; };
+		0C640354A16C8C353CC37394 /* EventEconomy.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC1E67AB0B21E57BD8967BE6 /* EventEconomy.swift */; };
 		121678F6D659093E99403FFF /* LoginView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A83363E68ED7D3DC75B10E3A /* LoginView.swift */; };
 		1735FD49747D086A074D95DF /* MotionTracker.swift in Sources */ = {isa = PBXBuildFile; fileRef = 33502BC68AF9FB2C946EA0A7 /* MotionTracker.swift */; };
 		1B1CEAE95FEFEC67A6D0BF19 /* AISettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF2E9C7D5A4A54698BB6D6A6 /* AISettingsView.swift */; };
@@ -35,7 +36,7 @@
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
-		00D40FFED337449235A281FA /* SleepTracker.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = SleepTracker.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		00D40FFED337449235A281FA /* SleepTracker.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = SleepTracker.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		09D57EB69FD9B0EA326AA387 /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
 		109873FCAD3D151AD364D2DD /* SleepSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SleepSession.swift; sourceTree = "<group>"; };
 		142AFA1ACC003CC57E51FCA2 /* RecordingView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecordingView.swift; sourceTree = "<group>"; };
@@ -56,6 +57,7 @@
 		A83363E68ED7D3DC75B10E3A /* LoginView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LoginView.swift; sourceTree = "<group>"; };
 		AD70CC9DACE5D822EA1CFCA2 /* AudioSessionController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AudioSessionController.swift; sourceTree = "<group>"; };
 		AF2E9C7D5A4A54698BB6D6A6 /* AISettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AISettingsView.swift; sourceTree = "<group>"; };
+		CC1E67AB0B21E57BD8967BE6 /* EventEconomy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EventEconomy.swift; sourceTree = "<group>"; };
 		D09046D58C01D70F9E419307 /* KeychainHelper.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeychainHelper.swift; sourceTree = "<group>"; };
 		E339EE412345F159E21E653D /* SleepTrackerApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SleepTrackerApp.swift; sourceTree = "<group>"; };
 		E387F2E45980010C92D5E0B8 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
@@ -96,6 +98,7 @@
 				AD70CC9DACE5D822EA1CFCA2 /* AudioSessionController.swift */,
 				66D72A6DE5649A70E581DE74 /* ClipPlaybackController.swift */,
 				5C42C900E59EF91EC484E766 /* ClipPlayer.swift */,
+				CC1E67AB0B21E57BD8967BE6 /* EventEconomy.swift */,
 				D09046D58C01D70F9E419307 /* KeychainHelper.swift */,
 				9BE54D854A291BEE8D43CEE7 /* LLMSettings.swift */,
 				33502BC68AF9FB2C946EA0A7 /* MotionTracker.swift */,
@@ -169,6 +172,7 @@
 				LastUpgradeCheck = 1430;
 				TargetAttributes = {
 					57C5ED71889718FB4C165FA8 = {
+						DevelopmentTeam = "";
 						ProvisioningStyle = Automatic;
 					};
 				};
@@ -218,6 +222,7 @@
 				6C11B72445A0973AED748B35 /* ClipPlayer.swift in Sources */,
 				904352C521369835C602C99D /* ClipPlayerView.swift in Sources */,
 				622241FCF7F3DCC03C0E257B /* ContentView.swift in Sources */,
+				0C640354A16C8C353CC37394 /* EventEconomy.swift in Sources */,
 				E2BFDAF01CC25E6C2B9022DB /* HistoryView.swift in Sources */,
 				983C6D2CBCBA683D94E44BBC /* KeychainHelper.swift in Sources */,
 				404C9BDC06E4EC93EF66BCB1 /* LLMSettings.swift in Sources */,
@@ -310,7 +315,6 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
-				DEVELOPMENT_TEAM = MGUHXFAC67;
 				INFOPLIST_FILE = SleepTracker/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
@@ -327,7 +331,6 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
-				DEVELOPMENT_TEAM = MGUHXFAC67;
 				INFOPLIST_FILE = SleepTracker/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",

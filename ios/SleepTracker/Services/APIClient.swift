@@ -131,6 +131,7 @@ final class APIClient: ObservableObject {
         body.append("--\(boundary)--\r\n".data(using: .utf8)!)
         req.httpBody = body
         let (data, response) = try await perform(req)
+        try Self.rethrowIfRateLimited(data: data, response: response)
         guard let httpResp = response as? HTTPURLResponse, httpResp.statusCode == 201 else {
             throw APIError.requestFailed
         }
@@ -142,7 +143,22 @@ final class APIClient: ObservableObject {
     func triggerAnalysis(sessionID: Int) async throws {
         let url = URL(string: "\(apiBaseURL)/api/sleep/sessions/\(sessionID)/analyze")!
         let req = try authenticatedRequest(url: url, method: "POST")
-        let (_, _) = try await perform(req)
+        let (data, response) = try await perform(req)
+        try Self.rethrowIfRateLimited(data: data, response: response)
+    }
+
+    /// 429 is not a generic failure: the backend sends `Retry-After`, and the
+    /// caller can decide to wait or to stop sending. Everything else is.
+    static func rethrowIfRateLimited(data: Data, response: URLResponse) throws {
+        guard let http = response as? HTTPURLResponse, http.statusCode == 429 else { return }
+        throw APIError.rateLimited(retryAfter: retryAfter(from: http, body: data))
+    }
+
+    static func retryAfter(from response: HTTPURLResponse, body: Data) -> Int? {
+        if let raw = response.value(forHTTPHeaderField: "Retry-After"), let seconds = Int(raw) {
+            return seconds
+        }
+        return nil
     }
 
     /// Fetches one clip with the bearer token.
@@ -227,6 +243,8 @@ enum APIError: Error, LocalizedError {
     case decodingError
     /// Message from the backend's `{"detail": ...}` body, safe to show.
     case server(String)
+    /// 429: the backend is throttling this caller. `retryAfter` is in seconds.
+    case rateLimited(retryAfter: Int?)
 
     var errorDescription: String? {
         switch self {
@@ -235,6 +253,11 @@ enum APIError: Error, LocalizedError {
         case .requestFailed: return "The server rejected the request"
         case .decodingError: return "Unexpected response from the server"
         case .server(let message): return message
+        case .rateLimited(let retryAfter):
+            guard let retryAfter, retryAfter > 0 else {
+                return "The server is throttling requests."
+            }
+            return "The server is throttling requests — try again in \(retryAfter) s."
         }
     }
 }

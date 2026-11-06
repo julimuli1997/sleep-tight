@@ -13,41 +13,41 @@ struct RecordingView: View {
             ZStack {
                 AppBackground()
 
-                GeometryReader { proxy in
-                    ScrollView {
-                        VStack(spacing: 24) {
-                            Spacer(minLength: 0)
-
-                            VStack(spacing: 16) {
-                                MoonButton(isRecording: isRecording,
-                                           level: normalizeLevel(sessionManager.currentLevel)) {
-                                    toggleRecording()
-                                }
-
-                                statusBlock
-
-                                if let issue = startIssue {
-                                    startIssueCard(issue)
-                                }
+                ScrollView {
+                    VStack(spacing: 24) {
+                        VStack(spacing: 16) {
+                            MoonButton(isRecording: isRecording,
+                                       level: normalizeLevel(sessionManager.currentLevel)) {
+                                toggleRecording()
                             }
 
-                            if isRecording {
-                                meterCard
-                                    .transition(.opacity.combined(with: .move(edge: .bottom)))
+                            statusBlock
+
+                            if let issue = startIssue {
+                                startIssueCard(issue)
                             }
-
-                            uploadSection
-
-                            Spacer(minLength: 0)
                         }
-                        .padding(.horizontal, 22)
-                        .padding(.top, 8)
-                        .padding(.bottom, 24)
-                        .frame(minHeight: proxy.size.height, alignment: .center)
-                        .animation(.spring(response: 0.4, dampingFraction: 0.85), value: isRecording)
+
+                        if isRecording {
+                            meterCard
+                                .transition(.opacity.combined(with: .move(edge: .bottom)))
+                        }
+
+                        uploadSection
                     }
-                    .scrollBounceBehavior(.basedOnSize)
+                    .padding(.horizontal, 22)
+                    .padding(.top, 8)
+                    .padding(.bottom, 24)
+                    .frame(maxWidth: .infinity)
+                    .animation(.spring(response: 0.4, dampingFraction: 0.85), value: isRecording)
                 }
+                // Centres content that is shorter than the viewport, and — unlike a
+                // GeometryReader plus minHeight and two Spacers — it does so on the
+                // first layout pass. Before, the measured height was taken before
+                // the safe area resolved, so the moon sat off centre until the
+                // first tap forced a re-layout.
+                .defaultScrollAnchor(.center)
+                .scrollBounceBehavior(.basedOnSize)
             }
             .navigationTitle("Sleep")
             .navigationBarTitleDisplayMode(.inline)
@@ -160,6 +160,14 @@ struct RecordingView: View {
                     .font(.caption2.monospacedDigit())
                     .foregroundStyle(.tertiary)
             }
+
+            // Honest about truncation: past the cap the night keeps recording but
+            // stops producing events, and a frozen counter would look like a bug.
+            if sessionManager.eventLimitReached {
+                Label("Event limit for this night reached — still recording", systemImage: "info.circle")
+                    .font(.caption2)
+                    .foregroundStyle(.tertiary)
+            }
         }
         .card()
     }
@@ -250,6 +258,10 @@ struct RecordingView: View {
                 Label("Uploaded — analysis is running on the backend", systemImage: "checkmark.circle.fill")
                     .font(.footnote)
                     .foregroundStyle(Theme.mint)
+            case .partial(let message):
+                Label(message, systemImage: "exclamationmark.triangle.fill")
+                    .font(.footnote)
+                    .foregroundStyle(.orange)
             case .failed(let message):
                 VStack(alignment: .leading, spacing: 8) {
                     Label(message, systemImage: "xmark.circle.fill")
@@ -267,6 +279,7 @@ struct RecordingView: View {
 
     private var uploadTitle: String {
         if case .failed = sessionManager.uploadStatus { return "Upload failed" }
+        if case .partial = sessionManager.uploadStatus { return "Night uploaded (partial)" }
         if case .uploading = sessionManager.uploadStatus { return "Sending your night" }
         if case .success = sessionManager.uploadStatus { return "Night uploaded" }
         return "Night ready to upload"

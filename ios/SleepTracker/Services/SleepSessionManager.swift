@@ -17,6 +17,7 @@ final class SleepSessionManager: ObservableObject {
     @Published var activeThreshold: Float = -35
     @Published var calibrationSecondsRemaining = 0
     @Published var motionSampleCount = 0
+    @Published var eventLimitReached = false
     @Published var savedSessions: [SleepSession] = []
     @Published var uploadStatus: UploadStatus = .idle
     @Published var errorMessage: String?
@@ -29,6 +30,10 @@ final class SleepSessionManager: ObservableObject {
         case idle
         case uploading(progress: Double)
         case success
+        /// Uploaded, but not everything made it: some clips stayed local, or the
+        /// analysis trigger was throttled. Better than a red "failed" for a night
+        /// that is 90 % on the server.
+        case partial(String)
         case failed(String)
     }
 
@@ -54,6 +59,7 @@ final class SleepSessionManager: ObservableObject {
         detector.$noiseFloorDb.receive(on: DispatchQueue.main).assign(to: &$noiseFloorDb)
         detector.$activeThreshold.receive(on: DispatchQueue.main).assign(to: &$activeThreshold)
         detector.$calibrationSecondsRemaining.receive(on: DispatchQueue.main).assign(to: &$calibrationSecondsRemaining)
+        detector.$eventLimitReached.receive(on: DispatchQueue.main).assign(to: &$eventLimitReached)
         motionTracker.$sampleCount.receive(on: DispatchQueue.main).assign(to: &$motionSampleCount)
     }
 
@@ -118,15 +124,27 @@ final class SleepSessionManager: ObservableObject {
     func uploadSession(_ session: SleepSession, apiClient: APIClient) async {
         guard session.remoteID == nil else { return }
         uploadStatus = .uploading(progress: 0.05)
+        var keptLocal = 0
+        var analysisStarted = false
         do {
             let remoteSessionID = try await apiClient.createSession(startedAt: session.startedAt, endedAt: session.endedAt)
             uploadStatus = .uploading(progress: 0.2)
             let total = max(session.events.count, 1)
             for (index, event) in session.events.enumerated() {
                 guard let clipURL = event.clipURL else { continue }
-                let remoteEventID = try await apiClient.uploadEvent(sessionID: remoteSessionID, occurredAt: event.occurredAt, eventType: event.eventType, durationSeconds: event.durationSeconds, audioFileURL: clipURL)
-                if let sessionIndex = savedSessions.firstIndex(where: { $0.id == session.id }), let eventIndex = savedSessions[sessionIndex].events.firstIndex(where: { $0.id == event.id }) {
-                    savedSessions[sessionIndex].events[eventIndex].remoteID = remoteEventID
+                do {
+                    let remoteEventID = try await apiClient.uploadEvent(sessionID: remoteSessionID, occurredAt: event.occurredAt, eventType: event.eventType, durationSeconds: event.durationSeconds, audioFileURL: clipURL)
+                    if let sessionIndex = savedSessions.firstIndex(where: { $0.id == session.id }), let eventIndex = savedSessions[sessionIndex].events.firstIndex(where: { $0.id == event.id }) {
+                        savedSessions[sessionIndex].events[eventIndex].remoteID = remoteEventID
+                    }
+                } catch APIError.rateLimited {
+                    // The backend caps events per session (MAX_EVENTS_PER_SESSION).
+                    // Hammering the rest would only produce more 429s; the night is
+                    // already mostly there, so stop the loop, keep the remaining
+                    // clips locally and still ask for the analysis.
+                    keptLocal = session.events.count - index
+                    log.notice("event limit hit at \(index, privacy: .public)/\(total, privacy: .public) — keeping \(keptLocal, privacy: .public) clips local")
+                    break
                 }
                 let progress = 0.2 + Double(index + 1) / Double(total) * 0.7
                 uploadStatus = .uploading(progress: progress)
@@ -135,17 +153,39 @@ final class SleepSessionManager: ObservableObject {
             if !session.motionSamples.isEmpty {
                 try await apiClient.uploadMotionData(sessionID: remoteSessionID, samples: session.motionSamples)
             }
-            try await apiClient.triggerAnalysis(sessionID: remoteSessionID)
+            // The analysis trigger is rate limited per hour. One polite retry that
+            // honours Retry-After is worth it; a throttled analysis is not a lost
+            // night, so the upload still counts as done.
+            for attempt in 0..<2 {
+                do {
+                    try await apiClient.triggerAnalysis(sessionID: remoteSessionID)
+                    analysisStarted = true
+                    break
+                } catch APIError.rateLimited(let retryAfter) where attempt == 0 {
+                    let wait = min(max(retryAfter ?? 5, 2), 30)
+                    log.notice("analysis throttled — retrying in \(wait, privacy: .public)s")
+                    try? await Task.sleep(nanoseconds: UInt64(wait) * 1_000_000_000)
+                }
+            }
             if let sessionIndex = savedSessions.firstIndex(where: { $0.id == session.id }) {
                 savedSessions[sessionIndex].remoteID = remoteSessionID
                 savedSessions[sessionIndex].status = "uploaded"
                 saveSessions()
             }
-            uploadStatus = .success
+            if keptLocal > 0 || !analysisStarted {
+                var reasons: [String] = []
+                if keptLocal > 0 { reasons.append("\(keptLocal) clips stayed on the phone") }
+                if !analysisStarted { reasons.append("the analysis was throttled") }
+                uploadStatus = .partial("Uploaded, but " + reasons.joined(separator: " and ") + ".")
+            } else {
+                uploadStatus = .success
+            }
             // The backend now holds every clip, so the local copies are a cache
             // with a budget instead of an unbounded archive.
             AudioClipStore.shared.enforceRetention()
-            Task { try? await Task.sleep(nanoseconds: 3_000_000_000); uploadStatus = .idle }
+            if case .success = uploadStatus {
+                Task { try? await Task.sleep(nanoseconds: 3_000_000_000); uploadStatus = .idle }
+            }
         } catch {
             uploadStatus = .failed(error.localizedDescription)
         }

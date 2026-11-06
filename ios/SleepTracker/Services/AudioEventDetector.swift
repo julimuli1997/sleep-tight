@@ -40,6 +40,9 @@ final class AudioEventDetector: NSObject, ObservableObject {
     @Published private(set) var activeThreshold: Float = -35
     /// 1 means calibrated (or adaptive off); below that, seconds remaining.
     @Published private(set) var calibrationSecondsRemaining: Int = 0
+    /// True once a night has produced `economy.maximumEvents` events. Recording
+    /// continues; the UI says so instead of silently showing a frozen count.
+    @Published private(set) var eventLimitReached = false
 
     /// Fallback gate: used while calibrating and when `adaptiveGate` is off.
     var threshold: Float = -35.0
@@ -47,8 +50,10 @@ final class AudioEventDetector: NSObject, ObservableObject {
     var adaptiveGate: Bool = true
     var calibrationDuration: TimeInterval = 60
     var gateMarginDb: Float = 8.0
-    var minEventDuration: TimeInterval = 2.0
-    var silenceGap: TimeInterval = 5.0
+    /// Whether a loud sample becomes an event: minimum gap, hard cap, minimum
+    /// length. The gate only decides *loud enough*; 248 events in one night is
+    /// what happens when nothing asks the second question.
+    var economy = EventEconomy.default
     var clipDuration: TimeInterval = 30.0
 
     private let estimator = NoiseFloorEstimator()
@@ -61,6 +66,10 @@ final class AudioEventDetector: NSObject, ObservableObject {
     private var sessionStartTime: Date?
     private var eventStartTime: Date?
     private var lastSoundTime: Date?
+    /// When the last *closed* event ended — the anchor for `economy.minimumGap`.
+    private var lastEventEnd: Date?
+    /// Logged once per night instead of on every loud sample past the cap.
+    private var didLogEventCap = false
     private var peakLevelDuringEvent: Float = -160
     private(set) var detectedEvents: [DetectedEvent] = []
 
@@ -119,6 +128,9 @@ final class AudioEventDetector: NSObject, ObservableObject {
         isRecording = true
         detectedEvents = []
         detectedEventCount = 0
+        lastEventEnd = nil
+        didLogEventCap = false
+        eventLimitReached = false
         calibrationSamples = []
         calibratedGate = nil
         noiseFloorDb = nil
@@ -172,8 +184,9 @@ final class AudioEventDetector: NSObject, ObservableObject {
         recorder = nil
         if let eventStart = eventStartTime, let lastSound = lastSoundTime {
             let duration = lastSound.timeIntervalSince(eventStart)
-            if duration >= minEventDuration {
+            if economy.keepsEvent(duration: duration) {
                 detectedEvents.append(DetectedEvent(startTime: eventStart, endTime: lastSound, peakLevel: peakLevelDuringEvent, eventType: classifyEvent(duration: duration, peakLevel: peakLevelDuringEvent)))
+                lastEventEnd = lastSound
                 DispatchQueue.main.async { self.detectedEventCount += 1 }
             }
         }
@@ -200,8 +213,21 @@ final class AudioEventDetector: NSObject, ObservableObject {
         }
         if level > effectiveGate {
             if eventStartTime == nil {
-                eventStartTime = now
-                peakLevelDuringEvent = peak
+                switch economy.verdict(now: now, lastEventEnd: lastEventEnd, eventCount: detectedEvents.count) {
+                case .start:
+                    eventStartTime = now
+                    peakLevelDuringEvent = peak
+                case .blockedByGap:
+                    // Loud, but too soon after the last event: same episode.
+                    return
+                case .blockedByCap:
+                    if !didLogEventCap {
+                        didLogEventCap = true
+                        DispatchQueue.main.async { self.eventLimitReached = true }
+                        log.notice("event cap of \(self.economy.maximumEvents, privacy: .public) reached — still recording, no further events")
+                    }
+                    return
+                }
             } else {
                 peakLevelDuringEvent = max(peakLevelDuringEvent, peak)
             }
@@ -209,11 +235,12 @@ final class AudioEventDetector: NSObject, ObservableObject {
         } else {
             if let lastSound = lastSoundTime, let eventStart = eventStartTime {
                 let silenceDuration = now.timeIntervalSince(lastSound)
-                if silenceDuration > silenceGap {
+                if silenceDuration > economy.silenceGap {
                     let eventDuration = lastSound.timeIntervalSince(eventStart)
-                    if eventDuration >= minEventDuration {
+                    if economy.keepsEvent(duration: eventDuration) {
                         let event = DetectedEvent(startTime: eventStart, endTime: lastSound, peakLevel: peakLevelDuringEvent, eventType: classifyEvent(duration: eventDuration, peakLevel: peakLevelDuringEvent))
                         detectedEvents.append(event)
+                        lastEventEnd = lastSound
                         DispatchQueue.main.async {
                             self.detectedEventCount += 1
                             self.lastEventType = event.eventType
