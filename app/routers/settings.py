@@ -7,12 +7,14 @@ the stored value alone", so a half-filled form never silently wipes a key.
 from __future__ import annotations
 
 import json
+import shutil
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core import keyvault
+from app.core.config import settings
 from app.core.security import get_current_active_user
 from app.database import get_db
 from app.models import ProviderSetting, User
@@ -24,6 +26,7 @@ from app.schemas import (
     ProviderPresetOut,
     SavedProviderOut,
     SettingsOut,
+    StorageUsageOut,
 )
 from app.services import llm, privacy, provider_config
 
@@ -131,6 +134,38 @@ async def update_privacy(
 ):
     policy = await provider_config.set_policy(db, current_user.id, payload.model_dump())
     return PrivacyPolicy(**policy)
+
+
+@router.get("/storage", response_model=StorageUsageOut)
+async def storage_usage(current_user: User = Depends(get_current_active_user)):
+    """How much the recordings cost.
+
+    The one operational number this deployment has to watch: clips accumulate
+    (~5 MB per night) and nobody sees the disk filling until an upload fails.
+    `free_ratio` is what a cron job or a monitor should alert on.
+    """
+    root = settings.storage_path
+    clips = 0
+    clip_bytes = 0
+    if root.exists():
+        for path in root.glob("*"):
+            if path.is_file() and not path.name.startswith("."):
+                clips += 1
+                clip_bytes += path.stat().st_size
+
+    try:
+        usage = shutil.disk_usage(root if root.exists() else root.parent)
+        total, free = usage.total, usage.free
+    except OSError:
+        total, free = 0, 0
+
+    return StorageUsageOut(
+        clips=clips,
+        clip_bytes=clip_bytes,
+        disk_total_bytes=total,
+        disk_free_bytes=free,
+        free_ratio=round(free / total, 3) if total else 0.0,
+    )
 
 
 @router.post("/llm/test", response_model=LLMTestOut)

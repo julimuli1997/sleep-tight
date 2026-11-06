@@ -2,6 +2,7 @@
 
 from collections.abc import AsyncGenerator
 
+from sqlalchemy import event
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.orm import DeclarativeBase
 
@@ -12,6 +13,27 @@ engine = create_async_engine(
     connect_args={"check_same_thread": False} if "sqlite" in settings.DATABASE_URL else {},
     echo=False,
 )
+
+
+if "sqlite" in settings.DATABASE_URL:
+
+    @event.listens_for(engine.sync_engine, "connect")
+    def _sqlite_pragmas(dbapi_connection, _record) -> None:
+        """The SQLite settings that matter once the API writes while the analysis
+        worker reads on another connection.
+
+        WAL lets a reader and a writer proceed at the same time, `busy_timeout`
+        turns "database is locked" into a short wait instead of an exception, and
+        `foreign_keys=ON` makes the ON DELETE CASCADE in the models real — it is
+        off by default in SQLite, which is how orphaned event rows survive a
+        session delete.
+        """
+        cursor = dbapi_connection.cursor()
+        cursor.execute("PRAGMA journal_mode=WAL")
+        cursor.execute("PRAGMA synchronous=NORMAL")
+        cursor.execute("PRAGMA busy_timeout=5000")
+        cursor.execute("PRAGMA foreign_keys=ON")
+        cursor.close()
 
 async_session = async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
 

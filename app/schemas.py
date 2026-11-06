@@ -238,3 +238,15 @@ class AgentRunOut(BaseModel):
     payload: Any | None = None
     error: str | None = None
     created_at: str | None = None
+
+
+# --- Storage / operations ---
+class StorageUsageOut(BaseModel):
+    """Disk cost of the recordings — the number an operator has to watch."""
+
+    clips: int
+    clip_bytes: int
+    disk_total_bytes: int
+    disk_free_bytes: int
+    # 0.0 … 1.0; alert below 0.15.
+    free_ratio: float
