@@ -280,6 +280,12 @@ final class SleepSessionManager: ObservableObject {
         refreshMicrophonePermission()
     }
 
+    /// Dismiss a failed or partial upload notice. The night itself is untouched:
+    /// it is still in `savedSessions` (and therefore in History) and still local.
+    func clearUploadStatus() {
+        uploadStatus = .idle
+    }
+
     /// The one permission state the UI has to know before a tap: `denied` means
     /// only Settings can help, `undetermined` means the tap will prompt.
     func refreshMicrophonePermission() {

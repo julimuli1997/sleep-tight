@@ -3,6 +3,44 @@ import OSLog
 
 private let log = Logger(subsystem: "com.julimuli1997.SleepTracker", category: "arming")
 
+/// `-arming.trace YES` writes the scheduler's ticks to a file in Documents.
+///
+/// `os_log` is not reachable from `devicectl --console`, and "did the timer fire?"
+/// is exactly the question a missed hard stop refuses to answer. This is a
+/// diagnostic, not a feature: off unless the launch argument is present.
+enum ArmingTrace {
+    static let key = "arming.trace"
+    private static let fileName = "arming-trace.log"
+
+    static var isOn: Bool { UserDefaults.standard.bool(forKey: key) }
+
+    static var fileURL: URL? {
+        guard isOn else { return nil }
+        let directory = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first
+        return directory?.appendingPathComponent(fileName)
+    }
+
+    static func write(_ message: String) {
+        guard let url = fileURL else { return }
+        let formatter = DateFormatter()
+        formatter.dateFormat = "HH:mm:ss.SSS"
+        let line = "\(formatter.string(from: Date())) \(message)\n"
+        let data = Data(line.utf8)
+        if let handle = try? FileHandle(forWritingTo: url) {
+            defer { try? handle.close() }
+            _ = try? handle.seekToEnd()
+            try? handle.write(contentsOf: data)
+        } else {
+            try? data.write(to: url, options: .atomic)
+        }
+    }
+
+    static func reset() {
+        guard let url = fileURL else { return }
+        try? FileManager.default.removeItem(at: url)
+    }
+}
+
 /// A night that has been armed but has not started yet.
 final class ArmingHandle {
     let plan: NightPlan
@@ -89,29 +127,41 @@ final class DeadlineScheduler: NightScheduler {
         didStart = false
         didStop = false
         log.notice("armed \(plan.start, privacy: .public) – \(plan.end, privacy: .public)")
+        ArmingTrace.reset()
+        ArmingTrace.write("armed start=\(plan.start) end=\(plan.end) wake=\(plan.wake) alarm=\(String(describing: plan.alarm))")
 
         let source = DispatchSource.makeTimerSource(queue: .main)
         source.setEventHandler { [weak self] in
             MainActor.assumeIsolated {
-                guard let self, let plan = self.plan else { return }
+                guard let self, let plan = self.plan else {
+                    ArmingTrace.write("tick with no plan (already cancelled)")
+                    return
+                }
                 let now = Date()
+                ArmingTrace.write("tick wake=\(self.didWake) start=\(self.didStart) stop=\(self.didStop)")
                 // Each milestone fires at most once, even if a tick is late: the
                 // order is wake → start → hardStop, and the flags make it idempotent.
                 if !self.didWake, now >= plan.wake {
                     self.didWake = true
                     log.notice("calibration window open")
+                    ArmingTrace.write("-> wake()")
                     wake()
+                    ArmingTrace.write("<- wake() returned")
                 }
                 if !self.didStart, now >= plan.start {
                     self.didStart = true
                     log.notice("capture window open")
+                    ArmingTrace.write("-> start()")
                     start()
+                    ArmingTrace.write("<- start() returned")
                 }
                 if !self.didStop, now >= plan.end {
                     self.didStop = true
                     log.notice("hard stop reached")
                     self.cancelCurrent()
+                    ArmingTrace.write("-> hardStop()")
                     hardStop()
+                    ArmingTrace.write("<- hardStop() returned")
                     return
                 }
                 self.scheduleNextTick(from: now)
@@ -130,6 +180,7 @@ final class DeadlineScheduler: NightScheduler {
     }
 
     private func cancelCurrent() {
+        ArmingTrace.write("cancelCurrent()")
         timer?.cancel()
         timer = nil
         plan = nil

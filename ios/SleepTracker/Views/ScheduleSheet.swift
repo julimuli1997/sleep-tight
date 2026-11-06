@@ -9,29 +9,59 @@ struct ScheduleSheet: View {
     @EnvironmentObject var sessionManager: SleepSessionManager
     @Environment(\.dismiss) private var dismiss
 
-    /// 0 = Monday–Friday, 1 = Saturday–Sunday. Requested per-weekday memory.
-    @State private var group = 0
-
     private var policy: ArmingPolicy { sessionManager.policy }
-    private var window: NightWindow { group == 0 ? policy.weekdayWindow : policy.weekendWindow }
     private var isArmed: Bool { sessionManager.armedPlan != nil }
+
+    /// The window that actually governs the coming night. Both groups are editable
+    /// below, but this is the one that will be used — the sheet used to default to
+    /// the weekday group, so editing it while a weekend window applied looked like
+    /// the app ignored the change (it kept showing 01:00–07:00).
+    private var tonightWindow: NightWindow {
+        guard let start = NightWindow.default.start(after: Date()) else { return policy.weekdayWindow }
+        return policy.window(forStartOn: start)
+    }
+
+    /// Resolved from-to for tonight, so the sheet never shows a constant.
+    ///
+    /// Built from the *resolved* start and end rather than from today's clock
+    /// readings: with a window that wraps midnight, "today at 07:00" is before the
+    /// start and the alarm would silently disappear.
+    private var tonightText: String {
+        guard let start = tonightWindow.start(after: Date()),
+              let end = tonightWindow.end(startingAt: start)
+        else { return "" }
+        let day = DateFormatter()
+        day.dateFormat = "EEE d. MMM"
+        let clock = DateFormatter()
+        clock.timeStyle = .short
+        clock.dateStyle = .none
+        var text = "\(day.string(from: start)) · \(tonightWindow.startLabel)–\(tonightWindow.endLabel)"
+        if policy.alarmEnabled, let alarm = policy.alarmDate(start: start, end: end) {
+            text += " · alarm \(clock.string(from: alarm))"
+        }
+        return text
+    }
 
     var body: some View {
         NavigationStack {
             Form {
                 Section {
-                    Picker("Days", selection: $group) {
-                        Text("Mon–Fri").tag(0)
-                        Text("Weekend").tag(1)
-                    }
-                    .pickerStyle(.segmented)
-
-                    DatePicker("From", selection: startBinding, displayedComponents: .hourAndMinute)
-                    DatePicker("Until", selection: endBinding, displayedComponents: .hourAndMinute)
+                    Text(tonightText)
+                        .font(.system(.subheadline, design: .rounded).weight(.medium))
                 } header: {
-                    Text("Recording window")
+                    Text("Tonight")
                 } footer: {
-                    Text("Until is the hard stop: recording ends there even if the alarm was missed or snoozed. From after Until means the window runs past midnight.")
+                    Text("Until is the hard stop: recording ends there even if the alarm was missed or snoozed. Start after end means the window runs past midnight.")
+                }
+
+                Section("Mon–Fri") {
+                    DatePicker("From", selection: windowStartBinding(.weekday), displayedComponents: .hourAndMinute)
+                    DatePicker("Until", selection: windowEndBinding(.weekday), displayedComponents: .hourAndMinute)
+                }
+
+                Section("Weekend") {
+                    DatePicker("From", selection: windowStartBinding(.weekend), displayedComponents: .hourAndMinute)
+                    DatePicker("Until", selection: windowEndBinding(.weekend), displayedComponents: .hourAndMinute)
                 }
 
                 Section {
@@ -48,7 +78,7 @@ struct ScheduleSheet: View {
                 }
 
                 Section {
-                    Button(isArmed ? "Disarm" : "Arm for tonight") {
+                    Button {
                         if isArmed {
                             sessionManager.disarm()
                         } else {
@@ -58,9 +88,13 @@ struct ScheduleSheet: View {
                             Task { await sessionManager.armSession() }
                         }
                         dismiss()
+                    } label: {
+                        Label(isArmed ? "Disarm tonight" : "Arm for tonight",
+                              systemImage: isArmed ? "star.slash" : "star.fill")
+                            .fontWeight(.semibold)
                     }
                     .frame(maxWidth: .infinity)
-                    .fontWeight(.semibold)
+                    .foregroundStyle(isArmed ? Theme.coral : Theme.indigo)
                 } footer: {
                     if let plan = sessionManager.armedPlan {
                         Text(preview(plan))
@@ -69,6 +103,9 @@ struct ScheduleSheet: View {
                     }
                 }
             }
+            .scrollContentBackground(.hidden)
+            .background(AppBackground())
+            .tint(Theme.indigo)
             .navigationTitle("Night window")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -92,28 +129,38 @@ struct ScheduleSheet: View {
 
     // MARK: - Bindings (all of them write through applyPolicy)
 
-    private var startBinding: Binding<Date> {
-        binding(hour: window.startHour, minute: window.startMinute) { hour, minute in
-            updateWindow { $0.startHour = hour; $0.startMinute = minute }
+    private enum Group {
+        case weekday, weekend
+    }
+
+    private func windowStartBinding(_ group: Group) -> Binding<Date> {
+        let window = window(group)
+        return binding(hour: window.startHour, minute: window.startMinute) { hour, minute in
+            updateWindow(group) { $0.startHour = hour; $0.startMinute = minute }
         }
     }
 
-    private var endBinding: Binding<Date> {
-        binding(hour: window.endHour, minute: window.endMinute) { hour, minute in
-            updateWindow { $0.endHour = hour; $0.endMinute = minute }
+    private func windowEndBinding(_ group: Group) -> Binding<Date> {
+        let window = window(group)
+        return binding(hour: window.endHour, minute: window.endMinute) { hour, minute in
+            updateWindow(group) { $0.endHour = hour; $0.endMinute = minute }
         }
+    }
+
+    private func window(_ group: Group) -> NightWindow {
+        group == .weekday ? policy.weekdayWindow : policy.weekendWindow
     }
 
     private var alarmBinding: Binding<Date> {
         Binding(
             get: {
-                let end = date(hour: window.endHour, minute: window.endMinute)
+                let end = date(hour: tonightWindow.endHour, minute: tonightWindow.endMinute)
                 return end.addingTimeInterval(-Double(max(policy.alarmLeadMinutes, 0)) * 60)
             },
             set: { chosen in
                 // Stored as a lead before the hard stop, so moving the window moves
                 // the alarm with it instead of leaving it behind.
-                let end = date(hour: window.endHour, minute: window.endMinute)
+                let end = date(hour: tonightWindow.endHour, minute: tonightWindow.endMinute)
                 let lead = Int(end.timeIntervalSince(chosen) / 60)
                 var updated = policy
                 updated.alarmLeadMinutes = min(max(lead, 0), 240)
@@ -151,12 +198,12 @@ struct ScheduleSheet: View {
         Calendar.current.date(bySettingHour: hour, minute: minute, second: 0, of: Date()) ?? Date()
     }
 
-    private func updateWindow(_ mutate: (inout NightWindow) -> Void) {
+    private func updateWindow(_ group: Group, _ mutate: (inout NightWindow) -> Void) {
         var updated = policy
-        var target = window
+        var target = window(group)
         mutate(&target)
         guard target.isValid else { return }
-        if group == 0 {
+        if group == .weekday {
             updated.weekdayWindow = target
         } else {
             updated.weekendWindow = target

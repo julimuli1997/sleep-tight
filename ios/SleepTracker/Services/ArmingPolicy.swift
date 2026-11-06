@@ -224,6 +224,10 @@ enum ArmingSettings {
     /// `-arming.autoArm YES` arms on launch instead of on a tap, so the armed path
     /// can be exercised without a finger (test and support only).
     static let autoArmKey = "arming.autoArm"
+    /// `-arming.window 20:44-20:47` overrides both groups for one launch. It makes
+    /// the whole arm → capture → hard-stop path testable in minutes instead of
+    /// overnight (operator affordance, same family as the mode override).
+    static let windowOverrideKey = "arming.window"
 
     static func load(_ defaults: UserDefaults = .standard) -> ArmingPolicy {
         if isKilled(defaults) {
@@ -242,6 +246,11 @@ enum ArmingSettings {
            let overridden = ArmingMode(rawValue: raw) {
             policy.mode = overridden
         }
+        if let raw = defaults.string(forKey: windowOverrideKey),
+           let window = parseWindow(raw) {
+            policy.weekdayWindow = window
+            policy.weekendWindow = window
+        }
         return policy.clamped()
     }
 
@@ -252,5 +261,27 @@ enum ArmingSettings {
 
     static func isKilled(_ defaults: UserDefaults = .standard) -> Bool {
         defaults.bool(forKey: killSwitchKey)
+    }
+
+    /// "23:30-07:00" → a window. Rejects anything that is not a valid night rather
+    /// than guessing, so a typo falls back to the stored policy.
+    static func parseWindow(_ raw: String) -> NightWindow? {
+        let parts = raw.split(separator: "-")
+        guard parts.count == 2,
+              let start = parseClock(parts[0]),
+              let end = parseClock(parts[1])
+        else { return nil }
+        let window = NightWindow(startHour: start.0, startMinute: start.1,
+                                 endHour: end.0, endMinute: end.1)
+        return window.isValid ? window : nil
+    }
+
+    private static func parseClock(_ raw: Substring) -> (Int, Int)? {
+        let pieces = raw.split(separator: ":")
+        guard pieces.count == 2,
+              let hour = Int(pieces[0]), let minute = Int(pieces[1]),
+              (0...23).contains(hour), (0...59).contains(minute)
+        else { return nil }
+        return (hour, minute)
     }
 }

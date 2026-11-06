@@ -30,6 +30,7 @@
 		A4BD1263BB517D5D4E6A18EE /* APIClient+AI.swift in Sources */ = {isa = PBXBuildFile; fileRef = 977CB5B55FA66AD0C8E0BA6A /* APIClient+AI.swift */; };
 		ADC2D5EF61894F53BF0BA045 /* APIClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6FAE6569CFB93B006EF92FD4 /* APIClient.swift */; };
 		B63BDEFFD7B36B441A648B22 /* AudioEventDetector.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7C2ECDCCC0A545DAACF59C16 /* AudioEventDetector.swift */; };
+		D1BC1270111E9C0B98B43EB5 /* Starfield.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA71CD32D273926BB915D523 /* Starfield.swift */; };
 		D6E453652DA2B7EEF6E64998 /* RecordingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 142AFA1ACC003CC57E51FCA2 /* RecordingView.swift */; };
 		E261DE83BBAA8976DA3202A3 /* SleepTimerController.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB0CDB114280DF14975E0511 /* SleepTimerController.swift */; };
 		E2848AC35CBF5E46ACD28957 /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB7386C7CB655DE57C4036AA /* Theme.swift */; };
@@ -67,6 +68,7 @@
 		CC1E67AB0B21E57BD8967BE6 /* EventEconomy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EventEconomy.swift; sourceTree = "<group>"; };
 		CE3CC5BA3ABC14B5AA17A72D /* ArmSafetyNet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ArmSafetyNet.swift; sourceTree = "<group>"; };
 		D09046D58C01D70F9E419307 /* KeychainHelper.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeychainHelper.swift; sourceTree = "<group>"; };
+		DA71CD32D273926BB915D523 /* Starfield.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Starfield.swift; sourceTree = "<group>"; };
 		E339EE412345F159E21E653D /* SleepTrackerApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SleepTrackerApp.swift; sourceTree = "<group>"; };
 		E387F2E45980010C92D5E0B8 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		F3F8401191FA365EA9DCC98E /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
@@ -132,6 +134,7 @@
 				142AFA1ACC003CC57E51FCA2 /* RecordingView.swift */,
 				1E2BF634CC48BBFD5B26087E /* ScheduleSheet.swift */,
 				09D57EB69FD9B0EA326AA387 /* SettingsView.swift */,
+				DA71CD32D273926BB915D523 /* Starfield.swift */,
 				FB7386C7CB655DE57C4036AA /* Theme.swift */,
 			);
 			path = Views;
@@ -252,6 +255,7 @@
 				74CD316CCD72150ECDC524EC /* SleepSessionManager.swift in Sources */,
 				E261DE83BBAA8976DA3202A3 /* SleepTimerController.swift in Sources */,
 				E44838157FCB0D2499E194C9 /* SleepTrackerApp.swift in Sources */,
+				D1BC1270111E9C0B98B43EB5 /* Starfield.swift in Sources */,
 				E2848AC35CBF5E46ACD28957 /* Theme.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

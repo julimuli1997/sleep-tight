@@ -6,6 +6,9 @@ struct RecordingView: View {
     @EnvironmentObject var apiClient: APIClient
     @Environment(\.scenePhase) private var scenePhase
     @State private var showSchedule = false
+    /// Upload card dismissed by the user. Keyed by session id, so a new night (or
+    /// a retried upload) brings the card back on its own.
+    @State private var dismissedUpload: UUID?
 
     private var isRecording: Bool { sessionManager.isRecording }
 
@@ -13,6 +16,19 @@ struct RecordingView: View {
         NavigationStack {
             ZStack {
                 AppBackground()
+
+                // The sky the moon lives in: still dust when idle, drifting while
+                // the night is live. Faded out before the cards so body text keeps
+                // its contrast.
+                Starfield(isActive: isRecording)
+                    .ignoresSafeArea()
+                    .mask {
+                        LinearGradient(stops: [
+                            .init(color: .white, location: 0),
+                            .init(color: .white, location: 0.34),
+                            .init(color: .white.opacity(0), location: 0.58)
+                        ], startPoint: .top, endPoint: .bottom)
+                    }
 
                 ScrollView {
                     VStack(spacing: 24) {
@@ -57,14 +73,19 @@ struct RecordingView: View {
             .navigationTitle("Sleep")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button {
-                        showSchedule = true
-                    } label: {
-                        Image(systemName: sessionManager.armedPlan == nil ? "star" : "star.fill")
-                            .foregroundStyle(Theme.goldInk)
+                // iOS 26 puts every toolbar button in a shared Liquid Glass
+                // capsule. The chip already carries its own surface, so two
+                // containers stack into a circle around a square — opt out on 26+,
+                // keep the plain item on older systems.
+                if #available(iOS 26.0, *) {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        nightWindowButton
                     }
-                    .accessibilityLabel("Night window")
+                    .sharedBackgroundVisibility(.hidden)
+                } else {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        nightWindowButton
+                    }
                 }
             }
             .sheet(isPresented: $showSchedule) {
@@ -74,6 +95,10 @@ struct RecordingView: View {
             // Coming back from Settings must re-read the permission, otherwise the
             // banner survives a fix the user just made.
             .onAppear { sessionManager.refreshMicrophonePermission() }
+            .onChange(of: sessionManager.uploadStatus) { _, status in
+                // A new attempt is the user asking again — the dismissal no longer applies.
+                if case .uploading = status { dismissedUpload = nil }
+            }
             .onChange(of: scenePhase) { _, _ in sessionManager.refreshMicrophonePermission() }
         }
     }
@@ -213,6 +238,13 @@ struct RecordingView: View {
         return String(format: "%02d:%02d", seconds / 60, seconds % 60)
     }
 
+    /// One chip, two placements (iOS 26 opts out of the shared glass background).
+    private var nightWindowButton: some View {
+        NightWindowButton(isArmed: sessionManager.armedPlan != nil) {
+            showSchedule = true
+        }
+    }
+
     // MARK: - Live meter
 
     private var meterCard: some View {
@@ -290,6 +322,7 @@ struct RecordingView: View {
     @ViewBuilder
     private var uploadSection: some View {
         if let lastSession = sessionManager.savedSessions.first,
+           lastSession.id != dismissedUpload,
            lastSession.status == "ready_to_upload" || sessionManager.uploadStatus != .idle {
             uploadCard(for: lastSession)
         }
@@ -318,6 +351,22 @@ struct RecordingView: View {
                 if session.status != "ready_to_upload", case .success = sessionManager.uploadStatus {
                     Image(systemName: "checkmark.circle.fill")
                         .foregroundStyle(Theme.mint)
+                }
+
+                // A failed or partial upload used to sit there until it succeeded.
+                // The night is not lost by dismissing it — it stays in History and
+                // on disk — so the notice is closable.
+                if canDismissUpload {
+                    Button {
+                        dismissedUpload = session.id
+                        sessionManager.clearUploadStatus()
+                    } label: {
+                        Image(systemName: "xmark.circle.fill")
+                            .font(.system(size: 18))
+                            .foregroundStyle(.tertiary)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Dismiss upload notice")
                 }
             }
 
@@ -358,6 +407,14 @@ struct RecordingView: View {
             }
         }
         .card()
+    }
+
+    /// Only the states that block a decision are closable; a running upload is not.
+    private var canDismissUpload: Bool {
+        switch sessionManager.uploadStatus {
+        case .failed, .partial: return true
+        default: return false
+        }
     }
 
     private var uploadTitle: String {

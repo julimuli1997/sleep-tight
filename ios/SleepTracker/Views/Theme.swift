@@ -45,6 +45,15 @@ enum Theme {
                        startPoint: .topLeading, endPoint: .bottomTrailing)
     }
 
+    /// "Tonight is booked": the star chip's fill, and the moon's warm family.
+    static var goldGradient: LinearGradient {
+        LinearGradient(colors: [Color(red: 1.0, green: 0.965, blue: 0.878), gold],
+                       startPoint: .topLeading, endPoint: .bottomTrailing)
+    }
+
+    /// Ink that stays readable on the gold gradient.
+    static let onGold = Color(red: 0.231, green: 0.165, blue: 0.043)
+
     /// Mint → gold → coral, so the meter keeps its "quiet/loud" meaning without
     /// dropping a traffic light into a night sky.
     static var level: LinearGradient {
@@ -337,5 +346,47 @@ struct SectionLabel: View {
             .font(.caption2.weight(.semibold))
             .tracking(0.8)
             .foregroundStyle(.secondary)
+    }
+}
+
+// MARK: - Night window button
+
+/// The star in the toolbar: "tonight is booked".
+///
+/// Unarmed it is a quiet chip that belongs to the same surface family as the
+/// cards. Armed it fills with the moon's gold and glows, because that is the
+/// state the user has to be able to read at a glance from across the room.
+struct NightWindowButton: View {
+    let isArmed: Bool
+    let action: () -> Void
+
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        Button(action: action) {
+            ZStack {
+                RoundedRectangle(cornerRadius: 11, style: .continuous)
+                    .fill(isArmed ? AnyShapeStyle(Theme.goldGradient) : AnyShapeStyle(Theme.surface(scheme)))
+
+                RoundedRectangle(cornerRadius: 11, style: .continuous)
+                    .strokeBorder(isArmed ? Theme.gold.opacity(0.85) : Theme.hairline(scheme),
+                                  lineWidth: 1)
+
+                Image(systemName: isArmed ? "star.fill" : "star")
+                    .font(.system(size: 13.5, weight: .semibold))
+                    .foregroundStyle(isArmed ? Theme.onGold : Theme.goldInk)
+                    .symbolEffect(.bounce, value: isArmed)
+            }
+            .frame(width: 34, height: 34)
+            .shadow(color: isArmed ? Theme.gold.opacity(0.45) : Theme.shadow(scheme),
+                    radius: isArmed ? 10 : 4, y: 2)
+            // 34 pt visual, 44 pt touch target — the glass capsule used to pad it.
+            .frame(width: 44, height: 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .animation(.spring(response: 0.35, dampingFraction: 0.68), value: isArmed)
+        .accessibilityLabel(isArmed ? "Night window, armed" : "Night window")
+        .accessibilityHint("Choose when recording starts tonight")
     }
 }
