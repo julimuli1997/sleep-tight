@@ -37,15 +37,27 @@ swiftc -parse-as-library -O -o /tmp/verify-features \
 /tmp/verify-features storage/1_4bd89852cba3.m4a
 ```
 
+## Built, not yet wired into the UI
+
+* `Services/SpeechTranscriber.swift` — offline transcription (`requiresOnDeviceRecognition`).
+  A missing on-device model throws; it never falls back to a network recognizer,
+  because that would silently break the "audio stays here" promise.
+* `Services/ProviderClient.swift` — both wire formats from the old `llm.py`
+  (`openai` chat/completions with Bearer, `anthropic` messages with `x-api-key`),
+  `max_tokens` 1200, temperature 0, optional JSON mode, ephemeral URLSession.
+* `KeychainHelper` stores the provider key (`AfterFirstUnlock`); `project.yml` has
+  `NSSpeechRecognitionUsageDescription`, and `NSAllowsArbitraryLoads` is gone — the
+  only outbound call left is HTTPS (local networking stays for a LAN Ollama).
+
 ## Remaining work (in order)
 
-1. `Services/SpeechTranscriber.swift` — `SFSpeechRecognizer(locale:)`,
+1. *(done)* `Services/SpeechTranscriber.swift` — `SFSpeechRecognizer(locale:)`,
    `SFSpeechURLRecognitionRequest` with `requiresOnDeviceRecognition = true`,
    `supportsOnDeviceRecognition` checked before use. Transcribe at most the loudest
    N clips (`maximumTranscriptions`), because 60 clips would mean minutes of audio
    and the summary does not get better from the quiet ones. Needs
    `NSSpeechRecognitionUsageDescription`.
-2. `Services/ProviderClient.swift` — `POST {base}/chat/completions` with the model
+2. *(done)* `Services/ProviderClient.swift` — `POST {base}/chat/completions` with the model
    from settings and the key from the Keychain (`kSecAttrAccessibleAfterFirstUnlock`,
    never logged). Strict decoding of the answer; a malformed reply is an error, not a
    half-filled summary.

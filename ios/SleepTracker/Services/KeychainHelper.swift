@@ -25,6 +25,23 @@ enum KeychainHelper {
         load(key: "apiURL")
     }
 
+    // MARK: - Model provider key
+
+    /// The app's only secret now that the backend is gone: the model provider key.
+    /// `AfterFirstUnlock` so an analysis can run right after the phone wakes up,
+    /// before the user has unlocked it for the first time that morning.
+    static func saveProviderKey(_ key: String) {
+        save(key: "providerKey", value: key)
+    }
+
+    static func loadProviderKey() -> String? {
+        load(key: "providerKey")
+    }
+
+    static func deleteProviderKey() {
+        delete(key: "providerKey")
+    }
+
     // MARK: - Private
 
     private static func save(key: String, value: String) {
@@ -37,6 +54,7 @@ enum KeychainHelper {
         SecItemDelete(query as CFDictionary)
         var attrs = query
         attrs[kSecValueData as String] = data
+        attrs[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlock
         SecItemAdd(attrs as CFDictionary, nil)
     }
 
