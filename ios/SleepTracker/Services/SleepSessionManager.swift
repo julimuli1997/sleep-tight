@@ -149,7 +149,16 @@ final class SleepSessionManager: ObservableObject {
                 wake: { [weak self] in self?.wakeForMeasurement() },
                 start: { [weak self] in self?.captureAtDeadline() }
             )
-            guard let handle else { return }
+            guard let handle else {
+                // The manual scheduler has no deadline: capture has to start here.
+                // Without this an armed-but-manual combination would hold the audio
+                // session open forever and never record anything.
+                if !detector.isRecording {
+                    try detector.beginCapture(captureOpensAt: nil)
+                }
+                finishCaptureStart(at: Date())
+                return
+            }
             armingHandle = handle
             state = .armed(until: handle.deadline)
             UserDefaults.standard.set(handle.deadline, forKey: ArmingSettings.pendingDeadlineKey)
