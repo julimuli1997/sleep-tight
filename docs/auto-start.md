@@ -24,6 +24,30 @@ settings UI, missed-night marker.
 Out: server-side scheduler, any new endpoint, auto-*stop*, Watch, changes to
 `EventEconomy` constants or to upload idempotency.
 
+## 2.1 Window, not a start time
+
+The night is a **window** (from → until), decided per weekday group, and the window
+end is the *hard stop*: recording ends there even if the alarm was dismissed,
+snoozed in a loop or never heard. The alarm is the expected stop inside the window,
+not the guarantee.
+
+| Piece | Meaning | Failure it covers |
+| --- | --- | --- |
+| `von` | start (deterministic deadline) | nothing starts unless scheduled |
+| alarm | expected stop, rings `alarmLeadMinutes` before `until` | "I woke up early" |
+| `bis` | guaranteed stop | alarm off / missed / snooze loop |
+
+Weekday and weekend windows are stored separately (Mon–Fri vs Sat–Sun) and the
+**night's start** decides which applies: arming on Friday evening for Saturday
+01:00 uses the weekend window. A window may wrap midnight (23:00 → 07:00).
+
+`NightPlan` resolves arm time, start, end, alarm and the calibration wake once, at
+arm time — after that nothing is recomputed, which is what makes DST irrelevant.
+
+The UI: a star in the Sleep toolbar opens `ScheduleSheet` (window per group, alarm
+toggle and time, arm/disarm, preview of the resolved night). Settings keeps only
+the master switch; the times live with the window.
+
 ## 3. Modularity: one seam, not a scattered flag
 
 The feature must be switchable and removable without touching the recording path.
@@ -150,18 +174,22 @@ and testable before any user can arm a night.
 
 | Item | State |
 | --- | --- |
-| `ArmingPolicy` + `ArmingSettings` (pure, Codable, clamped) | done — harness `scripts/verify_arming_policy.swift`, 11 checks |
+| `NightWindow` + `NightPlan` (wrap, weekday/weekend, alarm offset) | done — harness `scripts/verify_arming_policy.swift`, 19 checks |
+| `ArmingPolicy` + `ArmingSettings` (pure, Codable, clamped, legacy migration) | done |
 | `NightScheduler` seam, `ManualScheduler`, `DeadlineScheduler`, factory, kill switch | done |
 | State enum (`idle` / `armed` / `recording`), `armedAt`, capture gate | done |
 | Detector split: `prepareRecording` (paused placeholder) / `beginCapture(captureOpensAt:)` | done |
-| Armed UI: countdown, "Start now", "Cancel", missed-night notice | done |
-| Settings: toggle + time picker (UserDefaults) | done |
+| Armed UI: window, countdown, alarm, "Start now", "Disarm", missed-night notice | done — verified on device |
+| Star toolbar + `ScheduleSheet` (window per group, alarm, arm/disarm) | done |
+| Hard stop at `until` (stop or disarm) | done |
+| Settings: master switch only (times live in the sheet) | done |
 | Safety net at deadline + delay, cancelled on start | done |
 | Missed-night marker (`arming.pendingDeadline`) | done |
 | **Phase 0 spike: does a paused recorder keep the process alive overnight?** | **open — nothing below is proven until this runs** |
 | Interruption re-arm for capture (call at 00:55) | open — the safety net reports it, nothing retries it |
 | Battery pre-check at arm time | open |
 | `BGProcessingTask` relaunch path | out of scope (Phase 3) |
+| **AlarmKit alarm** (`AlarmController`, dismiss → early stop, delete on stop/disarm/cap) | **open** — the framework exists (iOS 26+: `AlarmManager.authorizationState` / `requestAuthorization()`), but a free Apple ID profile must be probed for it before the controller is written. The hard stop already ends the night; the alarm only ends it earlier. |
 
 ## 6. Acceptance criteria
 
