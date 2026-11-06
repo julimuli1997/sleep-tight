@@ -64,6 +64,11 @@ final class AudioEventDetector: NSObject, ObservableObject {
     private var levelTimer: Timer?
     private var continuousFileURL: URL?
     private var sessionStartTime: Date?
+    /// Armed path only: the recorder is already running (measuring the room) but
+    /// events stay muted until this moment. nil in the manual path.
+    private var captureOpensAt: Date?
+    /// Throwaway file of the paused placeholder recorder used while armed.
+    private var placeholderURL: URL?
     private var eventStartTime: Date?
     private var lastSoundTime: Date?
     /// When the last *closed* event ended — the anchor for `economy.minimumGap`.
@@ -98,22 +103,58 @@ final class AudioEventDetector: NSObject, ObservableObject {
         }
     }
 
+    static let recorderSettings: [String: Any] = [
+        AVFormatIDKey: kAudioFormatMPEG4AAC,
+        AVSampleRateKey: 16000,
+        AVNumberOfChannelsKey: 1,
+        AVEncoderAudioQualityKey: AVAudioQuality.low.rawValue,
+    ]
+
+    /// Manual start — permission, session, recorder and level timer at once.
     func startRecording() async throws {
-        // iOS prompts for the microphone the first time a recorder runs, but an
-        // app whose permission was already denied gets no prompt and no error:
-        // record() returns false. Ask explicitly so the UI can say why.
-        try await ensureMicrophonePermission()
-        try await AudioSessionController.shared.beginRecording()
+        try await activateSession()
+        try beginCapture()
+    }
+
+    /// Armed, step 1: hold the audio session open with a *paused* recorder.
+    /// Nothing is written to the real clip, and no event can fire, because the
+    /// level timer is not running yet.
+    func prepareRecording() async throws {
+        try await activateSession()
+        let url = FileManager.default.temporaryDirectory
+            .appendingPathComponent("sleep_armed_\(Date().timeIntervalSince1970).m4a")
+        placeholderURL = url
+        guard let recorder = try? AVAudioRecorder(url: url, settings: Self.recorderSettings) else {
+            log.error("armed placeholder recorder could not be created")
+            throw DetectorError.recorderUnavailable
+        }
+        recorder.isMeteringEnabled = true
+        guard recorder.record() else {
+            log.error("armed placeholder recorder.record() returned false")
+            throw DetectorError.recorderFailedToStart
+        }
+        // Pause at once: the session stays active (that is what keeps the process
+        // alive overnight), the file stays empty.
+        recorder.pause()
+        self.recorder = recorder
+    }
+
+    /// Armed, step 2: drop the placeholder and capture for real.
+    ///
+    /// `captureOpensAt` is the deadline: the room is measured from now until then,
+    /// and no event can be created before it, so a quiet evening cannot leak into
+    /// the night's findings.
+    func beginCapture(captureOpensAt: Date? = nil) throws {
+        recorder?.stop()
+        recorder = nil
+        if let placeholderURL {
+            try? FileManager.default.removeItem(at: placeholderURL)
+            self.placeholderURL = nil
+        }
         let dir = FileManager.default.temporaryDirectory
         let url = dir.appendingPathComponent("sleep_continuous_\(Date().timeIntervalSince1970).m4a")
         continuousFileURL = url
-        let settings: [String: Any] = [
-            AVFormatIDKey: kAudioFormatMPEG4AAC,
-            AVSampleRateKey: 16000,
-            AVNumberOfChannelsKey: 1,
-            AVEncoderAudioQualityKey: AVAudioQuality.low.rawValue,
-        ]
-        guard let recorder = try? AVAudioRecorder(url: url, settings: settings) else {
+        guard let recorder = try? AVAudioRecorder(url: url, settings: Self.recorderSettings) else {
             log.error("AVAudioRecorder could not be created for \(url.lastPathComponent, privacy: .public)")
             throw DetectorError.recorderUnavailable
         }
@@ -124,6 +165,7 @@ final class AudioEventDetector: NSObject, ObservableObject {
             throw DetectorError.recorderFailedToStart
         }
         self.recorder = recorder
+        self.captureOpensAt = captureOpensAt
         sessionStartTime = Date()
         isRecording = true
         detectedEvents = []
@@ -136,6 +178,41 @@ final class AudioEventDetector: NSObject, ObservableObject {
         noiseFloorDb = nil
         activeThreshold = threshold
         calibrationSecondsRemaining = adaptiveGate ? Int(calibrationDuration.rounded()) : 0
+        startLevelTimer()
+    }
+
+    /// Escape hatch for the armed path: open the event gate immediately instead of
+    /// waiting for the deadline. The recorder is already running and measuring the
+    /// room, so nothing has to be restarted.
+    func openCapture() {
+        captureOpensAt = nil
+    }
+
+    /// Disarm without recording anything: the placeholder is dropped and the
+    /// session is released, so the mic indicator goes away.
+    func abortArmed() {
+        levelTimer?.invalidate()
+        levelTimer = nil
+        recorder?.stop()
+        recorder = nil
+        if let placeholderURL {
+            try? FileManager.default.removeItem(at: placeholderURL)
+            self.placeholderURL = nil
+        }
+        captureOpensAt = nil
+        isRecording = false
+        AudioSessionController.shared.deactivate()
+    }
+
+    private func activateSession() async throws {
+        // iOS prompts for the microphone the first time a recorder runs, but an
+        // app whose permission was already denied gets no prompt and no error:
+        // record() returns false. Ask explicitly so the UI can say why.
+        try await ensureMicrophonePermission()
+        try await AudioSessionController.shared.beginRecording()
+    }
+
+    private func startLevelTimer() {
         // A timer block is nonisolated, but this one fires on the run loop it is
         // added to. `assumeIsolated` states that instead of hopping through a
         // Task twice a second all night, and `RunLoop.main` replaces `.current`
@@ -210,6 +287,12 @@ final class AudioEventDetector: NSObject, ObservableObject {
         DispatchQueue.main.async { self.currentLevel = level }
         if adaptiveGate, calibratedGate == nil {
             calibrate(level: level, now: now)
+        }
+        // Armed path: the room is measured until the deadline and nothing else.
+        // A loud living room at 23:00 must not become a finding of the night, and
+        // a snore at 00:59 is still the evening, not the night.
+        if let captureOpensAt, now < captureOpensAt {
+            return
         }
         if level > effectiveGate {
             if eventStartTime == nil {

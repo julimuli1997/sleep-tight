@@ -10,7 +10,10 @@ private let log = Logger(subsystem: "com.julimuli1997.SleepTracker", category: "
 @MainActor
 final class SleepSessionManager: ObservableObject {
     @Published var currentSession: SleepSession?
-    @Published var isRecording = false
+    /// Idle, armed or recording — exclusive by construction, so "user armed and
+    /// then started manually" is not an edge case but a transition. `isRecording`
+    /// is a mirror of this, not a second source of truth.
+    @Published private(set) var state: SessionState = .idle
     @Published var detectedEventCount = 0
     @Published var currentLevel: Float = -160
     @Published var noiseFloorDb: Float?
@@ -24,6 +27,30 @@ final class SleepSessionManager: ObservableObject {
     /// Published so the Sleep tab can explain why the moon does nothing: a denied
     /// microphone is the one failure that never throws on its own.
     @Published private(set) var microphoneDenied = false
+    /// "Last night was armed but never recorded" — said out loud on the next open
+    /// instead of showing an empty night as if nothing had been asked for.
+    @Published private(set) var missedNightNotice: String?
+    /// The arming configuration in force. Changing it goes through `applyPolicy`.
+    @Published private(set) var policy: ArmingPolicy = ArmingSettings.load()
+    /// Arming is the only thing the UI has to know about the feature; the
+    /// scheduler decides what it means.
+    var armingEnabled: Bool { policy.isEnabled }
+
+    enum SessionState: Equatable {
+        case idle
+        case armed(until: Date)
+        case recording
+    }
+
+    var isRecording: Bool {
+        if case .recording = state { return true }
+        return false
+    }
+
+    var armedUntil: Date? {
+        if case .armed(let deadline) = state { return deadline }
+        return nil
+    }
 
 
     enum UploadStatus: Equatable {
@@ -40,6 +67,9 @@ final class SleepSessionManager: ObservableObject {
     private let detector = AudioEventDetector()
     private let motionTracker = MotionTracker()
     private var cancellables = Set<AnyCancellable>()
+    /// The seam: this is the only scheduling object the manager ever touches.
+    private var scheduler: NightScheduler
+    private var armingHandle: ArmingHandle?
 
     private var storageDir: URL {
         let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
@@ -49,11 +79,16 @@ final class SleepSessionManager: ObservableObject {
     }
 
     init() {
+        let loaded = ArmingSettings.load()
+        self.policy = loaded
+        self.scheduler = NightSchedulerFactory.make(policy: loaded)
         loadSavedSessions()
         // Clips are kept within a byte/age budget; do this on launch so a device
         // never starts a night with a full disk.
         AudioClipStore.shared.enforceRetention()
-        detector.$isRecording.receive(on: DispatchQueue.main).assign(to: &$isRecording)
+        // `isRecording` is no longer forwarded from the detector: `state` is the
+        // single source of truth and the detector's flag is an implementation
+        // detail of the armed/manual switch.
         detector.$detectedEventCount.receive(on: DispatchQueue.main).assign(to: &$detectedEventCount)
         detector.$currentLevel.receive(on: DispatchQueue.main).assign(to: &$currentLevel)
         detector.$noiseFloorDb.receive(on: DispatchQueue.main).assign(to: &$noiseFloorDb)
@@ -61,22 +96,157 @@ final class SleepSessionManager: ObservableObject {
         detector.$calibrationSecondsRemaining.receive(on: DispatchQueue.main).assign(to: &$calibrationSecondsRemaining)
         detector.$eventLimitReached.receive(on: DispatchQueue.main).assign(to: &$eventLimitReached)
         motionTracker.$sampleCount.receive(on: DispatchQueue.main).assign(to: &$motionSampleCount)
+        missedNightNotice = Self.consumeMissedNightNotice()
+        if UserDefaults.standard.bool(forKey: ArmingSettings.autoArmKey), policy.isEnabled {
+            // Test/support affordance (launch argument) — see ArmingSettings.
+            Task { await armSession() }
+        }
     }
 
+    /// A pending deadline in the past means a night was armed and capture never
+    /// cleared the marker: the process died, a call took the session, or the phone
+    /// rebooted. Say it once, then forget it.
+    private static func consumeMissedNightNotice(now: Date = Date()) -> String? {
+        guard let deadline = UserDefaults.standard.object(forKey: ArmingSettings.pendingDeadlineKey) as? Date else {
+            return nil
+        }
+        guard deadline < now.addingTimeInterval(-120) else {
+            // Still ahead of us: the user may simply have opened the app again.
+            return nil
+        }
+        UserDefaults.standard.removeObject(forKey: ArmingSettings.pendingDeadlineKey)
+        let formatter = DateFormatter()
+        formatter.dateStyle = .none
+        formatter.timeStyle = .short
+        return "Last night was armed for \(formatter.string(from: deadline)) but never started recording."
+    }
+
+    /// Manual start. With arming off this is the entire feature surface — the app
+    /// behaves exactly as it did before auto-start existed.
     func startSession() async {
         refreshMicrophonePermission()
         do {
             try await detector.startRecording()
-            motionTracker.startTracking()
-            currentSession = SleepSession(startedAt: Date())
-            errorMessage = nil
+            finishCaptureStart(at: Date())
         } catch {
-            // The Sleep tab shows this; before it was written into a property no
-            // view read, so a refused start looked exactly like a dead button.
-            errorMessage = error.localizedDescription
-            log.error("startSession failed: \(error.localizedDescription, privacy: .public)")
-            refreshMicrophonePermission()
+            failStart(error)
         }
+    }
+
+    /// Arm tonight: hold the session, wake shortly before the deadline to measure
+    /// the room, capture at the deadline.
+    ///
+    /// With a manual scheduler (feature disabled or killed) `arm` starts capture
+    /// immediately, so this call degenerates into `startSession` — the toggle being
+    /// on is the only thing that makes it anything else.
+    func armSession() async {
+        refreshMicrophonePermission()
+        missedNightNotice = nil
+        do {
+            try await detector.prepareRecording()
+            let handle = scheduler.arm(
+                now: Date(),
+                wake: { [weak self] in self?.wakeForMeasurement() },
+                start: { [weak self] in self?.captureAtDeadline() }
+            )
+            guard let handle else { return }
+            armingHandle = handle
+            state = .armed(until: handle.deadline)
+            UserDefaults.standard.set(handle.deadline, forKey: ArmingSettings.pendingDeadlineKey)
+            Task { await ArmSafetyNet.shared.requestAuthorizationIfNeeded() }
+            ArmSafetyNet.shared.schedule(
+                deadline: handle.deadline,
+                fireAt: policy.safetyNetDate(for: handle.deadline),
+                startLabel: policy.startLabel
+            )
+            errorMessage = nil
+            log.notice("armed until \(handle.deadline, privacy: .public)")
+        } catch {
+            failStart(error)
+        }
+    }
+
+    /// Escape hatch while armed: start now and drop the timer.
+    func startNow() {
+        guard armedUntil != nil else { return }
+        if let handle = armingHandle { scheduler.cancel(handle) }
+        armingHandle = nil
+        do {
+            if detector.isRecording {
+                // Already measuring the room: just open the gate.
+                detector.openCapture()
+            } else {
+                try detector.beginCapture(captureOpensAt: nil)
+            }
+            finishCaptureStart(at: Date())
+        } catch {
+            failStart(error)
+        }
+    }
+
+    /// "Not tonight." Always legal, always returns to idle.
+    func disarm() {
+        if let handle = armingHandle { scheduler.cancel(handle) }
+        armingHandle = nil
+        if armedUntil != nil {
+            detector.abortArmed()
+        }
+        state = .idle
+        ArmSafetyNet.shared.cancel()
+        UserDefaults.standard.removeObject(forKey: ArmingSettings.pendingDeadlineKey)
+        log.notice("disarmed")
+    }
+
+    /// Applies a new policy from the settings UI. Turning arming off while a night
+    /// is armed disarms it: the feature must not leave a timer behind.
+    func applyPolicy(_ new: ArmingPolicy) {
+        let normalised = new.clamped()
+        policy = normalised
+        ArmingSettings.save(normalised)
+        if !normalised.isEnabled, armedUntil != nil {
+            disarm()
+        }
+        scheduler = NightSchedulerFactory.make(policy: normalised)
+        log.notice("policy mode=\(normalised.mode.rawValue, privacy: .public) at \(normalised.startLabel, privacy: .public)")
+    }
+
+    /// The scheduler's wake callback: recorder starts, events stay muted until the
+    /// deadline (`captureOpensAt`), which is exactly the calibration window.
+    private func wakeForMeasurement() {
+        guard let deadline = armedUntil else { return }
+        do {
+            try detector.beginCapture(captureOpensAt: deadline)
+        } catch {
+            failStart(error)
+        }
+    }
+
+    private func captureAtDeadline() {
+        guard let deadline = armedUntil else { return }
+        finishCaptureStart(at: deadline)
+    }
+
+    private func finishCaptureStart(at start: Date) {
+        motionTracker.startTracking()
+        // The session's startedAt is the honest capture start, not the arm time.
+        currentSession = SleepSession(startedAt: start)
+        state = .recording
+        armingHandle = nil
+        errorMessage = nil
+        ArmSafetyNet.shared.cancel()
+        UserDefaults.standard.removeObject(forKey: ArmingSettings.pendingDeadlineKey)
+    }
+
+    private func failStart(_ error: Error) {
+        // The Sleep tab shows this; before it was written into a property no view
+        // read, so a refused start looked exactly like a dead button.
+        errorMessage = error.localizedDescription
+        log.error("start failed: \(error.localizedDescription, privacy: .public)")
+        state = .idle
+        armingHandle = nil
+        ArmSafetyNet.shared.cancel()
+        UserDefaults.standard.removeObject(forKey: ArmingSettings.pendingDeadlineKey)
+        refreshMicrophonePermission()
     }
 
     /// The one permission state the UI has to know before a tap: `denied` means
@@ -86,6 +256,14 @@ final class SleepSessionManager: ObservableObject {
     }
 
     func stopSession() {
+        // Stop always disarms: states are exclusive, so a leftover timer after a
+        // manual stop cannot start a second capture at 01:00.
+        if let handle = armingHandle { scheduler.cancel(handle) }
+        armingHandle = nil
+        state = .idle
+        ArmSafetyNet.shared.cancel()
+        UserDefaults.standard.removeObject(forKey: ArmingSettings.pendingDeadlineKey)
+
         let (continuousURL, events) = detector.stopRecording()
         let motionSamples = motionTracker.stopTracking()
         guard var session = currentSession else { return }

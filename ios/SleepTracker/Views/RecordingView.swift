@@ -26,6 +26,10 @@ struct RecordingView: View {
                             if let issue = startIssue {
                                 startIssueCard(issue)
                             }
+
+                            if let notice = sessionManager.missedNightNotice {
+                                missedNightCard(notice)
+                            }
                         }
 
                         if isRecording {
@@ -87,6 +91,19 @@ struct RecordingView: View {
         .transition(.opacity)
     }
 
+    /// An armed night that never recorded is not "no data" — it is a broken
+    /// promise, and the only honest response is to say so.
+    private func missedNightCard(_ message: String) -> some View {
+        Label(message, systemImage: "exclamationmark.circle")
+            .font(.footnote)
+            .multilineTextAlignment(.center)
+            .foregroundStyle(.secondary)
+            .padding(14)
+            .frame(maxWidth: .infinity)
+            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16))
+            .transition(.opacity)
+    }
+
     private func openSystemSettings() {
         guard let url = URL(string: UIApplication.openSettingsURLString) else { return }
         UIApplication.shared.open(url)
@@ -96,7 +113,9 @@ struct RecordingView: View {
 
     private var statusBlock: some View {
         VStack(spacing: 7) {
-            if isRecording {
+            if let deadline = sessionManager.armedUntil {
+                armedStatus(deadline)
+            } else if isRecording {
                 HStack(spacing: 8) {
                     LiveDot()
                     Text("Listening")
@@ -123,6 +142,40 @@ struct RecordingView: View {
         }
         .animation(.easeInOut(duration: 0.2), value: isRecording)
     }
+
+    /// Armed: the night is booked, nothing is captured yet. The countdown is the
+    /// whole point — "armed" without a visible time is a promise nobody can check.
+    private func armedStatus(_ deadline: Date) -> some View {
+        VStack(spacing: 9) {
+            Label("Armed for \(sessionManager.policy.startLabel)", systemImage: "moon.zzz.fill")
+                .font(.system(.headline, design: .rounded))
+
+            TimelineView(.periodic(from: .now, by: 1)) { context in
+                Text("Starts \(countdown(to: deadline, from: context.date))")
+                    .font(.system(.subheadline, design: .rounded).monospacedDigit())
+                    .foregroundStyle(.secondary)
+            }
+
+            HStack(spacing: 10) {
+                Button("Start now") { sessionManager.startNow() }
+                    .buttonStyle(SoftButtonStyle())
+                Button("Cancel") { sessionManager.disarm() }
+                    .buttonStyle(SoftButtonStyle())
+            }
+        }
+    }
+
+    private func countdown(to deadline: Date, from now: Date) -> String {
+        let remaining = Int(deadline.timeIntervalSince(now))
+        guard remaining > 0 else { return "any moment now" }
+        let hours = remaining / 3600
+        let minutes = (remaining % 3600) / 60
+        let seconds = remaining % 60
+        if hours > 0 { return "in \(hours)h \(minutes)m" }
+        if minutes > 0 { return "in \(minutes)m \(seconds)s" }
+        return "in \(seconds)s"
+    }
+
 
     private var elapsedText: String {
         guard let start = sessionManager.currentSession?.startedAt else { return "00:00" }
@@ -291,6 +344,12 @@ struct RecordingView: View {
         UIImpactFeedbackGenerator(style: .soft).impactOccurred()
         if isRecording {
             sessionManager.stopSession()
+        } else if sessionManager.armedUntil != nil {
+            // The moon while armed means "just start", not "disarm" — cancelling is
+            // its own button, so a stray tap cannot silently lose the night.
+            sessionManager.startNow()
+        } else if sessionManager.armingEnabled {
+            Task { await sessionManager.armSession() }
         } else {
             Task { await sessionManager.startSession() }
         }

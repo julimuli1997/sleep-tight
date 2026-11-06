@@ -39,6 +39,9 @@ struct SleepSession: Identifiable, Codable {
     var events: [AudioEvent]
     var motionSamples: [MotionSampleData]
     var remoteID: Int?
+    /// Diagnostics for the armed path: when the night was armed, if it was. Never
+    /// sent to the backend — arming is none of the server's business.
+    var armedAt: Date?
 
 
     init(
@@ -48,7 +51,8 @@ struct SleepSession: Identifiable, Codable {
         status: String = "recording",
         events: [AudioEvent] = [],
         motionSamples: [MotionSampleData] = [],
-        remoteID: Int? = nil
+        remoteID: Int? = nil,
+        armedAt: Date? = nil
     ) {
         self.id = id
         self.startedAt = startedAt
@@ -57,6 +61,7 @@ struct SleepSession: Identifiable, Codable {
         self.events = events
         self.motionSamples = motionSamples
         self.remoteID = remoteID
+        self.armedAt = armedAt
     }
 
     var durationMinutes: Double {

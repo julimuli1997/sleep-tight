@@ -96,7 +96,8 @@ difference.*
 | Level | Mechanism | Use |
 |---|---|---|
 | User | Settings → Recording → toggle; writes `ArmingPolicy.mode = .manual` to `UserDefaults` | normal case |
-| Operator / field | kill switch: `UserDefaults` key `arming.killSwitch` (settable via launch argument `-arming.killSwitch YES`), factory returns `ManualScheduler` regardless of the toggle | a field bug, disabled without a UI change |
+| Operator / field | kill switch: `UserDefaults` key `arming.killSwitch` (launch argument `-arming.killSwitch YES`), factory returns `ManualScheduler` regardless of the toggle | a field bug, disabled without a UI change |
+| Tester / support | `-arming.mode scheduled` selects the mode for one launch without storing it; `-arming.autoArm YES` arms on launch instead of on a tap | exercising the armed path on a device, reproducing a support case |
 | Developer | delete the feature: the touchpoints in §3.5 | "we don't want this any more" |
 
 ### 3.4 Configuration lives in one place
@@ -144,6 +145,23 @@ This kills a whole class of state bugs by construction, and it is what makes
 
 Shipping Phase 1 with the default off is deliberate: the code path is reviewable
 and testable before any user can arm a night.
+
+## 5.1 Implementation status
+
+| Item | State |
+| --- | --- |
+| `ArmingPolicy` + `ArmingSettings` (pure, Codable, clamped) | done — harness `scripts/verify_arming_policy.swift`, 11 checks |
+| `NightScheduler` seam, `ManualScheduler`, `DeadlineScheduler`, factory, kill switch | done |
+| State enum (`idle` / `armed` / `recording`), `armedAt`, capture gate | done |
+| Detector split: `prepareRecording` (paused placeholder) / `beginCapture(captureOpensAt:)` | done |
+| Armed UI: countdown, "Start now", "Cancel", missed-night notice | done |
+| Settings: toggle + time picker (UserDefaults) | done |
+| Safety net at deadline + delay, cancelled on start | done |
+| Missed-night marker (`arming.pendingDeadline`) | done |
+| **Phase 0 spike: does a paused recorder keep the process alive overnight?** | **open — nothing below is proven until this runs** |
+| Interruption re-arm for capture (call at 00:55) | open — the safety net reports it, nothing retries it |
+| Battery pre-check at arm time | open |
+| `BGProcessingTask` relaunch path | out of scope (Phase 3) |
 
 ## 6. Acceptance criteria
 

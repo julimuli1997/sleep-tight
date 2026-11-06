@@ -2,8 +2,41 @@ import SwiftUI
 
 struct SettingsView: View {
     @EnvironmentObject var apiClient: APIClient
+    @EnvironmentObject var sessionManager: SleepSessionManager
     @State private var apiURL = ""
     @State private var showSavedAlert = false
+
+    /// The whole settings surface of the feature: one switch and one time.
+    private var armingToggle: Binding<Bool> {
+        Binding(
+            get: { sessionManager.armingEnabled },
+            set: { on in
+                var updated = sessionManager.policy
+                updated.mode = on ? .scheduled : .manual
+                sessionManager.applyPolicy(updated)
+            }
+        )
+    }
+
+    private var startTime: Binding<Date> {
+        Binding(
+            get: {
+                Calendar.current.date(
+                    bySettingHour: sessionManager.policy.startHour,
+                    minute: sessionManager.policy.startMinute,
+                    second: 0,
+                    of: Date()
+                ) ?? Date()
+            },
+            set: { date in
+                let parts = Calendar.current.dateComponents([.hour, .minute], from: date)
+                var updated = sessionManager.policy
+                updated.startHour = parts.hour ?? 1
+                updated.startMinute = parts.minute ?? 0
+                sessionManager.applyPolicy(updated)
+            }
+        )
+    }
 
     var body: some View {
         NavigationStack {
@@ -27,6 +60,19 @@ struct SettingsView: View {
                             apiClient.updateAPIURL(apiURL)
                             showSavedAlert = true
                         }
+                    }
+
+                    Section {
+                        Toggle("Start automatically", isOn: armingToggle)
+                        if sessionManager.armingEnabled {
+                            DatePicker("Start at", selection: startTime, displayedComponents: .hourAndMinute)
+                        }
+                    } header: {
+                        Text("Recording")
+                    } footer: {
+                        Text(sessionManager.armingEnabled
+                             ? "The night is armed when you tap the moon; recording begins at \(sessionManager.policy.startLabel)."
+                             : "Off: tapping the moon starts recording immediately, exactly as before.")
                     }
 
                     Section("Account") {
