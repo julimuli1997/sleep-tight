@@ -13,6 +13,7 @@
 		0C640354A16C8C353CC37394 /* EventEconomy.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC1E67AB0B21E57BD8967BE6 /* EventEconomy.swift */; };
 		121678F6D659093E99403FFF /* LoginView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A83363E68ED7D3DC75B10E3A /* LoginView.swift */; };
 		146E724CEBF0C323C0C8BC94 /* NightScheduler.swift in Sources */ = {isa = PBXBuildFile; fileRef = AEF1A593393B9BCC5040FFF5 /* NightScheduler.swift */; };
+		166EC1185F2E45BC11C7F11D /* AlarmController.swift in Sources */ = {isa = PBXBuildFile; fileRef = F902A2093B468E4895432DA7 /* AlarmController.swift */; };
 		1735FD49747D086A074D95DF /* MotionTracker.swift in Sources */ = {isa = PBXBuildFile; fileRef = 33502BC68AF9FB2C946EA0A7 /* MotionTracker.swift */; };
 		1B1CEAE95FEFEC67A6D0BF19 /* AISettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF2E9C7D5A4A54698BB6D6A6 /* AISettingsView.swift */; };
 		1CE71467DBEEF13F0A97EC58 /* AudioClipStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 25FBE736681AC8BAFF25B66E /* AudioClipStore.swift */; };
@@ -72,6 +73,7 @@
 		E339EE412345F159E21E653D /* SleepTrackerApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SleepTrackerApp.swift; sourceTree = "<group>"; };
 		E387F2E45980010C92D5E0B8 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		F3F8401191FA365EA9DCC98E /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
+		F902A2093B468E4895432DA7 /* AlarmController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AlarmController.swift; sourceTree = "<group>"; };
 		FB0CDB114280DF14975E0511 /* SleepTimerController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SleepTimerController.swift; sourceTree = "<group>"; };
 		FB7386C7CB655DE57C4036AA /* Theme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Theme.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
@@ -101,6 +103,7 @@
 		515C6DE9D1F7A6F6B43E02AE /* Services */ = {
 			isa = PBXGroup;
 			children = (
+				F902A2093B468E4895432DA7 /* AlarmController.swift */,
 				6FAE6569CFB93B006EF92FD4 /* APIClient.swift */,
 				977CB5B55FA66AD0C8E0BA6A /* APIClient+AI.swift */,
 				B29C61B161E7C4D2477920C9 /* ArmingPolicy.swift */,
@@ -230,6 +233,7 @@
 				1B1CEAE95FEFEC67A6D0BF19 /* AISettingsView.swift in Sources */,
 				A4BD1263BB517D5D4E6A18EE /* APIClient+AI.swift in Sources */,
 				ADC2D5EF61894F53BF0BA045 /* APIClient.swift in Sources */,
+				166EC1185F2E45BC11C7F11D /* AlarmController.swift in Sources */,
 				9662F3B81E3236D0A98FCB4C /* ArmSafetyNet.swift in Sources */,
 				68080760DCBA69833DB0DFE1 /* ArmingPolicy.swift in Sources */,
 				1CE71467DBEEF13F0A97EC58 /* AudioClipStore.swift in Sources */,

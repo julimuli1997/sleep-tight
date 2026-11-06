@@ -189,7 +189,9 @@ and testable before any user can arm a night.
 | Interruption re-arm for capture (call at 00:55) | open — the safety net reports it, nothing retries it |
 | Battery pre-check at arm time | open |
 | `BGProcessingTask` relaunch path | out of scope (Phase 3) |
-| **AlarmKit alarm** (`AlarmController`, dismiss → early stop, delete on stop/disarm/cap) | **open** — the framework exists (iOS 26+: `AlarmManager.authorizationState` / `requestAuthorization()`), but a free Apple ID profile must be probed for it before the controller is written. The hard stop already ends the night; the alarm only ends it earlier. |
+| Snooze button on the alarm | not built — AlarmKit's `secondaryButton` with `.countdown` behaviour. Until then the alarm only offers Stop, and `bis` caps everything. |
+| **AlarmKit alarm** (`AlarmController`: schedule on arm, cancel on stop/disarm, dismiss → early stop) | **done and verified on device with a free Apple ID** — authorization granted, alarm scheduled by the product path (`id=29156ADE`), `alarm state alerting` at the planned second, hard stop still closes the window. |
+| Alarm dismiss → early stop | wired (`AlarmManager.alarmUpdates` → `stopSession()`); needs a finger on the lock screen, so it is the one link not exercised end to end. |
 
 ## 6. Acceptance criteria
 

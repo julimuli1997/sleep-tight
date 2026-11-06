@@ -203,6 +203,15 @@ struct RecordingView: View {
                     .foregroundStyle(.secondary)
             }
 
+            // A refused alarm is worth saying out loud: the night still ends at the
+            // window's edge, but it will not wake you.
+            if let notice = sessionManager.alarmNotice {
+                Label(notice, systemImage: "bell.slash")
+                    .font(.caption)
+                    .foregroundStyle(Theme.coral)
+                    .multilineTextAlignment(.center)
+            }
+
             HStack(spacing: 10) {
                 Button("Start now") { sessionManager.startNow() }
                     .buttonStyle(SoftButtonStyle())

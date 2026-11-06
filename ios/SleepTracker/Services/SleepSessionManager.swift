@@ -24,6 +24,10 @@ final class SleepSessionManager: ObservableObject {
     @Published var savedSessions: [SleepSession] = []
     @Published var uploadStatus: UploadStatus = .idle
     @Published var errorMessage: String?
+    /// Why the alarm is not scheduled, when that is the case. Deliberately separate
+    /// from `errorMessage`: a missing alarm does not invalidate the night, the hard
+    /// stop still closes the window.
+    @Published private(set) var alarmNotice: String?
     /// Published so the Sleep tab can explain why the moon does nothing: a denied
     /// microphone is the one failure that never throws on its own.
     @Published private(set) var microphoneDenied = false
@@ -95,6 +99,13 @@ final class SleepSessionManager: ObservableObject {
         // detail of the armed/manual switch.
         detector.$detectedEventCount.receive(on: DispatchQueue.main).assign(to: &$detectedEventCount)
         detector.$currentLevel.receive(on: DispatchQueue.main).assign(to: &$currentLevel)
+        // Alarm dismissal is the one signal only AlarmKit can give us: the system
+        // says the alarm is gone, and "gone" while recording means "I got up".
+        AlarmController.shared.onDismiss = { [weak self] in
+            guard let self, self.isRecording else { return }
+            log.notice("alarm dismissed — early stop")
+            self.stopSession()
+        }
         detector.$noiseFloorDb.receive(on: DispatchQueue.main).assign(to: &$noiseFloorDb)
         detector.$activeThreshold.receive(on: DispatchQueue.main).assign(to: &$activeThreshold)
         detector.$calibrationSecondsRemaining.receive(on: DispatchQueue.main).assign(to: &$calibrationSecondsRemaining)
@@ -146,7 +157,7 @@ final class SleepSessionManager: ObservableObject {
     func armSession() async {
         refreshMicrophonePermission()
         missedNightNotice = nil
-        guard let plan = policy.plan(after: Date()) else {
+        guard let plan = policy.plan(after: Date(), alarmLead: ArmingSettings.alarmLeadOverride) else {
             // No window resolved (mode off, or an invalid window): behave like a tap.
             await startSession()
             return
@@ -170,6 +181,18 @@ final class SleepSessionManager: ObservableObject {
                 return
             }
             armingHandle = handle
+            // The alarm is the *expected* stop; the window end stays the guarantee.
+            // A refused alarm must not block the night, so the result is only
+            // recorded, never thrown.
+            if let alarmDate = plan.alarm {
+                let sessionID = UUID()
+                Task { [weak self] in
+                    let scheduled = await AlarmController.shared.schedule(at: alarmDate, sessionID: sessionID)
+                    if !scheduled {
+                        self?.alarmNotice = AlarmController.shared.lastError ?? "The alarm could not be scheduled"
+                    }
+                }
+            }
             state = .armed(plan)
             UserDefaults.standard.set(plan.start, forKey: ArmingSettings.pendingDeadlineKey)
             Task { await ArmSafetyNet.shared.requestAuthorizationIfNeeded() }
@@ -207,6 +230,8 @@ final class SleepSessionManager: ObservableObject {
     func disarm() {
         if let handle = armingHandle { scheduler.cancel(handle) }
         armingHandle = nil
+        // A pending alarm must not ring into a disarmed night.
+        AlarmController.shared.cancel()
         if armedUntil != nil {
             detector.abortArmed()
         }
@@ -297,6 +322,7 @@ final class SleepSessionManager: ObservableObject {
         // manual stop cannot start a second capture at 01:00.
         if let handle = armingHandle { scheduler.cancel(handle) }
         armingHandle = nil
+        AlarmController.shared.cancel()
         state = .idle
         ArmSafetyNet.shared.cancel()
         UserDefaults.standard.removeObject(forKey: ArmingSettings.pendingDeadlineKey)

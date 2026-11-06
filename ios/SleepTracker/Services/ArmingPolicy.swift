@@ -106,7 +106,7 @@ struct ArmingPolicy: Equatable, Codable {
     }
 
     /// Resolves the coming night into absolute dates. Called once, at arm time.
-    func plan(after now: Date, calendar: Calendar = .current) -> NightPlan? {
+    func plan(after now: Date, calendar: Calendar = .current, alarmLead: TimeInterval? = nil) -> NightPlan? {
         guard isEnabled else { return nil }
         // Find the night first, then ask *that* night's weekday for its window.
         guard let probe = NightWindow.default.start(after: now, calendar: calendar) else { return nil }
@@ -118,7 +118,7 @@ struct ArmingPolicy: Equatable, Codable {
             armedAt: now,
             start: start,
             end: end,
-            alarm: alarmEnabled ? alarmDate(start: start, end: end) : nil,
+            alarm: alarmEnabled ? alarmDate(start: start, end: end, lead: alarmLead) : nil,
             wake: start.addingTimeInterval(-max(calibrationLead, 0)),
             window: window
         )
@@ -126,8 +126,9 @@ struct ArmingPolicy: Equatable, Codable {
 
     /// The alarm never fires before the start (a 00:30 alarm for a 01:00 night is
     /// nonsense) and never after the hard stop (the window must still be open).
-    func alarmDate(start: Date, end: Date) -> Date? {
-        let candidate = end.addingTimeInterval(-Double(max(alarmLeadMinutes, 0)) * 60)
+    func alarmDate(start: Date, end: Date, lead: TimeInterval? = nil) -> Date? {
+        let seconds = lead ?? Double(max(alarmLeadMinutes, 0)) * 60
+        let candidate = end.addingTimeInterval(-max(seconds, 0))
         guard candidate > start, candidate < end else { return nil }
         return candidate
     }
@@ -228,6 +229,17 @@ enum ArmingSettings {
     /// the whole arm → capture → hard-stop path testable in minutes instead of
     /// overnight (operator affordance, same family as the mode override).
     static let windowOverrideKey = "arming.window"
+    /// `-arming.alarmLead 20` sets the alarm lead in **seconds** for one launch.
+    /// The shortest honest test of "arm → alarm → early stop" is under two minutes
+    /// with this, while the product keeps its minutes-based lead.
+    static let alarmLeadOverrideKey = "arming.alarmLead"
+
+    /// Seconds before the hard stop, or nil to use the policy's minutes.
+    static var alarmLeadOverride: TimeInterval? {
+        guard UserDefaults.standard.object(forKey: alarmLeadOverrideKey) != nil else { return nil }
+        let seconds = UserDefaults.standard.double(forKey: alarmLeadOverrideKey)
+        return seconds > 0 ? seconds : nil
+    }
 
     static func load(_ defaults: UserDefaults = .standard) -> ArmingPolicy {
         if isKilled(defaults) {
