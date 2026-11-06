@@ -18,26 +18,6 @@ struct SettingsView: View {
         )
     }
 
-    private var startTime: Binding<Date> {
-        Binding(
-            get: {
-                Calendar.current.date(
-                    bySettingHour: sessionManager.policy.startHour,
-                    minute: sessionManager.policy.startMinute,
-                    second: 0,
-                    of: Date()
-                ) ?? Date()
-            },
-            set: { date in
-                let parts = Calendar.current.dateComponents([.hour, .minute], from: date)
-                var updated = sessionManager.policy
-                updated.startHour = parts.hour ?? 1
-                updated.startMinute = parts.minute ?? 0
-                sessionManager.applyPolicy(updated)
-            }
-        )
-    }
-
     var body: some View {
         NavigationStack {
             ZStack {
@@ -63,15 +43,12 @@ struct SettingsView: View {
                     }
 
                     Section {
-                        Toggle("Start automatically", isOn: armingToggle)
-                        if sessionManager.armingEnabled {
-                            DatePicker("Start at", selection: startTime, displayedComponents: .hourAndMinute)
-                        }
+                        Toggle("Scheduled nights", isOn: armingToggle)
                     } header: {
                         Text("Recording")
                     } footer: {
                         Text(sessionManager.armingEnabled
-                             ? "The night is armed when you tap the moon; recording begins at \(sessionManager.policy.startLabel)."
+                             ? "Pick the window with the star on the Sleep tab. Off: tapping the moon records immediately."
                              : "Off: tapping the moon starts recording immediately, exactly as before.")
                     }
 

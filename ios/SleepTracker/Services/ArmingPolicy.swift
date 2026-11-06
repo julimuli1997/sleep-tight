@@ -1,43 +1,39 @@
 import Foundation
 
-/// When a night begins.
-///
-/// `.manual` is today's behaviour and the default: nothing is scheduled, nothing
-/// is held open, the moon is the only trigger.
+/// When a night begins. `.manual` is the free-run behaviour and the default.
 enum ArmingMode: String, CaseIterable, Codable {
     case manual
     case scheduled
 }
 
-/// Everything adjustable about arming, in one value type.
+/// A recording window in local wall-clock terms.
 ///
-/// No timers, no AVFoundation, no notifications — so the arithmetic (which night,
-/// which deadline, when does the safety net fire) is testable with the same
-/// swiftc harness pattern as `EventEconomy`. Magic numbers must not leak into the
-/// scheduler, the view and the notification service separately.
-struct ArmingPolicy: Equatable, Codable {
-    var mode: ArmingMode = .manual
-    /// Local wall clock. "01:00" means tonight's 01:00, whatever the calendar says.
+/// `end` may be "before" `start` in clock terms — 23:00–07:00 is a normal night.
+/// Resolution to real dates happens once, at arm time, so a DST change later in
+/// the night cannot move anything.
+struct NightWindow: Equatable, Codable {
     var startHour: Int = 1
     var startMinute: Int = 0
-    /// The recorder resumes this long before the deadline so the room can be
-    /// measured. It equals the detector's calibration window on purpose: the
-    /// calibration finishes exactly when capture opens.
-    var calibrationLead: TimeInterval = 60
-    /// How late the safety-net notification fires if capture never started.
-    var safetyNetDelay: TimeInterval = 180
+    var endHour: Int = 7
+    var endMinute: Int = 0
 
-    static let `default` = ArmingPolicy()
+    static let `default` = NightWindow()
 
-    var isEnabled: Bool { mode == .scheduled }
+    var startLabel: String { Self.label(startHour, startMinute) }
+    var endLabel: String { Self.label(endHour, endMinute) }
 
-    /// Next occurrence of the configured wall-clock time strictly after `now`.
-    ///
-    /// Calendar-based rather than "now + 24 h": a repeating offset drifts across a
-    /// DST change, and a fixed interval timer cannot represent "tonight at 01:00"
-    /// at all. Arming at 00:58 for 01:00 must give the same day, not tomorrow.
-    func deadline(after now: Date, calendar: Calendar = .current) -> Date? {
-        guard mode == .scheduled else { return nil }
+    /// True when the window runs past midnight — the usual case for a night.
+    var wrapsMidnight: Bool {
+        (endHour, endMinute) <= (startHour, startMinute)
+    }
+
+    /// A window with identical start and end is not a night, it is a mistake.
+    var isValid: Bool {
+        (startHour, startMinute) != (endHour, endMinute)
+    }
+
+    /// Next occurrence of `start` strictly after `now`.
+    func start(after now: Date, calendar: Calendar = .current) -> Date? {
         var components = calendar.dateComponents([.year, .month, .day], from: now)
         components.hour = min(max(startHour, 0), 23)
         components.minute = min(max(startMinute, 0), 59)
@@ -47,30 +43,170 @@ struct ArmingPolicy: Equatable, Codable {
         return calendar.date(byAdding: .day, value: 1, to: candidate)
     }
 
-    /// When the recorder wakes up to measure the room.
-    func calibrationStart(for deadline: Date) -> Date {
-        deadline.addingTimeInterval(-max(calibrationLead, 0))
+    /// The hard stop belonging to `start`: same night when it wraps, same day
+    /// otherwise. Built from `Calendar`, never from a duration, so "bis 07:00"
+    /// stays 07:00 local across a DST change.
+    func end(startingAt start: Date, calendar: Calendar = .current) -> Date? {
+        var components = calendar.dateComponents([.year, .month, .day], from: start)
+        components.hour = min(max(endHour, 0), 23)
+        components.minute = min(max(endMinute, 0), 59)
+        components.second = 0
+        guard let sameDay = calendar.date(from: components) else { return nil }
+        return sameDay > start ? sameDay : calendar.date(byAdding: .day, value: 1, to: sameDay)
     }
 
-    /// When the "it never started" notification fires.
-    func safetyNetDate(for deadline: Date) -> Date {
-        deadline.addingTimeInterval(max(safetyNetDelay, 0))
+    private static func label(_ hour: Int, _ minute: Int) -> String {
+        String(format: "%02d:%02d", min(max(hour, 0), 23), min(max(minute, 0), 59))
+    }
+}
+
+/// One night, resolved to absolute dates.
+///
+/// Handed to the scheduler once and never recomputed — that is what makes DST a
+/// non-issue after arming, and why "start" and "end" cannot drift apart.
+struct NightPlan: Equatable {
+    let armedAt: Date
+    let start: Date
+    let end: Date
+    let alarm: Date?
+    let wake: Date
+    let window: NightWindow
+}
+
+/// Everything adjustable about arming, in one value type: no timers, no
+/// AVFoundation, no notifications, so the arithmetic is testable with a swiftc
+/// harness instead of a device.
+struct ArmingPolicy: Equatable, Codable {
+    var mode: ArmingMode = .manual
+    /// Monday–Friday and Saturday–Sunday are kept apart: a work night and a
+    /// weekend night are not the same window.
+    var weekdayWindow: NightWindow = .default
+    var weekendWindow: NightWindow = .default
+    var alarmEnabled: Bool = true
+    /// Per product decision: the alarm rings before the hard stop, so the wake-up
+    /// is still inside the recorded window.
+    var alarmLeadMinutes: Int = 15
+    /// The recorder wakes this long before the start so the room can be measured.
+    /// It equals the detector's calibration window on purpose.
+    var calibrationLead: TimeInterval = 60
+    var safetyNetDelay: TimeInterval = 180
+
+    static let `default` = ArmingPolicy()
+
+    var isEnabled: Bool { mode == .scheduled }
+
+    /// Saturday and Sunday use the weekend window. Decided by the night's *start*,
+    /// not by the moment of arming: arming on Friday evening for Saturday 01:00 is
+    /// a weekend night.
+    func window(forStartOn date: Date, calendar: Calendar = .current) -> NightWindow {
+        let weekday = calendar.component(.weekday, from: date)   // 1 = Sunday, 7 = Saturday
+        let isWeekend = weekday == 1 || weekday == 7
+        let window = isWeekend ? weekendWindow : weekdayWindow
+        return window.isValid ? window : .default
     }
 
-    /// Normalised copy: a corrupted default, a 25th hour or a negative lead must
-    /// not reach the scheduler.
+    /// Resolves the coming night into absolute dates. Called once, at arm time.
+    func plan(after now: Date, calendar: Calendar = .current) -> NightPlan? {
+        guard isEnabled else { return nil }
+        // Find the night first, then ask *that* night's weekday for its window.
+        guard let probe = NightWindow.default.start(after: now, calendar: calendar) else { return nil }
+        let window = window(forStartOn: probe, calendar: calendar)
+        guard let start = window.start(after: now, calendar: calendar),
+              let end = window.end(startingAt: start, calendar: calendar)
+        else { return nil }
+        return NightPlan(
+            armedAt: now,
+            start: start,
+            end: end,
+            alarm: alarmEnabled ? alarmDate(start: start, end: end) : nil,
+            wake: start.addingTimeInterval(-max(calibrationLead, 0)),
+            window: window
+        )
+    }
+
+    /// The alarm never fires before the start (a 00:30 alarm for a 01:00 night is
+    /// nonsense) and never after the hard stop (the window must still be open).
+    func alarmDate(start: Date, end: Date) -> Date? {
+        let candidate = end.addingTimeInterval(-Double(max(alarmLeadMinutes, 0)) * 60)
+        guard candidate > start, candidate < end else { return nil }
+        return candidate
+    }
+
+    /// Normalised copy: corrupted values must not reach the scheduler.
     func clamped() -> ArmingPolicy {
         var copy = self
-        copy.startHour = min(max(startHour, 0), 23)
-        copy.startMinute = min(max(startMinute, 0), 59)
+        copy.weekdayWindow = Self.clamp(weekdayWindow)
+        copy.weekendWindow = Self.clamp(weekendWindow)
+        copy.alarmLeadMinutes = min(max(alarmLeadMinutes, 0), 240)
         copy.calibrationLead = min(max(calibrationLead, 0), 600)
         copy.safetyNetDelay = min(max(safetyNetDelay, 30), 3600)
         return copy
     }
 
-    /// "01:00" for the UI.
-    var startLabel: String {
-        String(format: "%02d:%02d", min(max(startHour, 0), 23), min(max(startMinute, 0), 59))
+    private static func clamp(_ window: NightWindow) -> NightWindow {
+        var copy = window
+        copy.startHour = min(max(window.startHour, 0), 23)
+        copy.startMinute = min(max(window.startMinute, 0), 59)
+        copy.endHour = min(max(window.endHour, 0), 23)
+        copy.endMinute = min(max(window.endMinute, 0), 59)
+        return copy.isValid ? copy : .default
+    }
+
+    // MARK: - Codable, with a way out of the pre-window shape
+
+    private enum CodingKeys: String, CodingKey {
+        case mode, weekdayWindow, weekendWindow, alarmEnabled, alarmLeadMinutes
+        case calibrationLead, safetyNetDelay
+    }
+
+    /// The shape from before windows existed. Kept separate so `Encodable` stays
+    /// synthesised (its CodingKeys must map 1:1 to stored properties).
+    private enum LegacyKeys: String, CodingKey {
+        case startHour, startMinute
+    }
+
+    init() {}
+
+    init(
+        mode: ArmingMode,
+        weekdayWindow: NightWindow = .default,
+        weekendWindow: NightWindow = .default,
+        alarmEnabled: Bool = true,
+        alarmLeadMinutes: Int = 15,
+        calibrationLead: TimeInterval = 60,
+        safetyNetDelay: TimeInterval = 180
+    ) {
+        self.mode = mode
+        self.weekdayWindow = weekdayWindow
+        self.weekendWindow = weekendWindow
+        self.alarmEnabled = alarmEnabled
+        self.alarmLeadMinutes = alarmLeadMinutes
+        self.calibrationLead = calibrationLead
+        self.safetyNetDelay = safetyNetDelay
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        mode = try container.decodeIfPresent(ArmingMode.self, forKey: .mode) ?? .manual
+        calibrationLead = try container.decodeIfPresent(TimeInterval.self, forKey: .calibrationLead) ?? 60
+        safetyNetDelay = try container.decodeIfPresent(TimeInterval.self, forKey: .safetyNetDelay) ?? 180
+        alarmEnabled = try container.decodeIfPresent(Bool.self, forKey: .alarmEnabled) ?? true
+        alarmLeadMinutes = try container.decodeIfPresent(Int.self, forKey: .alarmLeadMinutes) ?? 15
+        if let weekday = try container.decodeIfPresent(NightWindow.self, forKey: .weekdayWindow),
+           let weekend = try container.decodeIfPresent(NightWindow.self, forKey: .weekendWindow) {
+            weekdayWindow = weekday
+            weekendWindow = weekend
+        } else {
+            // Pre-window policy: one start time, no end. Keep the start and derive a
+            // six-hour night from it rather than silently resetting to 01:00.
+            let legacy = try decoder.container(keyedBy: LegacyKeys.self)
+            let hour = try legacy.decodeIfPresent(Int.self, forKey: .startHour) ?? 1
+            let minute = try legacy.decodeIfPresent(Int.self, forKey: .startMinute) ?? 0
+            let derived = NightWindow(startHour: hour, startMinute: minute,
+                                      endHour: (hour + 6) % 24, endMinute: minute)
+            weekdayWindow = derived
+            weekendWindow = derived
+        }
     }
 }
 
@@ -78,24 +214,20 @@ struct ArmingPolicy: Equatable, Codable {
 /// not the backend (arming is none of the server's business).
 enum ArmingSettings {
     static let policyKey = "arming.policy"
-    /// Operator kill switch. Set as a launch argument for a field test:
-    /// `-arming.killSwitch YES`. Beats the user toggle, so a broken arming path can
-    /// be disabled without shipping a UI change.
+    /// Operator kill switch: `-arming.killSwitch YES`. Beats the user toggle, so a
+    /// broken arming path can be disabled without shipping a UI change.
     static let killSwitchKey = "arming.killSwitch"
     /// Diagnostics for "last night was armed but never recorded".
     static let pendingDeadlineKey = "arming.pendingDeadline"
-    /// Debug/operator affordance: `-arming.mode scheduled` (or `manual`) selects the
-    /// mode for one launch without touching the stored policy. Handy for testing the
-    /// armed UI on a device and for reproducing a support case.
+    /// `-arming.mode scheduled|manual` selects the mode for one launch.
     static let modeOverrideKey = "arming.mode"
-    /// `-arming.autoArm YES` arms on launch instead of on a tap. Exists so the armed
-    /// path can be exercised on a device without a human finger (and so a support
-    /// case can be reproduced). Nobody passes this in normal use.
+    /// `-arming.autoArm YES` arms on launch instead of on a tap, so the armed path
+    /// can be exercised without a finger (test and support only).
     static let autoArmKey = "arming.autoArm"
 
     static func load(_ defaults: UserDefaults = .standard) -> ArmingPolicy {
         if isKilled(defaults) {
-            var off = ArmingPolicy.default
+            var off = ArmingPolicy()
             off.mode = .manual
             return off
         }

@@ -35,6 +35,7 @@
 		E2848AC35CBF5E46ACD28957 /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB7386C7CB655DE57C4036AA /* Theme.swift */; };
 		E2BFDAF01CC25E6C2B9022DB /* HistoryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6069E58ECC05BDA94D4960EC /* HistoryView.swift */; };
 		E44838157FCB0D2499E194C9 /* SleepTrackerApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = E339EE412345F159E21E653D /* SleepTrackerApp.swift */; };
+		E64788B5C84BBD95FCF0F797 /* ScheduleSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1E2BF634CC48BBFD5B26087E /* ScheduleSheet.swift */; };
 		E8D122BFB9B2146E6975A0B2 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 09D57EB69FD9B0EA326AA387 /* SettingsView.swift */; };
 /* End PBXBuildFile section */
 
@@ -43,6 +44,7 @@
 		09D57EB69FD9B0EA326AA387 /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
 		109873FCAD3D151AD364D2DD /* SleepSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SleepSession.swift; sourceTree = "<group>"; };
 		142AFA1ACC003CC57E51FCA2 /* RecordingView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecordingView.swift; sourceTree = "<group>"; };
+		1E2BF634CC48BBFD5B26087E /* ScheduleSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScheduleSheet.swift; sourceTree = "<group>"; };
 		259B6303A7A65489353DE97A /* SleepSessionManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SleepSessionManager.swift; sourceTree = "<group>"; };
 		25FBE736681AC8BAFF25B66E /* AudioClipStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AudioClipStore.swift; sourceTree = "<group>"; };
 		33502BC68AF9FB2C946EA0A7 /* MotionTracker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MotionTracker.swift; sourceTree = "<group>"; };
@@ -128,6 +130,7 @@
 				A83363E68ED7D3DC75B10E3A /* LoginView.swift */,
 				7FC5F0B7CC65F6848B7AF5D3 /* PrivacyView.swift */,
 				142AFA1ACC003CC57E51FCA2 /* RecordingView.swift */,
+				1E2BF634CC48BBFD5B26087E /* ScheduleSheet.swift */,
 				09D57EB69FD9B0EA326AA387 /* SettingsView.swift */,
 				FB7386C7CB655DE57C4036AA /* Theme.swift */,
 			);
@@ -243,6 +246,7 @@
 				0BFDE33BA2328934900CC08E /* NoiseFloorEstimator.swift in Sources */,
 				0BC8B659AB32831E53FB880E /* PrivacyView.swift in Sources */,
 				D6E453652DA2B7EEF6E64998 /* RecordingView.swift in Sources */,
+				E64788B5C84BBD95FCF0F797 /* ScheduleSheet.swift in Sources */,
 				E8D122BFB9B2146E6975A0B2 /* SettingsView.swift in Sources */,
 				938E685BBFF7E5DF995A8703 /* SleepSession.swift in Sources */,
 				74CD316CCD72150ECDC524EC /* SleepSessionManager.swift in Sources */,

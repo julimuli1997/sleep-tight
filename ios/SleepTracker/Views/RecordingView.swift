@@ -5,6 +5,7 @@ struct RecordingView: View {
     @EnvironmentObject var sessionManager: SleepSessionManager
     @EnvironmentObject var apiClient: APIClient
     @Environment(\.scenePhase) private var scenePhase
+    @State private var showSchedule = false
 
     private var isRecording: Bool { sessionManager.isRecording }
 
@@ -55,6 +56,21 @@ struct RecordingView: View {
             }
             .navigationTitle("Sleep")
             .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button {
+                        showSchedule = true
+                    } label: {
+                        Image(systemName: sessionManager.armedPlan == nil ? "star" : "star.fill")
+                            .foregroundStyle(Theme.goldInk)
+                    }
+                    .accessibilityLabel("Night window")
+                }
+            }
+            .sheet(isPresented: $showSchedule) {
+                ScheduleSheet()
+                    .environmentObject(sessionManager)
+            }
             // Coming back from Settings must re-read the permission, otherwise the
             // banner survives a fix the user just made.
             .onAppear { sessionManager.refreshMicrophonePermission() }
@@ -113,8 +129,8 @@ struct RecordingView: View {
 
     private var statusBlock: some View {
         VStack(spacing: 7) {
-            if let deadline = sessionManager.armedUntil {
-                armedStatus(deadline)
+            if let plan = sessionManager.armedPlan {
+                armedStatus(plan)
             } else if isRecording {
                 HStack(spacing: 8) {
                     LiveDot()
@@ -145,24 +161,38 @@ struct RecordingView: View {
 
     /// Armed: the night is booked, nothing is captured yet. The countdown is the
     /// whole point — "armed" without a visible time is a promise nobody can check.
-    private func armedStatus(_ deadline: Date) -> some View {
+    private func armedStatus(_ plan: NightPlan) -> some View {
         VStack(spacing: 9) {
-            Label("Armed for \(sessionManager.policy.startLabel)", systemImage: "moon.zzz.fill")
+            Label("Armed \(plan.window.startLabel)–\(plan.window.endLabel)", systemImage: "moon.zzz.fill")
                 .font(.system(.headline, design: .rounded))
 
             TimelineView(.periodic(from: .now, by: 1)) { context in
-                Text("Starts \(countdown(to: deadline, from: context.date))")
+                Text("Starts \(countdown(to: plan.start, from: context.date))")
                     .font(.system(.subheadline, design: .rounded).monospacedDigit())
+                    .foregroundStyle(.secondary)
+            }
+
+            if let alarm = plan.alarm {
+                Text("Alarm \(clockText(alarm)) · stops early when you get up")
+                    .font(.caption)
                     .foregroundStyle(.secondary)
             }
 
             HStack(spacing: 10) {
                 Button("Start now") { sessionManager.startNow() }
                     .buttonStyle(SoftButtonStyle())
-                Button("Cancel") { sessionManager.disarm() }
+                Button("Disarm") { sessionManager.disarm() }
                     .buttonStyle(SoftButtonStyle())
             }
         }
+    }
+
+    /// 06:45 for an alarm date — local clock, the only reading that matters here.
+    private func clockText(_ date: Date) -> String {
+        let formatter = DateFormatter()
+        formatter.dateStyle = .none
+        formatter.timeStyle = .short
+        return formatter.string(from: date)
     }
 
     private func countdown(to deadline: Date, from now: Date) -> String {

@@ -38,7 +38,8 @@ final class SleepSessionManager: ObservableObject {
 
     enum SessionState: Equatable {
         case idle
-        case armed(until: Date)
+        /// Armed with a fully resolved plan: window start, window end, alarm.
+        case armed(NightPlan)
         case recording
     }
 
@@ -47,10 +48,13 @@ final class SleepSessionManager: ObservableObject {
         return false
     }
 
-    var armedUntil: Date? {
-        if case .armed(let deadline) = state { return deadline }
+    var armedPlan: NightPlan? {
+        if case .armed(let plan) = state { return plan }
         return nil
     }
+
+    /// Window start — what the countdown counts down to.
+    var armedUntil: Date? { armedPlan?.start }
 
 
     enum UploadStatus: Equatable {
@@ -142,12 +146,18 @@ final class SleepSessionManager: ObservableObject {
     func armSession() async {
         refreshMicrophonePermission()
         missedNightNotice = nil
+        guard let plan = policy.plan(after: Date()) else {
+            // No window resolved (mode off, or an invalid window): behave like a tap.
+            await startSession()
+            return
+        }
         do {
             try await detector.prepareRecording()
             let handle = scheduler.arm(
-                now: Date(),
+                plan,
                 wake: { [weak self] in self?.wakeForMeasurement() },
-                start: { [weak self] in self?.captureAtDeadline() }
+                start: { [weak self] in self?.captureAtDeadline() },
+                hardStop: { [weak self] in self?.hardStopWindow() }
             )
             guard let handle else {
                 // The manual scheduler has no deadline: capture has to start here.
@@ -160,16 +170,16 @@ final class SleepSessionManager: ObservableObject {
                 return
             }
             armingHandle = handle
-            state = .armed(until: handle.deadline)
-            UserDefaults.standard.set(handle.deadline, forKey: ArmingSettings.pendingDeadlineKey)
+            state = .armed(plan)
+            UserDefaults.standard.set(plan.start, forKey: ArmingSettings.pendingDeadlineKey)
             Task { await ArmSafetyNet.shared.requestAuthorizationIfNeeded() }
             ArmSafetyNet.shared.schedule(
-                deadline: handle.deadline,
-                fireAt: policy.safetyNetDate(for: handle.deadline),
-                startLabel: policy.startLabel
+                deadline: plan.start,
+                fireAt: plan.start.addingTimeInterval(policy.safetyNetDelay),
+                startLabel: plan.window.startLabel
             )
             errorMessage = nil
-            log.notice("armed until \(handle.deadline, privacy: .public)")
+            log.notice("armed \(plan.start, privacy: .public) – \(plan.end, privacy: .public)")
         } catch {
             failStart(error)
         }
@@ -216,23 +226,35 @@ final class SleepSessionManager: ObservableObject {
             disarm()
         }
         scheduler = NightSchedulerFactory.make(policy: normalised)
-        log.notice("policy mode=\(normalised.mode.rawValue, privacy: .public) at \(normalised.startLabel, privacy: .public)")
+        log.notice("policy mode=\(normalised.mode.rawValue, privacy: .public) window \(normalised.weekdayWindow.startLabel, privacy: .public)–\(normalised.weekdayWindow.endLabel, privacy: .public)")
     }
 
     /// The scheduler's wake callback: recorder starts, events stay muted until the
     /// deadline (`captureOpensAt`), which is exactly the calibration window.
     private func wakeForMeasurement() {
-        guard let deadline = armedUntil else { return }
+        guard let plan = armedPlan else { return }
         do {
-            try detector.beginCapture(captureOpensAt: deadline)
+            try detector.beginCapture(captureOpensAt: plan.start)
         } catch {
             failStart(error)
         }
     }
 
     private func captureAtDeadline() {
-        guard let deadline = armedUntil else { return }
-        finishCaptureStart(at: deadline)
+        guard let plan = armedPlan else { return }
+        finishCaptureStart(at: plan.start)
+    }
+
+    /// The window's end: a hard stop, whether or not capture ever started. This is
+    /// the guarantee the alarm cannot give — a dismissed alarm, a snooze loop or a
+    /// missed alarm all end here.
+    private func hardStopWindow() {
+        if isRecording {
+            log.notice("window closed — stopping the night")
+            stopSession()
+        } else {
+            disarm()
+        }
     }
 
     private func finishCaptureStart(at start: Date) {
