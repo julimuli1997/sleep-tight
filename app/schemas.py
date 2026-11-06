@@ -42,6 +42,7 @@ class AudioEventOut(BaseModel):
 
     id: int
     session_id: int
+    client_id: str | None = None
     event_type: str
     occurred_at: datetime
     duration_seconds: int
@@ -76,6 +77,9 @@ class MotionSampleOut(BaseModel):
 class SleepSessionCreate(BaseModel):
     started_at: datetime
     ended_at: datetime | None = None
+    # Idempotency key: the app's own UUID for this night. Sending it again
+    # updates that session instead of creating a second row.
+    client_id: str | None = Field(default=None, max_length=64)
 
 
 class SleepSessionOut(BaseModel):
@@ -83,6 +87,7 @@ class SleepSessionOut(BaseModel):
 
     id: int
     user_id: int
+    client_id: str | None = None
     started_at: datetime
     ended_at: datetime | None
     status: str

@@ -81,20 +81,26 @@ final class APIClient: ObservableObject {
         let id: Int
     }
 
-    func createSession(startedAt: Date, endedAt: Date?) async throws -> Int {
+    func createSession(startedAt: Date, endedAt: Date?, clientID: UUID) async throws -> Int {
         let url = URL(string: "\(apiBaseURL)/api/sleep/sessions")!
         var req = try authenticatedRequest(url: url, method: "POST")
         // Omit the key when there is no end time: the backend's field is optional
         // (`ended_at: datetime | None = None`), and smuggling `Optional<Any>` into
         // a JSON dictionary either coerces or fails at serialisation.
-        var body: [String: Any] = ["started_at": iso8601(startedAt)]
+        // `client_id` is the local session UUID: the backend upserts on it, so a
+        // retried upload updates the same night instead of creating a second one.
+        var body: [String: Any] = [
+            "started_at": iso8601(startedAt),
+            "client_id": clientID.uuidString,
+        ]
         if let endedAt {
             body["ended_at"] = iso8601(endedAt)
         }
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
         req.httpBody = try JSONSerialization.data(withJSONObject: body)
         let (data, response) = try await perform(req)
-        guard let httpResp = response as? HTTPURLResponse, httpResp.statusCode == 201 else {
+        // 201 = created, 200 = this night already existed and was updated in place.
+        guard let httpResp = response as? HTTPURLResponse, (200...201).contains(httpResp.statusCode) else {
             throw APIError.requestFailed
         }
         let result = try JSONDecoder().decode(CreateSessionResponse.self, from: data)
@@ -106,7 +112,8 @@ final class APIClient: ObservableObject {
         occurredAt: Date,
         eventType: String,
         durationSeconds: Int,
-        audioFileURL: URL
+        audioFileURL: URL,
+        clientID: UUID
     ) async throws -> Int {
         let url = URL(string: "\(apiBaseURL)/api/sleep/sessions/\(sessionID)/events")!
         var req = try authenticatedRequest(url: url, method: "POST")
@@ -118,6 +125,7 @@ final class APIClient: ObservableObject {
             body.append("Content-Disposition: form-data; name=\"\(name)\"\r\n\r\n".data(using: .utf8)!)
             body.append("\(value)\r\n".data(using: .utf8)!)
         }
+        appendField("client_id", clientID.uuidString)
         appendField("occurred_at", iso8601(occurredAt))
         appendField("event_type", eventType)
         appendField("duration_seconds", String(durationSeconds))
@@ -132,7 +140,8 @@ final class APIClient: ObservableObject {
         req.httpBody = body
         let (data, response) = try await perform(req)
         try Self.rethrowIfRateLimited(data: data, response: response)
-        guard let httpResp = response as? HTTPURLResponse, httpResp.statusCode == 201 else {
+        // 200 = the clip was already stored under this client id.
+        guard let httpResp = response as? HTTPURLResponse, (200...201).contains(httpResp.statusCode) else {
             throw APIError.requestFailed
         }
         struct EventResponse: Decodable { let id: Int }

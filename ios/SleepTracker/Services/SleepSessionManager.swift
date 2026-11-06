@@ -139,7 +139,11 @@ final class SleepSessionManager: ObservableObject {
                 remoteSessionID = existing
                 log.notice("resuming upload into session \(existing, privacy: .public)")
             } else {
-                remoteSessionID = try await apiClient.createSession(startedAt: local.startedAt, endedAt: local.endedAt)
+                remoteSessionID = try await apiClient.createSession(
+                    startedAt: local.startedAt,
+                    endedAt: local.endedAt,
+                    clientID: local.id
+                )
                 // Persisted immediately: the id has to survive a failure, otherwise
                 // the next attempt cannot tell a retry from a new night.
                 savedSessions[recordIndex].remoteID = remoteSessionID
@@ -153,7 +157,14 @@ final class SleepSessionManager: ObservableObject {
                 // sending a duplicate.
                 guard event.remoteID == nil, let clipURL = event.clipURL else { continue }
                 do {
-                    let remoteEventID = try await apiClient.uploadEvent(sessionID: remoteSessionID, occurredAt: event.occurredAt, eventType: event.eventType, durationSeconds: event.durationSeconds, audioFileURL: clipURL)
+                    let remoteEventID = try await apiClient.uploadEvent(
+                        sessionID: remoteSessionID,
+                        occurredAt: event.occurredAt,
+                        eventType: event.eventType,
+                        durationSeconds: event.durationSeconds,
+                        audioFileURL: clipURL,
+                        clientID: event.id
+                    )
                     if let eventIndex = savedSessions[recordIndex].events.firstIndex(where: { $0.id == event.id }) {
                         savedSessions[recordIndex].events[eventIndex].remoteID = remoteEventID
                     }

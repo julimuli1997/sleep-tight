@@ -33,6 +33,7 @@ async def create_tables() -> None:
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
         await _ensure_sqlite_columns(conn)
+        await _ensure_sqlite_indexes(conn)
 
 
 # Columns added after a table already existed. ``create_all`` never alters an
@@ -51,8 +52,25 @@ _SQLITE_ADDED_COLUMNS: dict[str, dict[str, str]] = {
     "audio_events": {
         # Acoustic features (app/services/acoustics.py), JSON-encoded.
         "metrics": "TEXT",
+        # Idempotency key from the app (its local event UUID).
+        "client_id": "VARCHAR(64)",
+    },
+    "sleep_sessions": {
+        # Idempotency key from the app (its local session UUID).
+        "client_id": "VARCHAR(64)",
     },
 }
+
+# Unique indexes for the idempotency keys. A UNIQUE constraint cannot be added to
+# an existing SQLite table with ALTER TABLE, so it is created separately — and it
+# is what makes a duplicate push fail loudly instead of silently duplicating a
+# night under concurrent requests.
+_SQLITE_ADDED_INDEXES: tuple[str, ...] = (
+    "CREATE UNIQUE INDEX IF NOT EXISTS uq_sleep_session_client "
+    "ON sleep_sessions(user_id, client_id)",
+    "CREATE UNIQUE INDEX IF NOT EXISTS uq_audio_event_client "
+    "ON audio_events(session_id, client_id)",
+)
 
 
 async def _ensure_sqlite_columns(conn) -> None:
@@ -67,3 +85,15 @@ async def _ensure_sqlite_columns(conn) -> None:
             if name in existing:
                 continue
             await conn.exec_driver_sql(f"ALTER TABLE {table} ADD COLUMN {name} {ddl}")
+
+
+async def _ensure_sqlite_indexes(conn) -> None:
+    """Unique indexes for the client-supplied idempotency keys.
+
+    Old rows have NULL there, and NULLs do not collide in either SQLite or
+    Postgres, so this is safe on an existing database.
+    """
+    if "sqlite" not in settings.DATABASE_URL:
+        return
+    for statement in _SQLITE_ADDED_INDEXES:
+        await conn.exec_driver_sql(statement)

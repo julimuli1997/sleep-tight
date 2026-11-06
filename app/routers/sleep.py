@@ -5,7 +5,7 @@ import mimetypes
 import uuid
 from datetime import datetime
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, status
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Response, UploadFile, status
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
@@ -83,12 +83,39 @@ async def _owned_session(db: AsyncSession, session_id: int, user_id: int) -> Sle
 @router.post("", response_model=SleepSessionOut, status_code=status.HTTP_201_CREATED)
 async def create_session(
     payload: SleepSessionCreate,
+    response: Response,
     current_user: User = Depends(get_current_active_user),
     db: AsyncSession = Depends(get_db),
 ):
-    """Create a new sleep session (called when user stops recording / uploads)."""
+    """Create — or update — the sleep session identified by the app's own id.
+
+    The app generates a UUID when recording starts and sends it as `client_id`.
+    Pushing the same night twice therefore lands on the same row: the timeline is
+    updated in place and the events already stored are kept. Without this every
+    retry created another session — one 248-event night ended up stored three
+    times, in full, before anybody noticed.
+    """
+    if payload.client_id:
+        result = await db.execute(
+            select(SleepSession).where(
+                SleepSession.user_id == current_user.id,
+                SleepSession.client_id == payload.client_id,
+            )
+        )
+        existing = result.scalar_one_or_none()
+        if existing is not None:
+            # Same night pushed again. Only a longer recording can change the
+            # timeline; status stays, so an analysis already running is not reset.
+            existing.started_at = payload.started_at
+            existing.ended_at = payload.ended_at
+            await db.commit()
+            await db.refresh(existing)
+            response.status_code = status.HTTP_200_OK
+            return existing
+
     session = SleepSession(
         user_id=current_user.id,
+        client_id=payload.client_id,
         started_at=payload.started_at,
         ended_at=payload.ended_at,
         status="uploaded",
@@ -151,9 +178,11 @@ async def get_session(
 @router.post("/{session_id}/events", response_model=AudioEventOut, status_code=status.HTTP_201_CREATED)
 async def upload_event(
     session_id: int,
+    response: Response,
     occurred_at: str = Form(...),
     event_type: str = Form("unknown"),
     duration_seconds: int = Form(30),
+    client_id: str | None = Form(None),
     audio: UploadFile = File(...),
     current_user: User = Depends(get_current_active_user),
     db: AsyncSession = Depends(get_db),
@@ -163,6 +192,9 @@ async def upload_event(
     Hardened: the body is streamed to disk with a byte cap, the extension is
     decided by magic bytes (never by the client filename), and the per-session
     event count is bounded.
+
+    Idempotent when `client_id` (the app's event UUID) is sent: a re-upload
+    returns the stored row and does not write a second file.
     """
     result = await db.execute(
         select(SleepSession).where(SleepSession.id == session_id, SleepSession.user_id == current_user.id)
@@ -170,6 +202,21 @@ async def upload_event(
     session = result.scalar_one_or_none()
     if not session:
         raise HTTPException(status_code=404, detail="Sleep session not found")
+
+    if client_id:
+        replay = await db.execute(
+            select(AudioEvent).where(
+                AudioEvent.session_id == session_id,
+                AudioEvent.client_id == client_id,
+            )
+        )
+        existing_event = replay.scalar_one_or_none()
+        if existing_event is not None:
+            # Already stored: answer with what is there instead of writing the
+            # clip to disk a second time.
+            await audio.close()
+            response.status_code = status.HTTP_200_OK
+            return existing_event
 
     existing = await db.execute(
         select(func.count(AudioEvent.id)).where(AudioEvent.session_id == session_id)
@@ -226,6 +273,7 @@ async def upload_event(
 
     event = AudioEvent(
         session_id=session_id,
+        client_id=client_id,
         event_type=event_type,
         occurred_at=ts,
         duration_seconds=duration_seconds,
