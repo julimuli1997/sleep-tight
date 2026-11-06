@@ -122,27 +122,47 @@ final class SleepSessionManager: ObservableObject {
     }
 
     func uploadSession(_ session: SleepSession, apiClient: APIClient) async {
-        guard session.remoteID == nil else { return }
+        guard let recordIndex = savedSessions.firstIndex(where: { $0.id == session.id }) else { return }
+        // "uploaded" is the only terminal state. Anything else may be retried —
+        // and a retry must resume, not start over: the 248-event night was stored
+        // three times (200 events each) because every failed attempt created a new
+        // remote session and the next tap created another.
+        if savedSessions[recordIndex].status == "uploaded" { return }
+
         uploadStatus = .uploading(progress: 0.05)
         var keptLocal = 0
         var analysisStarted = false
         do {
-            let remoteSessionID = try await apiClient.createSession(startedAt: session.startedAt, endedAt: session.endedAt)
+            let local = savedSessions[recordIndex]
+            let remoteSessionID: Int
+            if let existing = local.remoteID {
+                remoteSessionID = existing
+                log.notice("resuming upload into session \(existing, privacy: .public)")
+            } else {
+                remoteSessionID = try await apiClient.createSession(startedAt: local.startedAt, endedAt: local.endedAt)
+                // Persisted immediately: the id has to survive a failure, otherwise
+                // the next attempt cannot tell a retry from a new night.
+                savedSessions[recordIndex].remoteID = remoteSessionID
+                saveSessions()
+            }
+
             uploadStatus = .uploading(progress: 0.2)
-            let total = max(session.events.count, 1)
-            for (index, event) in session.events.enumerated() {
-                guard let clipURL = event.clipURL else { continue }
+            let total = max(local.events.count, 1)
+            for (index, event) in local.events.enumerated() {
+                // Already on the server: a resumed upload skips it instead of
+                // sending a duplicate.
+                guard event.remoteID == nil, let clipURL = event.clipURL else { continue }
                 do {
                     let remoteEventID = try await apiClient.uploadEvent(sessionID: remoteSessionID, occurredAt: event.occurredAt, eventType: event.eventType, durationSeconds: event.durationSeconds, audioFileURL: clipURL)
-                    if let sessionIndex = savedSessions.firstIndex(where: { $0.id == session.id }), let eventIndex = savedSessions[sessionIndex].events.firstIndex(where: { $0.id == event.id }) {
-                        savedSessions[sessionIndex].events[eventIndex].remoteID = remoteEventID
+                    if let eventIndex = savedSessions[recordIndex].events.firstIndex(where: { $0.id == event.id }) {
+                        savedSessions[recordIndex].events[eventIndex].remoteID = remoteEventID
                     }
                 } catch APIError.rateLimited {
                     // The backend caps events per session (MAX_EVENTS_PER_SESSION).
                     // Hammering the rest would only produce more 429s; the night is
                     // already mostly there, so stop the loop, keep the remaining
                     // clips locally and still ask for the analysis.
-                    keptLocal = session.events.count - index
+                    keptLocal = local.events.count - index
                     log.notice("event limit hit at \(index, privacy: .public)/\(total, privacy: .public) — keeping \(keptLocal, privacy: .public) clips local")
                     break
                 }
@@ -150,8 +170,8 @@ final class SleepSessionManager: ObservableObject {
                 uploadStatus = .uploading(progress: progress)
             }
             uploadStatus = .uploading(progress: 0.9)
-            if !session.motionSamples.isEmpty {
-                try await apiClient.uploadMotionData(sessionID: remoteSessionID, samples: session.motionSamples)
+            if !local.motionSamples.isEmpty {
+                try await apiClient.uploadMotionData(sessionID: remoteSessionID, samples: local.motionSamples)
             }
             // The analysis trigger is rate limited per hour. One polite retry that
             // honours Retry-After is worth it; a throttled analysis is not a lost
@@ -167,11 +187,9 @@ final class SleepSessionManager: ObservableObject {
                     try? await Task.sleep(nanoseconds: UInt64(wait) * 1_000_000_000)
                 }
             }
-            if let sessionIndex = savedSessions.firstIndex(where: { $0.id == session.id }) {
-                savedSessions[sessionIndex].remoteID = remoteSessionID
-                savedSessions[sessionIndex].status = "uploaded"
-                saveSessions()
-            }
+            savedSessions[recordIndex].remoteID = remoteSessionID
+            savedSessions[recordIndex].status = "uploaded"
+            saveSessions()
             if keptLocal > 0 || !analysisStarted {
                 var reasons: [String] = []
                 if keptLocal > 0 { reasons.append("\(keptLocal) clips stayed on the phone") }
