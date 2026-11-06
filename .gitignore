@@ -46,3 +46,9 @@ ios/SleepTracker 2.xcodeproj/
 
 # iOS build cache (scripts/ios.sh)
 .build/
+
+# SQLite sidecars (WAL mode): runtime artifacts, and the -wal holds recently
+# written pages — including rows that were deleted.
+*.db-wal
+*.db-shm
+*.db-journal
