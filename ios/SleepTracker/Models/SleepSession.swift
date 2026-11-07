@@ -9,6 +9,9 @@ struct AudioEvent: Identifiable, Codable {
     var clipURL: URL?
     var remoteID: Int?
     var transcript: String?
+    /// Acoustic metrics measured on this phone from `clipURL`. Nil until the clip has
+    /// been analysed — the payload simply carries no metrics for that event.
+    var features: AudioFeatures?
 
 
     init(
@@ -18,7 +21,8 @@ struct AudioEvent: Identifiable, Codable {
         eventType: String = "unknown",
         clipURL: URL? = nil,
         remoteID: Int? = nil,
-        transcript: String? = nil
+        transcript: String? = nil,
+        features: AudioFeatures? = nil
     ) {
         self.id = id
         self.occurredAt = occurredAt
@@ -27,6 +31,7 @@ struct AudioEvent: Identifiable, Codable {
         self.clipURL = clipURL
         self.remoteID = remoteID
         self.transcript = transcript
+        self.features = features
     }
 }
 

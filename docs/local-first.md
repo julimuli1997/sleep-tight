@@ -45,6 +45,15 @@ swiftc -parse-as-library -O -o /tmp/verify-features \
 * `Services/ProviderClient.swift` — both wire formats from the old `llm.py`
   (`openai` chat/completions with Bearer, `anthropic` messages with `x-api-key`),
   `max_tokens` 1200, temperature 0, optional JSON mode, ephemeral URLSession.
+* `Services/PayloadBuilder.swift` — the egress whitelist and the prompt. Event ids are
+  sent as 1-based indices (`eventIDMap` maps citations back to local UUIDs), the
+  envelope key is fixed, transcripts are sanitized (control/ANSI stripped, collapsed,
+  capped), and the budgets are 60 events / 2000 transcript chars.
+* `Services/AnalysisEngine.swift` — enrich (acoustics + transcripts) → payload → one
+  provider call → **closed-key** validation (extra or missing keys are errors),
+  citations filtered against what was sent, one retry with the validator's complaint
+  fed back as data, raw reply capped at 4 kB for audit. Transcription sits behind a
+  `Transcriber` protocol; WhisperKit is the chosen implementation and lands next.
 * `KeychainHelper` stores the provider key (`AfterFirstUnlock`); `project.yml` has
   `NSSpeechRecognitionUsageDescription`, and `NSAllowsArbitraryLoads` is gone — the
   only outbound call left is HTTPS (local networking stays for a LAN Ollama).
