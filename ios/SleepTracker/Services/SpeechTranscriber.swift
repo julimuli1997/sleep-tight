@@ -11,7 +11,7 @@ private let speechLog = Logger(subsystem: "com.julimuli1997.SleepTracker", categ
 /// that audio does not leave the device. If the language model is not installed on
 /// this phone, transcription is *skipped*, not quietly rerouted over the network:
 /// a silently online path would break the one guarantee the architecture is built on.
-final class SpeechTranscriber {
+final class SpeechTranscriber: Transcriber, @unchecked Sendable {
     static let shared = SpeechTranscriber()
 
     enum TranscriptionError: LocalizedError {
@@ -71,7 +71,7 @@ final class SpeechTranscriber {
 
     /// Transcribes one clip. Throws rather than returning a partial string: a
     /// half-sentence in the payload is worse than a missing transcript.
-    func transcribe(url: URL, timeout: TimeInterval = 90) async throws -> String {
+    func transcribeClip(url: URL, timeout: TimeInterval = 90) async throws -> String {
         guard await requestAuthorization() else { throw TranscriptionError.notAuthorized }
         guard let recognizer, recognizer.isAvailable else { throw TranscriptionError.recognizerUnavailable }
         guard recognizer.supportsOnDeviceRecognition else { throw TranscriptionError.onDeviceModelMissing }
@@ -112,6 +112,14 @@ final class SpeechTranscriber {
             }
             return first.trimmingCharacters(in: .whitespacesAndNewlines)
         }
+    }
+}
+
+extension SpeechTranscriber {
+    /// `Transcriber` conformance. A default argument does not satisfy a protocol
+    /// requirement, so this delegates to the timeout-taking implementation.
+    func transcribe(url: URL) async throws -> String {
+        try await transcribeClip(url: url)
     }
 }
 

@@ -85,6 +85,13 @@ final class AudioClipStore {
     ///
     /// Also checks the legacy Documents/SleepSessions location so sessions
     /// recorded before clips moved out of Documents still play.
+    /// Deletes one stored clip. The "audio lives one night" rule needs a way to drop a
+    /// file without waiting for the budget to push it out.
+    @discardableResult
+    func delete(_ url: URL) -> Bool {
+        (try? FileManager.default.removeItem(at: url)) != nil
+    }
+
     func localURL(for event: AudioEvent) -> URL? {
         guard let stored = event.clipURL else { return nil }
         if fileManager.fileExists(atPath: stored.path) { return stored }

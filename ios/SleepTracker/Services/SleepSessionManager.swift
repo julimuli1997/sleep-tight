@@ -254,6 +254,24 @@ final class SleepSessionManager: ObservableObject {
         log.notice("policy mode=\(normalised.mode.rawValue, privacy: .public) window \(normalised.weekdayWindow.startLabel, privacy: .public)–\(normalised.weekdayWindow.endLabel, privacy: .public)")
     }
 
+    /// Deletes the audio of every night except `keeping` and clears the now-dangling
+    /// clip URLs. Transcripts, metrics and motion stay on the sessions, so History
+    /// keeps its content and loses only the playback.
+    private func discardAudio(ofEarlierNights keeping: UUID?) {
+        var removed = 0
+        for index in savedSessions.indices {
+            if let keeping, savedSessions[index].id == keeping { continue }
+            for eventIndex in savedSessions[index].events.indices {
+                guard let url = savedSessions[index].events[eventIndex].clipURL else { continue }
+                if AudioClipStore.shared.delete(url) { removed += 1 }
+                savedSessions[index].events[eventIndex].clipURL = nil
+            }
+        }
+        guard removed > 0 else { return }
+        log.notice("discarded \(removed, privacy: .public) clips from earlier nights")
+        saveSessions()
+    }
+
     /// The scheduler's wake callback: recorder starts, events stay muted until the
     /// deadline (`captureOpensAt`), which is exactly the calibration window.
     private func wakeForMeasurement() {
@@ -283,6 +301,11 @@ final class SleepSessionManager: ObservableObject {
     }
 
     private func finishCaptureStart(at start: Date) {
+        // Audio lives exactly one night. The moment the next recording opens the
+        // microphone, every earlier clip goes and only its transcript and metrics
+        // stay — which is why the transcript is written right after a stop, not when
+        // someone opens History days later.
+        discardAudio(ofEarlierNights: currentSession?.id)
         motionTracker.startTracking()
         // The session's startedAt is the honest capture start, not the arm time.
         currentSession = SleepSession(startedAt: start)
@@ -359,6 +382,20 @@ final class SleepSessionManager: ObservableObject {
             savedSessions.insert(session, at: 0)
             saveSessions()
             if let url = continuousURL { try? FileManager.default.removeItem(at: url) }
+
+            // Local enrichment now, while the audio still exists: acoustic metrics and
+            // the on-device transcript are the only parts of the night that outlive the
+            // next recording start. No network here.
+            let enriched = await AnalysisEngine.enrich(
+                session: session,
+                policy: .default,
+                transcriber: SpeechTranscriber.shared
+            )
+            currentSession = enriched
+            if let index = savedSessions.firstIndex(where: { $0.id == enriched.id }) {
+                savedSessions[index] = enriched
+            }
+            saveSessions()
         }
     }
 

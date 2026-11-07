@@ -90,6 +90,21 @@ swiftc -parse-as-library -O -o /tmp/verify-features \
     `scripts/serve.sh` are gone with the backend.
 12. README: describe the local-first app, and how to set the provider key.
 
+## Audio lifecycle: one night, then gone
+
+The audio is a cache, not an archive. The moment the next recording opens the
+microphone, every clip from earlier nights is deleted and only what was derived from
+it stays on the session: transcript, acoustic metrics, motion summary, analysis.
+
+That rule forces one ordering decision: **transcription cannot wait for an on-demand
+tap.** If it did, a night nobody analysed before bedtime would be deleted untranscribed
+and keep nothing at all. So `stopSession()` enriches locally right away — metrics and
+transcript, no network — and only the model call stays on demand.
+
+`SleepSessionManager.discardAudio(ofEarlierNights:)` does the deletion and clears the
+dangling `clipURL`s in the same pass, so History loses playback but keeps its content.
+The byte/age budget in `AudioClipStore` remains as a backstop for the current night.
+
 ## Consequences worth stating
 
 * No account, no token, no 30-day expiry problem — the login layer disappears.
