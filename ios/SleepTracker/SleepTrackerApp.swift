@@ -3,7 +3,6 @@ import SwiftUI
 @main
 struct SleepTrackerApp: App {
     @StateObject private var sessionManager = SleepSessionManager()
-    @StateObject private var apiClient = APIClient()
 
     init() {
         // Diagnostic only: `-alarm.probe YES` schedules a real alarm and writes the
@@ -15,7 +14,6 @@ struct SleepTrackerApp: App {
         WindowGroup {
             ContentView()
                 .environmentObject(sessionManager)
-                .environmentObject(apiClient)
         }
     }
 }

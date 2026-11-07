@@ -44,7 +44,7 @@ swiftc -parse-as-library -O -o /tmp/verify-features \
   because that would silently break the "audio stays here" promise.
 * `Services/ProviderClient.swift` — both wire formats from the old `llm.py`
   (`openai` chat/completions with Bearer, `anthropic` messages with `x-api-key`),
-  `max_tokens` 1200, temperature 0, optional JSON mode, ephemeral URLSession.
+  temperature 0, optional JSON mode, ephemeral URLSession.
 * `Services/PayloadBuilder.swift` — the egress whitelist and the prompt. Event ids are
   sent as 1-based indices (`eventIDMap` maps citations back to local UUIDs), the
   envelope key is fixed, transcripts are sanitized (control/ANSI stripped, collapsed,
@@ -58,37 +58,58 @@ swiftc -parse-as-library -O -o /tmp/verify-features \
   `NSSpeechRecognitionUsageDescription`, and `NSAllowsArbitraryLoads` is gone — the
   only outbound call left is HTTPS (local networking stays for a LAN Ollama).
 
+## Verified on the device (7 Nov 2026)
+
+The whole path ran on the iPhone against `ollama.com/v1` +
+`deepseek-v4.1-flash`, on the night of 7 Nov (1 event, 28 motion samples):
+
+```
+analysis probe: 1 saved night(s) before the run
+analysis probe: event E2AF663D type=talking … exists=false features=false
+analysis probe: OK in 6605 ms — quality=5 confidence=0.15 findings=3 model=deepseek-v4.1-flash
+analysis probe: finding Single short audio event at session start (90%) cites=[1] mapped=["E2AF663D"]
+analysis probe: stored payload 1002 chars, fingerprint e4491f939a50
+```
+
+`Documents/analysis-probe.log` + `analysis-probe-payload.json` are pulled with
+`devicectl device copy from`; `-analysis.probe YES` runs one analysis at launch, and
+`-provider.importKey YES` stores the key from `Documents/provider-key.import` and
+deletes the file (the key never appears in a launch argument). Both are inert without
+the flag.
+
+Two findings from that run that are now fixed in code, and both were silent:
+
+* **The data container moves on reinstall.** `clipURL` is stored as an absolute
+  `file://` path containing the container UUID; after an app update every stored path
+  points at a directory that no longer exists. Playback greys out and `AudioFeatures`
+  measures nothing, so the model receives a payload **without metrics while the audio
+  is still on disk**. `ClipLocator` resolves by file name first, stored path second.
+  Measured after the fix: payload 475 → 1002 chars, features persisted on the session
+  (peak −0.6 dBFS, zcr 2376.2/s, centroid 557.2 Hz — identical to the macOS harness).
+* **`deepseek-v4.1-flash` is a reasoning model.** At `max_tokens: 1200` it spent the
+  whole budget on reasoning and returned `finish_reason: length` with empty content:
+  measured 1200 completion tokens, ~4.7 kB of `reasoning`, no `content`. It answers at
+  2048 (965 tokens, ~2.3 kB thinking). The analysis now asks for 4096 and retries once
+  at 8192 on truncation; the connection test asks for 256 instead of 16.
+
 ## Remaining work (in order)
 
-1. *(done)* `Services/SpeechTranscriber.swift` — `SFSpeechRecognizer(locale:)`,
-   `SFSpeechURLRecognitionRequest` with `requiresOnDeviceRecognition = true`,
-   `supportsOnDeviceRecognition` checked before use. Transcribe at most the loudest
-   N clips (`maximumTranscriptions`), because 60 clips would mean minutes of audio
-   and the summary does not get better from the quiet ones. Needs
-   `NSSpeechRecognitionUsageDescription`.
-2. *(done)* `Services/ProviderClient.swift` — `POST {base}/chat/completions` with the model
-   from settings and the key from the Keychain (`kSecAttrAccessibleAfterFirstUnlock`,
-   never logged). Strict decoding of the answer; a malformed reply is an error, not a
-   half-filled summary.
-3. `Services/LocalAnalysis.swift` — build the payload (transcript + `AudioFeatures`
-   + motion summary) honouring `PrivacyPolicy`, reuse the system prompt from
-   `archive/backend:app/services/analysis_worker.py`, and validate the result shape.
-4. Model: `SleepSession.analysis: SleepAnalysis?` (summary, quality score, insights,
-   model, createdAt); per-event `features` + `transcript`. Optional fields, so old
-   `sessions.json` files keep decoding.
-5. `SleepSessionManager`: `stopSession()` → analyse instead of upload; delete
-   `uploadSession`, `uploadStatus`, `remoteID` sending, `client_id` machinery.
-6. `APIClient` → reduce to provider configuration; delete auth, sessions, events,
-   motion, clip download, 429 handling.
-7. `ContentView`: drop the `isAuthenticated` gate; delete `LoginView`.
-8. `HistoryView`: render `session.analysis` (no `/agent` round trip).
-9. `AISettingsView` / `PrivacyView`: write to UserDefaults/Keychain instead of the
-   server.
-10. `project.yml`: add `NSSpeechRecognitionUsageDescription`; drop
-    `NSAllowsArbitraryLoads` — with no LAN backend every request is HTTPS.
-11. Delete `scripts/api-smoke*.swift` and the `smoke` subcommand; `server.sh` and
-    `scripts/serve.sh` are gone with the backend.
-12. README: describe the local-first app, and how to set the provider key.
+1. *(done)* On-device transcription, provider client, payload builder + validation.
+2. *(done)* Remove the upload path: `uploadSession`, `UploadStatus`, `remoteID`
+   sending, clip download, the `Cache/` directory, the 429 machinery.
+3. *(done)* `APIClient` deleted. Settings, the sharing policy, the analysis run and the
+   payload preview are wired to `LocalSettings` / `AnalysisStore` / `PayloadBuilder` /
+   `ProviderClient` directly — there is no HTTP client class left at all.
+4. *(done)* `HistoryView` renders the stored `SessionAnalysis` (no `/agent` round trip),
+   with citations resolved to local event ids.
+5. *(done)* `AISettingsView` / `PrivacyView` write to UserDefaults + Keychain, and
+   *Settings → AI Model* is reachable (it never was before this round).
+6. *(done)* `scripts/api-smoke*.swift` and the `smoke` subcommand are gone.
+7. `README.md` still describes the retired backend in its setup sections (ports,
+   `install.sh`, login, `/docs`). It needs the same treatment the code got.
+8. WhisperKit as the transcription engine (Apple Speech is what runs today).
+9. An export (share sheet, zip of `sessions.json` + clips): reinstalling the app loses
+   the nights unless the container survives.
 
 ## Audio lifecycle: one night, then gone
 

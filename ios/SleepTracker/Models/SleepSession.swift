@@ -7,6 +7,8 @@ struct AudioEvent: Identifiable, Codable {
     let durationSeconds: Int
     var eventType: String
     var clipURL: URL?
+    /// Legacy: the id this event had on the retired backend. Kept so old
+    /// `sessions.json` files keep decoding; nothing writes it any more.
     var remoteID: Int?
     var transcript: String?
     /// Acoustic metrics measured on this phone from `clipURL`. Nil until the clip has
@@ -43,6 +45,8 @@ struct SleepSession: Identifiable, Codable {
     var status: String
     var events: [AudioEvent]
     var motionSamples: [MotionSampleData]
+    /// Legacy: the id this night had on the retired backend. Kept for decoding old
+    /// files; nothing writes it any more.
     var remoteID: Int?
     /// Diagnostics for the armed path: when the night was armed, if it was. Never
     /// sent to the backend — arming is none of the server's business.
@@ -77,9 +81,12 @@ struct SleepSession: Identifiable, Codable {
         return ended.timeIntervalSince(startedAt) / 60
     }
 
-    /// "7h 13m" once a night is longer than an hour, "45 min" otherwise.
+    /// "7h 13m" once a night is longer than an hour, "<1 min" for a night that is
+    /// shorter than a minute (a test night, or a recording stopped immediately — "0 min"
+    /// reads like a bug rather than a short night).
     var durationLabel: String {
         let minutes = Int(durationMinutes)
+        if minutes < 1 { return "<1 min" }
         return minutes >= 60 ? "\(minutes / 60)h \(minutes % 60)m" : "\(minutes) min"
     }
 }

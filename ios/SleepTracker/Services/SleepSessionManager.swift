@@ -6,7 +6,8 @@ import OSLog
 
 private let log = Logger(subsystem: "com.julimuli1997.SleepTracker", category: "session")
 
-/// Manages the sleep session lifecycle: recording, event detection, local storage, and upload.
+/// Manages the sleep session lifecycle: recording, event detection, local storage and
+/// the on-demand analysis trigger.
 @MainActor
 final class SleepSessionManager: ObservableObject {
     @Published var currentSession: SleepSession?
@@ -22,7 +23,9 @@ final class SleepSessionManager: ObservableObject {
     @Published var motionSampleCount = 0
     @Published var eventLimitReached = false
     @Published var savedSessions: [SleepSession] = []
-    @Published var uploadStatus: UploadStatus = .idle
+    /// The night an analysis is running for, so any screen can show progress instead
+    /// of offering the same button twice. Nil when nothing is running.
+    @Published private(set) var analyzingSessionID: UUID?
     @Published var errorMessage: String?
     /// Why the alarm is not scheduled, when that is the case. Deliberately separate
     /// from `errorMessage`: a missing alarm does not invalidate the night, the hard
@@ -34,6 +37,9 @@ final class SleepSessionManager: ObservableObject {
     /// "Last night was armed but never recorded" — said out loud on the next open
     /// instead of showing an empty night as if nothing had been asked for.
     @Published private(set) var missedNightNotice: String?
+    /// Set when `sessions.json` exists but could not be read. The nights are still on
+    /// disk; the UI says so instead of showing an empty History that looks like loss.
+    @Published private(set) var storageError: String?
     /// The arming configuration in force. Changing it goes through `applyPolicy`.
     @Published private(set) var policy: ArmingPolicy = ArmingSettings.load()
     /// Arming is the only thing the UI has to know about the feature; the
@@ -61,23 +67,15 @@ final class SleepSessionManager: ObservableObject {
     var armedUntil: Date? { armedPlan?.start }
 
 
-    enum UploadStatus: Equatable {
-        case idle
-        case uploading(progress: Double)
-        case success
-        /// Uploaded, but not everything made it: some clips stayed local, or the
-        /// analysis trigger was throttled. Better than a red "failed" for a night
-        /// that is 90 % on the server.
-        case partial(String)
-        case failed(String)
-    }
-
     private let detector = AudioEventDetector()
     private let motionTracker = MotionTracker()
     private var cancellables = Set<AnyCancellable>()
     /// The seam: this is the only scheduling object the manager ever touches.
     private var scheduler: NightScheduler
     private var armingHandle: ArmingHandle?
+    /// True once `sessions.json` was read successfully (or did not exist). Until then
+    /// this process has no business writing the file — see `saveSessions`.
+    private var sessionsLoaded = false
 
     private var storageDir: URL {
         let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
@@ -331,17 +329,32 @@ final class SleepSessionManager: ObservableObject {
     /// On-demand analysis: local enrichment (metrics + transcript), one provider call,
     /// strict validation, stored next to the clips. The night is the only thing that
     /// carries the audio, so enrichment happens first and in place.
+    ///
+    /// - Parameter transcriber: `nil` skips transcription and keeps metrics only. Used
+    ///   by the unattended probe, where a permission prompt would block a run nobody
+    ///   is there to tap.
     @discardableResult
-    func analyzeSession(_ session: SleepSession) async throws -> SessionAnalysis {
+    func analyzeSession(
+        _ session: SleepSession,
+        transcriber: Transcriber? = SpeechTranscriber.shared
+    ) async throws -> SessionAnalysis {
         let config = LocalSettings.config()
         let policy = LocalSettings.policy()
         guard config.hasKey else {
             throw ProviderClient.ProviderError.missingKey
         }
+        // One analysis at a time: two taps would mean two provider calls and two
+        // writes to the same file.
+        guard analyzingSessionID == nil else {
+            throw AnalysisError.provider("An analysis is already running.")
+        }
+        analyzingSessionID = session.id
+        defer { analyzingSessionID = nil }
+
         let enriched = await AnalysisEngine.enrich(
             session: session,
             policy: policy,
-            transcriber: SpeechTranscriber.shared
+            transcriber: transcriber
         )
         if let index = savedSessions.firstIndex(where: { $0.id == enriched.id }) {
             savedSessions[index] = enriched
@@ -377,12 +390,6 @@ final class SleepSessionManager: ObservableObject {
     /// The stored analysis for a night, if any.
     func storedAnalysis(for session: SleepSession) -> StoredAnalysis? {
         AnalysisStore.load(for: session.id)
-    }
-
-    /// Dismiss a failed or partial upload notice. The night itself is untouched:
-    /// it is still in `savedSessions` (and therefore in History) and still local.
-    func clearUploadStatus() {
-        uploadStatus = .idle
     }
 
     /// The one permission state the UI has to know before a tap: `denied` means
@@ -428,7 +435,7 @@ final class SleepSessionManager: ObservableObject {
                     return copy
                 }
             }
-            session.status = "ready_to_upload"
+            session.status = "recorded"
             currentSession = session
             savedSessions.insert(session, at: 0)
             saveSessions()
@@ -450,116 +457,39 @@ final class SleepSessionManager: ObservableObject {
         }
     }
 
-    func uploadSession(_ session: SleepSession, apiClient: APIClient) async {
-        guard let recordIndex = savedSessions.firstIndex(where: { $0.id == session.id }) else { return }
-        // "uploaded" is the only terminal state. Anything else may be retried —
-        // and a retry must resume, not start over: the 248-event night was stored
-        // three times (200 events each) because every failed attempt created a new
-        // remote session and the next tap created another.
-        if savedSessions[recordIndex].status == "uploaded" { return }
-
-        uploadStatus = .uploading(progress: 0.05)
-        var keptLocal = 0
-        var analysisStarted = false
-        do {
-            let local = savedSessions[recordIndex]
-            let remoteSessionID: Int
-            if let existing = local.remoteID {
-                remoteSessionID = existing
-                log.notice("resuming upload into session \(existing, privacy: .public)")
-            } else {
-                remoteSessionID = try await apiClient.createSession(
-                    startedAt: local.startedAt,
-                    endedAt: local.endedAt,
-                    clientID: local.id
-                )
-                // Persisted immediately: the id has to survive a failure, otherwise
-                // the next attempt cannot tell a retry from a new night.
-                savedSessions[recordIndex].remoteID = remoteSessionID
-                saveSessions()
-            }
-
-            uploadStatus = .uploading(progress: 0.2)
-            let total = max(local.events.count, 1)
-            for (index, event) in local.events.enumerated() {
-                // Already on the server: a resumed upload skips it instead of
-                // sending a duplicate.
-                guard event.remoteID == nil, let clipURL = event.clipURL else { continue }
-                do {
-                    let remoteEventID = try await apiClient.uploadEvent(
-                        sessionID: remoteSessionID,
-                        occurredAt: event.occurredAt,
-                        eventType: event.eventType,
-                        durationSeconds: event.durationSeconds,
-                        audioFileURL: clipURL,
-                        clientID: event.id
-                    )
-                    if let eventIndex = savedSessions[recordIndex].events.firstIndex(where: { $0.id == event.id }) {
-                        savedSessions[recordIndex].events[eventIndex].remoteID = remoteEventID
-                    }
-                } catch APIError.rateLimited {
-                    // The backend caps events per session (MAX_EVENTS_PER_SESSION).
-                    // Hammering the rest would only produce more 429s; the night is
-                    // already mostly there, so stop the loop, keep the remaining
-                    // clips locally and still ask for the analysis.
-                    keptLocal = local.events.count - index
-                    log.notice("event limit hit at \(index, privacy: .public)/\(total, privacy: .public) — keeping \(keptLocal, privacy: .public) clips local")
-                    break
-                }
-                let progress = 0.2 + Double(index + 1) / Double(total) * 0.7
-                uploadStatus = .uploading(progress: progress)
-            }
-            uploadStatus = .uploading(progress: 0.9)
-            if !local.motionSamples.isEmpty {
-                try await apiClient.uploadMotionData(sessionID: remoteSessionID, samples: local.motionSamples)
-            }
-            // The analysis trigger is rate limited per hour. One polite retry that
-            // honours Retry-After is worth it; a throttled analysis is not a lost
-            // night, so the upload still counts as done.
-            for attempt in 0..<2 {
-                do {
-                    try await apiClient.triggerAnalysis(sessionID: remoteSessionID)
-                    analysisStarted = true
-                    break
-                } catch APIError.rateLimited(let retryAfter) where attempt == 0 {
-                    let wait = min(max(retryAfter ?? 5, 2), 30)
-                    log.notice("analysis throttled — retrying in \(wait, privacy: .public)s")
-                    try? await Task.sleep(nanoseconds: UInt64(wait) * 1_000_000_000)
-                }
-            }
-            savedSessions[recordIndex].remoteID = remoteSessionID
-            savedSessions[recordIndex].status = "uploaded"
-            saveSessions()
-            if keptLocal > 0 || !analysisStarted {
-                var reasons: [String] = []
-                if keptLocal > 0 { reasons.append("\(keptLocal) clips stayed on the phone") }
-                if !analysisStarted { reasons.append("the analysis was throttled") }
-                uploadStatus = .partial("Uploaded, but " + reasons.joined(separator: " and ") + ".")
-            } else {
-                uploadStatus = .success
-            }
-            // The backend now holds every clip, so the local copies are a cache
-            // with a budget instead of an unbounded archive.
-            AudioClipStore.shared.enforceRetention()
-            if case .success = uploadStatus {
-                Task { try? await Task.sleep(nanoseconds: 3_000_000_000); uploadStatus = .idle }
-            }
-        } catch {
-            uploadStatus = .failed(error.localizedDescription)
-        }
-    }
-
     private func loadSavedSessions() {
         let fileURL = storageDir.appendingPathComponent("sessions.json")
-        guard let data = try? Data(contentsOf: fileURL) else { return }
+        guard FileManager.default.fileExists(atPath: fileURL.path) else {
+            // A fresh install: nothing to load, and writing an empty list is correct.
+            sessionsLoaded = true
+            return
+        }
+        guard let data = try? Data(contentsOf: fileURL) else {
+            log.error("sessions.json exists but could not be read — refusing to write over it")
+            return
+        }
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
-        if let sessions = try? decoder.decode([SleepSession].self, from: data) {
-            savedSessions = sessions
+        do {
+            savedSessions = try decoder.decode([SleepSession].self, from: data)
+            sessionsLoaded = true
+        } catch {
+            // Never silently start with an empty list: the next save would replace the
+            // file with "[]" and every night would be gone. This is the difference
+            // between a decode bug and data loss.
+            log.error("sessions.json could not be decoded: \(error.localizedDescription, privacy: .public)")
+            storageError = "This device has saved nights, but they could not be read. Nothing was overwritten."
         }
     }
 
     private func saveSessions() {
+        // A process that never managed to read the file must not write over it. The
+        // only writer that may legitimately store an empty list is one that loaded the
+        // file (and then deleted its last night).
+        guard sessionsLoaded else {
+            log.error("refusing to save sessions: the file was never read successfully")
+            return
+        }
         let fileURL = storageDir.appendingPathComponent("sessions.json")
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .iso8601

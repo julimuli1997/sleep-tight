@@ -140,7 +140,6 @@ scripts/ios.sh doctor     # Xcode, Zertifikat, Profil-Ablauf, Team-Mismatch, Ger
 scripts/ios.sh build      # Simulator-Build, ~23 s wenn warm
 scripts/ios.sh run        # bauen + installieren + starten
 scripts/ios.sh device     # aufs angeschlossene iPhone, mit Konsolen-Ausgabe
-scripts/ios.sh smoke      # APIClient gegen den laufenden Server: Upload, Analyse, Download
 scripts/ios.sh symbols    # prüft alle SF-Symbol-Namen vor dem Build
 ```
 
@@ -274,13 +273,13 @@ Auf dem Tab **Sleep** den Kreis antippen. Was dann passiert:
 3. **Clips.** Um jedes Event wird ein 30-s-Fenster geschnitten (16 kHz, mono, AAC,
    ~80 KB). Sie liegen unter `Application Support/SleepTracker/Clips`, nicht in
    `tmp` — und werden bei Bedarf nach Alter/Größe aufgeräumt (500 MB, 30 Tage).
-4. **Messung im Backend.** Beim ersten Analysieren wird jeder Clip lokal
-   ausgewertet: Whisper liefert das Transkript, `app/services/acoustics.py`
+4. **Messung auf dem iPhone.** Beim Analysieren wird jeder Clip lokal ausgewertet:
+   die On-Device-Spracherkennung liefert das Transkript, `AudioFeatures.swift`
    berechnet Peak und RMS in dBFS, Zero-Crossing-Rate, Spektral-Zentroide und
    vier Bandenergien. Das Modell hört das Audio **nie** — es bekommt diese Zahlen.
-5. **Stoppen** → Session steht auf *Ready to upload* → **Upload & Analyze**.
-   Die App legt die Session an, lädt Clips und Bewegungssensoren hoch und stößt die
-   Analyse an.
+5. **Stoppen** → die Nacht steht als *Recorded* da → **Analyze this night**.
+   Transkript und Messwerte entstehen sofort lokal; erst der Knopf schickt das
+   Text-Payload an den Provider aus *Settings → AI Model*.
 
 Warum das Gate adaptiv ist: ein fester Schwellwert passt nie zu beiden Räumen. Bei
 −35 dBFS hört man in einer ruhigen Wohnung das Atmen nicht, in einer lauten den

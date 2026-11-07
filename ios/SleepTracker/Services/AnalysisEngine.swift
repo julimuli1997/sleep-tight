@@ -67,13 +67,17 @@ enum AnalysisEngine {
             guard let position = enriched.events.firstIndex(where: { $0.id == event.id }) else { continue }
             await progress?(index + 1, total)
 
-            if enriched.events[position].features == nil, let url = event.clipURL {
+            // Resolved, not the stored path: after an app update the container UUID in
+            // `clipURL` is stale and the file would look missing, leaving the payload
+            // without metrics while the audio sits on disk. See `ClipLocator`.
+            let url = event.resolvedClipURL
+            if enriched.events[position].features == nil, let url {
                 // Local arithmetic, no network: safe to do synchronously per clip.
                 enriched.events[position].features = AudioFeatures.analyse(url: url)
             }
             guard policy.transcripts,
                   enriched.events[position].transcript == nil,
-                  let url = event.clipURL,
+                  let url,
                   let transcriber
             else { continue }
             do {
@@ -101,6 +105,7 @@ enum AnalysisEngine {
         let messages = try PayloadBuilder.messages(for: prepared)
 
         var lastError: Error = AnalysisError.invalidReply("empty reply")
+        var budget = ProviderClient.analysisTokenBudget
         for attempt in 0...maximumRetries {
             let user: String
             if attempt == 0 {
@@ -113,13 +118,31 @@ enum AnalysisEngine {
                     + PayloadBuilder.sanitize(complaint, limit: 300)
                     + "\nReturn only the JSON object described above."
             }
-            let reply = try await ProviderClient.shared.complete(
-                system: messages.system,
-                user: user,
-                config: config,
-                key: key,
-                jsonMode: true
-            )
+            let reply: ProviderClient.Reply
+            do {
+                reply = try await ProviderClient.shared.complete(
+                    system: messages.system,
+                    user: user,
+                    config: config,
+                    key: key,
+                    jsonMode: true,
+                    maxTokens: budget
+                )
+            } catch ProviderClient.ProviderError.truncated where budget < ProviderClient.maximumTokenBudget {
+                // A reasoning model that ran out of room can still answer with more of
+                // it; this is not a reason to give up on the night.
+                let bigger = ProviderClient.maximumTokenBudget
+                analysisLog.notice("reply truncated at \(budget, privacy: .public) tokens — retrying with \(bigger, privacy: .public)")
+                budget = bigger
+                reply = try await ProviderClient.shared.complete(
+                    system: messages.system,
+                    user: user,
+                    config: config,
+                    key: key,
+                    jsonMode: true,
+                    maxTokens: bigger
+                )
+            }
             do {
                 var analysis = try parse(reply.text, allowed: Set(prepared.eventIDMap.keys),
                                          model: config.model)

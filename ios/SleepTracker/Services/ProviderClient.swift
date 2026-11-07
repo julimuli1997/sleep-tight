@@ -22,6 +22,10 @@ final class ProviderClient {
         case badURL(String)
         case http(status: Int, detail: String)
         case emptyReply
+        /// The provider stopped because it ran out of output budget. A reasoning
+        /// model spends tokens before it writes a single word of the answer, so
+        /// "empty content" here means "thought, then hit the ceiling", not "refused".
+        case truncated
         case malformedReply(String)
 
         var errorDescription: String? {
@@ -34,6 +38,8 @@ final class ProviderClient {
                 return "The provider answered \(status). \(detail)"
             case .emptyReply:
                 return "The provider returned an empty answer."
+            case .truncated:
+                return "The model ran out of output tokens before it answered. This happens with reasoning models — try a model that answers directly."
             case .malformedReply(let detail):
                 return "The provider's answer could not be read: \(detail)"
             }
@@ -48,6 +54,16 @@ final class ProviderClient {
         configuration.timeoutIntervalForResource = 180
         return URLSession(configuration: configuration)
     }()
+
+    /// Output budget for an analysis, in tokens.
+    ///
+    /// Measured, not guessed: `deepseek-v4.1-flash` spent 1200 completion tokens on
+    /// reasoning for a 730-byte payload and returned `finish_reason: length` with empty
+    /// content; with 2048 it answered (965 tokens, ~2.3 kB of thinking). The first
+    /// attempt gets 4096 and a truncation retries at `maximumTokenBudget`, so a
+    /// reasoning model is not a hard failure while a non-reasoning one costs nothing.
+    static let analysisTokenBudget = 4_096
+    static let maximumTokenBudget = 8_192
 
     /// True for providers that speak the OpenAI wire format. Mirrors the backend's
     /// mapping: only Anthropic differs.
@@ -132,6 +148,9 @@ final class ProviderClient {
     }
 
     /// Connection test for the settings screen: cheapest possible round trip.
+    ///
+    /// Not 16 tokens: a reasoning model thinks first and would spend the whole budget
+    /// before writing "ok", which reads as "empty answer" and blames the wrong thing.
     func test(config: LLMConfig, key: String?) async throws -> Reply {
         try await complete(
             system: "You are a connectivity check.",
@@ -139,7 +158,7 @@ final class ProviderClient {
             config: config,
             key: key,
             jsonMode: false,
-            maxTokens: 16
+            maxTokens: 256
         )
     }
 
@@ -149,6 +168,12 @@ final class ProviderClient {
         struct Choice: Decodable {
             struct Message: Decodable { let content: String? }
             let message: Message
+            let finishReason: String?
+
+            enum CodingKeys: String, CodingKey {
+                case message
+                case finishReason = "finish_reason"
+            }
         }
         let choices: [Choice]
     }
@@ -156,19 +181,33 @@ final class ProviderClient {
     private struct AnthropicReply: Decodable {
         struct Block: Decodable { let type: String; let text: String? }
         let content: [Block]
+        let stopReason: String?
+
+        enum CodingKeys: String, CodingKey {
+            case content
+            case stopReason = "stop_reason"
+        }
     }
 
     private func extractText(from data: Data, provider: String) throws -> String {
         if isAnthropic(provider) {
             guard let decoded = try? JSONDecoder().decode(AnthropicReply.self, from: data),
                   let text = decoded.content.first(where: { $0.type == "text" })?.text
-            else { throw ProviderError.malformedReply("no text block") }
+            else {
+                throw ProviderError.malformedReply("no text block")
+            }
+            if decoded.stopReason == "max_tokens" {
+                throw ProviderError.truncated
+            }
             return try nonEmpty(text)
         }
-        guard let decoded = try? JSONDecoder().decode(OpenAIReply.self, from: data),
-              let content = decoded.choices.first?.message.content
-        else { throw ProviderError.malformedReply("no choices[0].message.content") }
-        return try nonEmpty(content)
+        guard let choice = (try? JSONDecoder().decode(OpenAIReply.self, from: data))?.choices.first
+        else { throw ProviderError.malformedReply("no choices[0]") }
+        if let content = choice.message.content, !content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            return try nonEmpty(content)
+        }
+        if choice.finishReason == "length" { throw ProviderError.truncated }
+        throw ProviderError.emptyReply
     }
 
     private func nonEmpty(_ text: String) throws -> String {

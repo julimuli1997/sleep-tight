@@ -22,7 +22,9 @@ struct HistoryView: View {
                             .listRowInsets(EdgeInsets(top: 6, leading: 20, bottom: 6, trailing: 20))
                         }
                         .onDelete { indexSet in
-                            for index in indexSet { sessionManager.deleteSession(sessionManager.savedSessions[index]) }
+                            for index in indexSet {
+                                sessionManager.deleteSession(sessionManager.savedSessions[index])
+                            }
                         }
                     }
                     .listStyle(.plain)
@@ -54,6 +56,16 @@ struct HistoryView: View {
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
                     .frame(maxWidth: 260)
+            }
+
+            // An unreadable file is not an empty history. Saying so is the difference
+            // between "I never recorded anything" and "my nights are still there".
+            if let storageError = sessionManager.storageError {
+                Label(storageError, systemImage: "exclamationmark.triangle.fill")
+                    .font(.footnote)
+                    .foregroundStyle(Theme.coral)
+                    .multilineTextAlignment(.center)
+                    .frame(maxWidth: 280)
             }
         }
         .padding(.bottom, 40)
@@ -106,60 +118,104 @@ struct SessionRowView: View {
         return "\(count) \(count == 1 ? "event" : "events") · \(session.durationLabel)"
     }
 
+    /// Two states and one question, because that is what the data can answer:
+    /// recording, recorded, and "has an analysis" (which is not a status — a night can
+    /// be re-analysed without changing how it was recorded).
+    private var hasAnalysis: Bool { session.analyzedAt != nil }
+
     private var statusText: String {
-        switch session.status {
-        case "recording": return "Recording"
-        case "recorded", "ready_to_upload": return "Ready"
-        case "uploaded": return "Uploaded"
-        case "analyzed": return "Analyzed"
-        default: return session.status
-        }
+        if session.status == "recording" { return "Recording" }
+        return hasAnalysis ? "Analyzed" : "Recorded"
     }
 
     private var statusColor: Color {
-        switch session.status {
-        case "recording": return Theme.coral
-        case "recorded", "ready_to_upload": return Theme.goldInk
-        case "uploaded": return Theme.indigo
-        case "analyzed": return Theme.mint
-        default: return .secondary
-        }
+        if session.status == "recording" { return Theme.coral }
+        return hasAnalysis ? Theme.mint : Theme.goldInk
     }
 
     private var statusIcon: String {
-        switch session.status {
-        case "recording": return "moon.fill"
-        case "recorded", "ready_to_upload": return "arrow.up.circle"
-        case "uploaded": return "icloud"
-        case "analyzed": return "sparkles"
-        default: return "moon"
+        if session.status == "recording" { return "moon.fill" }
+        return hasAnalysis ? "sparkles" : "waveform"
+    }
+}
+
+/// One finding as a card. The citations were filtered against the payload that was
+/// actually sent, and mapped to local event ids, so a chip can only ever point at a
+/// clip the model was shown — and only at one that exists on this phone.
+struct EventCitation: Identifiable {
+    let index: Int
+    let id: UUID
+    /// The event the citation points at is still on this phone.
+    let isPlayable: Bool
+}
+
+struct FindingCard: View {
+    let finding: AnalysisFinding
+    let citations: [EventCitation]
+    let onPlay: (UUID) -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(finding.label).font(.subheadline.weight(.semibold))
+                Spacer()
+                Text("\(Int((finding.confidence * 100).rounded()))%")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+            }
+            Text(finding.detail).font(.callout).foregroundStyle(.secondary)
+            if !citations.isEmpty {
+                HStack(spacing: 6) {
+                    ForEach(citations) { citation in
+                        Button {
+                            onPlay(citation.id)
+                        } label: {
+                            Label("Event \(citation.index)", systemImage: citation.isPlayable ? "play.fill" : "waveform.slash")
+                                .font(.caption2)
+                                .padding(.horizontal, 6)
+                                .padding(.vertical, 3)
+                                .background(Color.accentColor.opacity(citation.isPlayable ? 0.15 : 0.07))
+                                .clipShape(Capsule())
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(!citation.isPlayable)
+                    }
+                }
+            }
         }
+        .padding(.vertical, 2)
     }
 }
 
 struct SessionDetailView: View {
     let session: SleepSession
-    @EnvironmentObject var apiClient: APIClient
+    @EnvironmentObject var sessionManager: SleepSessionManager
 
-    @State private var run: AgentRun?
-    @State private var isLoadingRun = false
-    @State private var isRunning = false
-    @State private var errorMessage: String?
+    /// What was produced for this night, read from disk. The old version asked the
+    /// server for the last agent run; there is no server and no run table any more,
+    /// only the analysis file next to the clips.
+    @State private var stored: StoredAnalysis?
+    @State private var isLoadingAnalysis = true
     @State private var previewPayload: JSONValue?
+    @State private var errorMessage: String?
     @StateObject private var playback = ClipPlaybackController()
 
-    private var hasRemoteCopy: Bool { session.remoteID != nil }
+    private var analysis: SessionAnalysis? { stored?.analysis }
+    private var isAnalyzing: Bool { sessionManager.analyzingSessionID == session.id }
+    private var hasEvidence: Bool { !session.events.isEmpty || !session.motionSamples.isEmpty }
 
-    /// Below this the model itself said the evidence is thin, so a 1–10 score
-    /// would read as a verdict it did not give. The number is still shown as
-    /// "not enough data" instead of a bar the user would misread.
-    private var scoreIsMeaningful: Bool { (run?.result?.confidence ?? 0) >= 0.4 }
+    /// Below this the model itself said the evidence is thin, so a 1–10 score would
+    /// read as a verdict it did not give. The number is still shown as "not enough
+    /// data" instead of a bar the user would misread.
+    private var scoreIsMeaningful: Bool { (analysis?.confidence ?? 0) >= 0.4 }
 
     var body: some View {
         List {
             Section("Session") {
                 LabeledContent("Started", value: session.startedAt.formatted(date: .abbreviated, time: .shortened))
-                if let ended = session.endedAt { LabeledContent("Ended", value: ended.formatted(date: .abbreviated, time: .shortened)) }
+                if let ended = session.endedAt {
+                    LabeledContent("Ended", value: ended.formatted(date: .abbreviated, time: .shortened))
+                }
                 LabeledContent("Duration", value: session.durationLabel)
             }
             Section("Detected Events (\(session.events.count))") {
@@ -168,30 +224,28 @@ struct SessionDetailView: View {
                 } else {
                     ForEach(session.events) { event in
                         Button {
-                            Task { await playback.toggle(event: event, session: session, apiClient: apiClient) }
+                            Task { await playback.toggle(event: event) }
                         } label: {
                             eventRow(event)
                         }
                         .buttonStyle(.plain)
+                        .disabled(!playback.isPlayable(event))
                     }
                 }
             }
             playerSection
-            aiSection
+            analysisSection
         }
         .scrollContentBackground(.hidden)
         .background(AppBackground())
         .navigationTitle("Session Detail")
         .navigationBarTitleDisplayMode(.inline)
         .tint(Theme.indigo)
-        .task {
-            await loadExistingRun()
-            // Warm the cache so the first tap plays immediately instead of
-            // waiting on TLS: the plan's <500 ms time-to-play only holds if the
-            // bytes are already local.
-            if session.remoteID != nil {
-                await playback.prefetch(session: session, apiClient: apiClient)
-            }
+        .task { loadStoredAnalysis() }
+        .onChange(of: sessionManager.analyzingSessionID) { _, running in
+            // An analysis started from the Sleep tab finishes while this screen is
+            // open: refresh instead of showing the state from before it ran.
+            if running == nil { loadStoredAnalysis() }
         }
         .onDisappear { playback.handleDisappear() }
         .sheet(isPresented: Binding(
@@ -206,70 +260,73 @@ struct SessionDetailView: View {
         }
     }
 
-    // MARK: - AI summary
+    // MARK: - Analysis
 
     @ViewBuilder
-    private var aiSection: some View {
+    private var analysisSection: some View {
         Section {
-            if !hasRemoteCopy {
-                Text("Upload this session to the backend before asking the model about it.")
-                    .font(.callout).foregroundStyle(.secondary)
-            } else if let run {
-                if let result = run.result {
-                    scoreRow(result)
-                    if let summary = result.summary, !summary.isEmpty {
-                        Text(summary).font(.callout)
+            if let analysis {
+                scoreRow(analysis)
+
+                Text(analysis.summary).font(.callout)
+
+                ForEach(analysis.findings.indices, id: \.self) { index in
+                    let finding = analysis.findings[index]
+                    FindingCard(finding: finding, citations: citations(for: finding)) { eventID in
+                        playFinding(eventID)
                     }
-                    ForEach(result.findings ?? []) { finding in
-                        FindingCard(finding: finding) { eventID in
-                            playFinding(eventID: eventID, label: finding.label)
-                        }
-                    }
-                    ForEach(result.recommendations ?? [], id: \.self) { recommendation in
-                        Label(recommendation, systemImage: "lightbulb").font(.callout)
-                    }
-                } else if let raw = run.raw, !raw.isEmpty {
-                    Text(raw).font(.callout)
                 }
 
-                if let error = run.error {
-                    Text(error).font(.caption).foregroundStyle(.red)
+                ForEach(analysis.recommendations, id: \.self) { recommendation in
+                    Label(recommendation, systemImage: "lightbulb").font(.callout)
                 }
-                if let model = run.model {
-                    LabeledContent("Model", value: "\(run.provider ?? "—") · \(model)")
-                        .font(.caption).foregroundStyle(.secondary)
-                }
-                if let payload = run.payload {
+
+                LabeledContent("Model", value: analysis.model)
+                    .font(.caption).foregroundStyle(.secondary)
+                LabeledContent(
+                    "Analysed",
+                    value: analysis.createdAt.formatted(date: .abbreviated, time: .shortened)
+                )
+                .font(.caption).foregroundStyle(.secondary)
+
+                if let inner = stored.flatMap({ JSONValue.decode(jsonText: $0.payloadJSON) }) {
                     NavigationLink("What was sent") {
-                        PayloadView(payload: payload, caption: "This is the payload that was sent for this session.")
+                        PayloadView(
+                            payload: .object(["untrusted_session_data": inner]),
+                            caption: "This is the payload that was sent for this session."
+                        )
                     }
                 }
-            } else if isLoadingRun {
+            } else if isLoadingAnalysis {
                 HStack {
-                    Text("Checking for a previous answer…").font(.callout).foregroundStyle(.secondary)
+                    Text("Reading the analysis…").font(.callout).foregroundStyle(.secondary)
                     Spacer()
                     ProgressView()
                 }
             } else {
-                Text("No AI summary yet.").font(.callout).foregroundStyle(.secondary)
+                Text(hasEvidence
+                     ? "No analysis yet."
+                     : "Nothing to analyse: this night has no events and no movement data.")
+                    .font(.callout).foregroundStyle(.secondary)
             }
 
-            if hasRemoteCopy {
+            if hasEvidence {
                 Button {
                     Task { await analyze() }
                 } label: {
                     HStack {
-                        Label(run == nil ? "Analyze with AI" : "Ask again", systemImage: "sparkles")
-                        if isRunning { Spacer(); ProgressView() }
+                        Label(analysis == nil ? "Analyze with AI" : "Ask again", systemImage: "sparkles")
+                        if isAnalyzing { Spacer(); ProgressView() }
                     }
                 }
-                .disabled(isRunning)
+                .disabled(isAnalyzing)
 
                 Button {
-                    Task { await preview() }
+                    preview()
                 } label: {
                     Label("Preview what would be sent", systemImage: "doc.text.magnifyingglass")
                 }
+                .disabled(isAnalyzing)
             }
 
             if let errorMessage {
@@ -278,19 +335,19 @@ struct SessionDetailView: View {
         } header: {
             Text("AI Summary")
         } footer: {
-            Text("Only the fields enabled in Settings → What gets sent leave this machine.")
+            Text("Only the fields enabled in Settings → AI Model → What gets sent leave this iPhone.")
         }
     }
 
     @ViewBuilder
-    private func scoreRow(_ result: AgentResult) -> some View {
-        if scoreIsMeaningful, let score = result.qualityScore {
+    private func scoreRow(_ analysis: SessionAnalysis) -> some View {
+        if scoreIsMeaningful {
             HStack {
                 Text("Sleep quality").font(.subheadline)
                 Spacer()
-                Text("\(score)/10")
+                Text("\(analysis.qualityScore)/10")
                     .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(score >= 7 ? .green : (score >= 4 ? .orange : .red))
+                    .foregroundStyle(analysis.qualityScore >= 7 ? .green : (analysis.qualityScore >= 4 ? .orange : .red))
             }
         } else {
             Label("Not enough evidence for a quality score", systemImage: "questionmark.circle")
@@ -298,30 +355,44 @@ struct SessionDetailView: View {
         }
     }
 
-    private func loadExistingRun() async {
-        guard let remoteID = session.remoteID, run == nil else { return }
-        isLoadingRun = true
-        defer { isLoadingRun = false }
-        run = try? await apiClient.latestAgentRun(sessionID: remoteID)
+    /// Cited index → local event, paired so the chip can show "Event 3" while opening
+    /// the clip by its UUID.
+    private func citations(for finding: AnalysisFinding) -> [EventCitation] {
+        let locals = finding.localEventIDs ?? []
+        return zip(finding.eventIDs, locals).map { pair in
+            EventCitation(
+                index: pair.0,
+                id: pair.1,
+                isPlayable: session.events.first { $0.id == pair.1 }.map { playback.isPlayable($0) } ?? false
+            )
+        }
+    }
+
+    private func loadStoredAnalysis() {
+        stored = AnalysisStore.load(for: session.id)
+        isLoadingAnalysis = false
     }
 
     private func analyze() async {
-        guard let remoteID = session.remoteID else { return }
-        isRunning = true
         errorMessage = nil
-        defer { isRunning = false }
         do {
-            run = try await apiClient.runAgent(sessionID: remoteID)
+            _ = try await sessionManager.analyzeSession(session)
+            loadStoredAnalysis()
         } catch {
             errorMessage = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
         }
     }
 
-    private func preview() async {
-        guard let remoteID = session.remoteID else { return }
+    /// Builds the payload exactly the way the real run does, and shows it. Nothing is
+    /// sent — this is the one place the user can check the egress rule for themselves.
+    private func preview() {
         errorMessage = nil
         do {
-            previewPayload = try await apiClient.previewAgentPayload(sessionID: remoteID)
+            let prepared = PayloadBuilder.build(session: session, policy: LocalSettings.policy())
+            guard let inner = JSONValue.decode(object: prepared.json) else {
+                throw AnalysisError.payloadEncoding
+            }
+            previewPayload = .object(["untrusted_session_data": inner])
         } catch {
             errorMessage = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
         }
@@ -338,8 +409,11 @@ struct SessionDetailView: View {
     }
 
     private func eventRow(_ event: AudioEvent) -> some View {
-        HStack {
-            Image(systemName: playback.isSelected(event) ? "waveform.circle.fill" : eventIcon(event.eventType))
+        let playable = playback.isPlayable(event)
+        return HStack {
+            Image(systemName: playback.isSelected(event)
+                  ? "waveform.circle.fill"
+                  : (playable ? eventIcon(event.eventType) : "waveform.slash"))
                 .foregroundStyle(playback.isSelected(event) ? Color.accentColor : Theme.indigo)
             VStack(alignment: .leading) {
                 Text(event.eventType.capitalized).font(.subheadline)
@@ -349,10 +423,18 @@ struct SessionDetailView: View {
             Spacer()
             if playback.preparingEventID == event.id {
                 ProgressView()
+            } else if let transcript = event.transcript, !transcript.isEmpty {
+                // The audio is gone after one night; the transcript is what is left.
+                Text(transcript)
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .frame(maxWidth: 120, alignment: .trailing)
             } else {
                 Text("\(event.durationSeconds)s").font(.caption).foregroundStyle(.secondary)
             }
         }
+        .opacity(playable ? 1 : 0.55)
         .contentShape(Rectangle())
     }
 
@@ -374,65 +456,13 @@ struct SessionDetailView: View {
             } header: {
                 Text("Replay")
             } footer: {
-                Text("Clips are cached on this device: \(ByteCountFormatter.string(fromByteCount: playback.cachedBytes, countStyle: .file)) of 500 MB.")
+                Text("Clips are kept on this iPhone: \(ByteCountFormatter.string(fromByteCount: playback.cachedBytes, countStyle: .file)) of 500 MB.")
             }
         }
     }
 
-    /// A finding cites a remote event id. Prefer the local copy when the session
-    /// was recorded here, so replay works without a network.
-    private func playFinding(eventID: Int, label: String) {
-        guard let remoteSessionID = session.remoteID else { return }
-        if let local = session.events.first(where: { $0.remoteID == eventID }) {
-            Task { await playback.toggle(event: local, session: session, apiClient: apiClient) }
-            return
-        }
-        Task {
-            await playback.playRemote(
-                sessionID: remoteSessionID,
-                eventID: eventID,
-                title: label,
-                subtitle: "Event \(eventID)",
-                apiClient: apiClient
-            )
-        }
-    }
-}
-
-/// One finding as a card. `event_ids` are already validated server-side, so a
-/// chip can only ever point at a clip the model was actually shown.
-struct FindingCard: View {
-    let finding: AgentFinding
-    let onPlay: (Int) -> Void
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(alignment: .firstTextBaseline) {
-                Text(finding.label).font(.subheadline.weight(.semibold))
-                Spacer()
-                Text("\(Int((finding.confidence * 100).rounded()))%")
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
-            }
-            Text(finding.detail).font(.callout).foregroundStyle(.secondary)
-            if let ids = finding.eventIds, !ids.isEmpty {
-                HStack(spacing: 6) {
-                    ForEach(ids, id: \.self) { id in
-                        Button {
-                            onPlay(id)
-                        } label: {
-                            Label("Event \(id)", systemImage: "play.fill")
-                                .font(.caption2)
-                                .padding(.horizontal, 6)
-                                .padding(.vertical, 3)
-                                .background(Color.accentColor.opacity(0.15))
-                                .clipShape(Capsule())
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
-            }
-        }
-        .padding(.vertical, 2)
+    private func playFinding(_ eventID: UUID) {
+        guard let event = session.events.first(where: { $0.id == eventID }) else { return }
+        Task { await playback.toggle(event: event) }
     }
 }

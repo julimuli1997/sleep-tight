@@ -1,6 +1,10 @@
 import Foundation
 
-/// A provider the backend knows how to talk to.
+/// A provider the app can talk to, and the defaults its picker shows.
+///
+/// This used to come from the backend (`GET /api/settings`); it is a constant now,
+/// because a client that cannot reach a server is in no position to ask one which
+/// providers exist. The list matches the retired `llm.py` exactly.
 struct ProviderPreset: Codable, Identifiable, Hashable {
     let id: String
     let label: String
@@ -14,10 +18,40 @@ struct ProviderPreset: Codable, Identifiable, Hashable {
         case baseURL = "base_url"
         case needsKey = "needs_key"
     }
+
+    /// Only Anthropic has its own wire format; everything else is OpenAI-compatible.
+    var usesAnthropicWireFormat: Bool { kind == "anthropic" }
 }
 
-/// The model config as the backend reports it. The key itself never comes back
-/// over the wire — only whether one is stored and its last four characters.
+extension ProviderPreset {
+    static let catalog: [ProviderPreset] = [
+        ProviderPreset(
+            id: "custom", label: "Other (OpenAI-compatible)", kind: "openai",
+            baseURL: "", model: "", needsKey: true
+        ),
+        ProviderPreset(
+            id: "openai", label: "OpenAI", kind: "openai",
+            baseURL: "https://api.openai.com/v1", model: "gpt-4o-mini", needsKey: true
+        ),
+        ProviderPreset(
+            id: "anthropic", label: "Anthropic", kind: "anthropic",
+            baseURL: "https://api.anthropic.com/v1", model: "claude-3-5-haiku-latest", needsKey: true
+        ),
+        ProviderPreset(
+            id: "ollama", label: "Ollama (local)", kind: "openai",
+            baseURL: "http://localhost:11434/v1", model: "llama3.1", needsKey: false
+        ),
+    ]
+
+    static func preset(_ id: String) -> ProviderPreset {
+        catalog.first { $0.id == id } ?? catalog[0]
+    }
+}
+
+/// The model configuration stored on this device. The key itself is never part of
+/// this value: `hasKey` and `keyHint` are derived from the Keychain on read, and a
+/// save writes `hasKey: false, keyHint: nil` so a stored copy can never claim a key
+/// the Keychain does not hold.
 struct LLMConfig: Codable, Equatable {
     var provider: String
     var model: String
@@ -33,7 +67,9 @@ struct LLMConfig: Codable, Equatable {
     }
 }
 
-/// Which fields the backend is allowed to include in a model request.
+/// Which fields are allowed into a model request. The builder in `PayloadBuilder`
+/// is a whitelist: a switch that is off means the field is never serialised, not
+/// merely hidden in this UI.
 struct PrivacyPolicy: Codable, Equatable {
     var transcripts: Bool
     var eventDetails: Bool
@@ -66,7 +102,7 @@ struct PrivacyPolicy: Codable, Equatable {
 }
 
 /// What is already stored for one provider, so switching back does not mean
-/// re-entering a key or a model name.
+/// re-entering a model name or a base URL.
 struct SavedProviderConfig: Codable, Equatable {
     var model: String
     var baseURL: String
@@ -81,82 +117,8 @@ struct SavedProviderConfig: Codable, Equatable {
     }
 }
 
-struct AppSettings: Codable {
-    var llm: LLMConfig
-    var privacy: PrivacyPolicy
-    var providers: [ProviderPreset]
-    /// Keyed by provider id; absent means nothing stored for that provider yet.
-    var saved: [String: SavedProviderConfig]
-}
-
-struct LLMTestResult: Codable {
-    let ok: Bool
-    let provider: String
-    let model: String
-    let latencyMS: Int
-    let reply: String
-
-    enum CodingKeys: String, CodingKey {
-        case ok, provider, model, reply
-        case latencyMS = "latency_ms"
-    }
-}
-
-/// One validated finding. `eventIds` reference events the model was shown, so a
-/// finding can point back at the clip it is about.
-struct AgentFinding: Codable, Identifiable, Equatable {
-    let label: String
-    let detail: String
-    let confidence: Double
-    let eventIds: [Int]?
-
-    var id: String { "\(label)|\(eventIds ?? [])|\(detail.prefix(24))" }
-
-    enum CodingKeys: String, CodingKey {
-        case label, detail, confidence
-        case eventIds = "event_ids"
-    }
-}
-
-/// The analysis contract the backend enforces (`AnalysisResult`, extra keys
-/// rejected). Optional here because a failed run carries no result.
-struct AgentResult: Codable, Equatable {
-    let summary: String?
-    let qualityScore: Int?
-    let confidence: Double?
-    let findings: [AgentFinding]?
-    let recommendations: [String]?
-
-    enum CodingKeys: String, CodingKey {
-        case summary, confidence, findings, recommendations
-        case qualityScore = "quality_score"
-    }
-}
-
-struct AgentRun: Codable, Identifiable {
-    let id: Int
-    let provider: String?
-    let model: String?
-    let status: String?
-    let latencyMS: Int?
-    let promptTokens: Int?
-    let completionTokens: Int?
-    let result: AgentResult?
-    let raw: String?
-    let payload: JSONValue?
-    let error: String?
-    let createdAt: String?
-
-    enum CodingKeys: String, CodingKey {
-        case id, provider, model, status, result, raw, payload, error
-        case latencyMS = "latency_ms"
-        case promptTokens = "prompt_tokens"
-        case completionTokens = "completion_tokens"
-        case createdAt = "created_at"
-    }
-}
-
-/// Loosely typed JSON so the audit view can render whatever the backend stored.
+/// Loosely typed JSON, so the audit view can render the payload that was sent
+/// without a schema per field.
 enum JSONValue: Codable, Equatable {
     case string(String)
     case number(Double)
@@ -208,5 +170,18 @@ enum JSONValue: Codable, Equatable {
             return fields.keys.sorted().map { "\($0): \(fields[$0]!.prettyPrinted)" }
                 .joined(separator: "\n")
         }
+    }
+
+    /// Decoded from raw UTF-8 JSON text, for the payload snapshot a stored analysis
+    /// carries. Nil when the text is not JSON at all.
+    static func decode(jsonText: String) -> JSONValue? {
+        guard let data = jsonText.data(using: .utf8) else { return nil }
+        return try? JSONDecoder().decode(JSONValue.self, from: data)
+    }
+
+    /// Wraps a `[String: Any]` produced by `JSONSerialization`-based builders.
+    static func decode(object: [String: Any]) -> JSONValue? {
+        guard let data = try? JSONSerialization.data(withJSONObject: object) else { return nil }
+        return try? JSONDecoder().decode(JSONValue.self, from: data)
     }
 }

@@ -1,11 +1,9 @@
 import SwiftUI
 
-/// Field-by-field control over what the backend is allowed to put in a model
-/// request. The switch is enforced server-side — turning something off means the
-/// field is never serialised, not merely hidden in this UI.
+/// Field-by-field control over what may go into a model request. The switch is
+/// enforced in `PayloadBuilder`: turning something off means the field is never
+/// serialised, not merely hidden in this UI.
 struct PrivacyView: View {
-    @EnvironmentObject var apiClient: APIClient
-
     @State private var policy: PrivacyPolicy
     @State private var saveState: SaveState = .idle
     @State private var isLoaded = false
@@ -83,30 +81,28 @@ struct PrivacyView: View {
         }
         .navigationTitle("What gets sent")
         .navigationBarTitleDisplayMode(.inline)
-        .task { await refresh() }
+        .task { refresh() }
         .onChange(of: policy) { _, newValue in
             // assigning the stored policy on open must not write it back
             guard isLoaded else { return }
             onChange(newValue)
-            Task { await save(newValue) }
+            save(newValue)
         }
     }
 
-    private func refresh() async {
-        if let settings = try? await apiClient.loadSettings() {
-            policy = settings.privacy
-        }
+    private func refresh() {
+        policy = LocalSettings.policy()
         isLoaded = true
     }
 
-    private func save(_ value: PrivacyPolicy) async {
+    /// Saves to `UserDefaults` — there is no server to accept it any more, so the
+    /// only failure left is "could not encode", which `LocalSettings.save` swallows.
+    /// `SaveState` stays because it is the one place the screen can say "yes, that
+    /// took" instead of leaving the user guessing.
+    private func save(_ value: PrivacyPolicy) {
         saveState = .saving
-        do {
-            _ = try await apiClient.savePrivacy(value)
-            saveState = .saved
-        } catch {
-            saveState = .failed((error as? LocalizedError)?.errorDescription ?? error.localizedDescription)
-        }
+        LocalSettings.save(value)
+        saveState = .saved
     }
 }
 

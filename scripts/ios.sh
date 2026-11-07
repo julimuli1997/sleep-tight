@@ -55,10 +55,6 @@ usage: scripts/ios.sh <command> [options]
   run [--logs]      build + install + launch in the simulator
   device            build + install + launch on the connected iPhone
   console           attach to the running app's output (ctrl-c to detach)
-  smoke [--url U] [--clip F]
-                    end-to-end check of the real APIClient against a running
-                    backend: register, login, create session, multipart upload,
-                    motion, analysis, clip download, 401 handling
   symbols           verify every SF Symbol name resolves
   gen [--force]     regenerate the Xcode project from project.yml
   clean             drop the build cache
@@ -390,41 +386,6 @@ cmd_clean() {
     ok "cleaned"
 }
 
-# The upload button once crashed the app because a refactor made `perform` call
-# itself. No build catches that - only a request does. This compiles the real
-# APIClient.swift and drives every route it has.
-cmd_smoke() {
-    local url="http://127.0.0.1:8001"
-    local clip=""
-    while [[ $# -gt 0 ]]; do
-        case "$1" in
-            --url)  url="${2:-}"; shift 2 ;;
-            --clip) clip="${2:-}"; shift 2 ;;
-            *) die "unknown argument '$1' — see scripts/ios.sh help" ;;
-        esac
-    done
-    if [[ -z "$clip" ]]; then
-        clip="$(find "$REPO_ROOT/storage" -name '*.m4a' -size +10k 2>/dev/null | head -1 || true)"
-        [[ -n "$clip" ]] || die "no clip found in storage/ — pass --clip <file.m4a>"
-        note "using clip $clip"
-    fi
-
-    local bin="$DERIVED/api-smoke"
-    mkdir -p "$DERIVED"
-    log "compiling the smoke harness against the delivered APIClient"
-    swiftc -parse-as-library -O -o "$bin" \
-        "$REPO_ROOT/scripts/api-smoke.swift" \
-        "$REPO_ROOT/scripts/api-smoke-keychain.swift" \
-        "$IOS_DIR/SleepTracker/Services/APIClient.swift" \
-        "$IOS_DIR/SleepTracker/Services/APIClient+AI.swift" \
-        "$IOS_DIR/SleepTracker/Services/LLMSettings.swift" \
-        "$IOS_DIR/SleepTracker/Models/SleepSession.swift" \
-        || die "harness does not compile — that alone is a real failure"
-
-    log "running against $url"
-    "$bin" --url "$url" --clip "$clip"
-}
-
 case "${1:-help}" in
     doctor)  cmd_doctor ;;
     gen)     cmd_gen ;;
@@ -433,7 +394,6 @@ case "${1:-help}" in
     device)  cmd_device ;;
     console) cmd_console ;;
     symbols) cmd_symbols ;;
-    smoke)   shift; cmd_smoke "$@" ;;
     clean)   cmd_clean ;;
     -h|--help|help) usage ;;
     *) die "unknown command '$1' — try: scripts/ios.sh help" ;;

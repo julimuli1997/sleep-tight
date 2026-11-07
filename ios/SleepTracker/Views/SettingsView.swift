@@ -39,6 +39,18 @@ struct SettingsView: View {
                              : "Off: tapping the moon starts recording immediately, exactly as before.")
                     }
 
+                    Section {
+                        NavigationLink {
+                            AISettingsView()
+                        } label: {
+                            LabeledContent("AI Model", value: providerSummary)
+                        }
+                    } header: {
+                        Text("Analysis")
+                    } footer: {
+                        Text("A night is analysed on request from the Sleep tab. Only a text payload leaves this iPhone — never the audio.")
+                    }
+
                     Section("About") {
                         LabeledContent("Audio detection", value: "Event-based")
                         LabeledContent("Sample rate", value: "16 kHz mono")
@@ -52,6 +64,14 @@ struct SettingsView: View {
             .navigationBarTitleDisplayMode(.inline)
             .tint(Theme.indigo)
         }
+    }
+
+    /// "Not configured" is worth saying out loud: without a key every analysis fails
+    /// with the same message, and the reason belongs one tap away from where it is set.
+    private var providerSummary: String {
+        let config = LocalSettings.config()
+        guard config.hasKey else { return "Not configured" }
+        return "\(config.provider) · \(config.model)"
     }
 
     private var identity: some View {

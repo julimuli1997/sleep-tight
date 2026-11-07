@@ -1,20 +1,22 @@
 import SwiftUI
 
-/// Provider + model + API key. The key is write-only: it goes up on save and the
-/// backend only reports back whether one exists and its last four characters.
+/// Provider + model + API key, stored on this device.
+///
+/// The key is write-only in the UI: it goes into the Keychain on save and the screen
+/// only ever reports back whether one exists and its last four characters. Nothing
+/// here talks to a server — the values go straight to `LocalSettings`, and the test
+/// button is one request to the provider the user configured.
 struct AISettingsView: View {
-    @EnvironmentObject var apiClient: APIClient
-
-    @State private var providers: [ProviderPreset] = []
+    @State private var providers: [ProviderPreset] = ProviderPreset.catalog
     @State private var saved: [String: SavedProviderConfig] = [:]
-    @State private var provider = "openai"
-    @State private var model = ""
-    @State private var baseURL = ""
+    @State private var provider = LocalSettings.config().provider
+    @State private var model = LocalSettings.config().model
+    @State private var baseURL = LocalSettings.config().baseURL
     @State private var apiKey = ""
-    @State private var hasStoredKey = false
+    @State private var hasStoredKey = LocalSettings.config().hasKey
     @State private var keyHint: String?
     @State private var removeKey = false
-    @State private var privacy = PrivacyPolicy.default
+    @State private var privacy = LocalSettings.policy()
 
     @State private var isLoading = true
     @State private var isSaving = false
@@ -25,6 +27,10 @@ struct AISettingsView: View {
     private var preset: ProviderPreset? {
         providers.first { $0.id == provider }
     }
+
+    /// What is actually in the Keychain, for the test button: the test uses what is
+    /// saved, not what is currently typed into the field.
+    private var storedKey: String? { LocalSettings.apiKey() }
 
     var body: some View {
         Form {
@@ -54,7 +60,7 @@ struct AISettingsView: View {
 
             Section {
                 if hasStoredKey {
-                    LabeledContent("Stored for \(preset?.label ?? provider)", value: keyHint ?? "••••")
+                    LabeledContent("Stored key", value: keyHint ?? "••••")
                     SecureField("Replace with a new key", text: $apiKey)
                     Toggle("Remove stored key", isOn: $removeKey)
                 } else {
@@ -65,12 +71,12 @@ struct AISettingsView: View {
             } header: {
                 Text("API key")
             } footer: {
-                Text("Passed to \(apiClient.apiBaseURL), encrypted at rest there, and used only when you ask the model about a session. It is never sent back to this app.")
+                Text("Kept in this iPhone's Keychain and sent only to \(hostLabel), in the Authorization header of the one request that asks about a session.")
             }
 
             Section {
                 Button {
-                    Task { await save() }
+                    save()
                 } label: {
                     HStack {
                         Text(isSaving ? "Saving…" : "Save")
@@ -88,6 +94,10 @@ struct AISettingsView: View {
                     }
                 }
                 .disabled(isTesting || isSaving || (preset?.needsKey == true && !hasStoredKey && apiKey.isEmpty))
+            } footer: {
+                Text(hasStoredKey
+                     ? "Testing uses the saved settings and the stored key."
+                     : "Testing uses the saved settings. Save a key first if the provider needs one.")
             }
 
             if let testSummary {
@@ -115,12 +125,12 @@ struct AISettingsView: View {
                     LabeledContent("What gets sent", value: privacy.sendsNothing ? "Nothing" : "Custom")
                 }
             } footer: {
-                Text("Choose field by field what leaves this Mac when a session is analysed.")
+                Text("Choose field by field what leaves this iPhone when a session is analysed.")
             }
         }
         .navigationTitle("AI Model")
         .navigationBarTitleDisplayMode(.inline)
-        .task { await load() }
+        .task { load() }
         .overlay {
             if isLoading {
                 ProgressView()
@@ -128,48 +138,53 @@ struct AISettingsView: View {
         }
     }
 
+    /// Host only: the footer says where the key goes without printing a full URL
+    /// (and never the key) into something a screenshot could carry away.
+    private var hostLabel: String {
+        let configured = baseURL.isEmpty ? ProviderPreset.preset(provider).baseURL : baseURL
+        guard let host = URL(string: configured)?.host else { return provider }
+        return host
+    }
+
     // MARK: - Actions
 
-    private func load() async {
+    private func load() {
         isLoading = true
         defer { isLoading = false }
-        do {
-            let settings = try await apiClient.loadSettings()
-            providers = settings.providers
-            saved = settings.saved
-            provider = settings.llm.provider
-            model = settings.llm.model
-            baseURL = settings.llm.baseURL
-            hasStoredKey = settings.llm.hasKey
-            keyHint = settings.llm.keyHint
-            privacy = settings.privacy
-        } catch {
-            errorMessage = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
-        }
+        providers = ProviderPreset.catalog
+        saved = LocalSettings.savedProviders()
+        let config = LocalSettings.config()
+        provider = config.provider
+        model = config.model
+        baseURL = config.baseURL
+        hasStoredKey = config.hasKey
+        keyHint = config.keyHint
+        privacy = LocalSettings.policy()
     }
 
     /// Switching providers restores whatever that provider already has stored,
-    /// so hopping between them never means re-typing a key.
+    /// so hopping between them never means re-typing a model name or a base URL.
     private func applyPreset(_ id: String) {
-        guard let preset = providers.first(where: { $0.id == id }) else { return }
+        let preset = ProviderPreset.preset(id)
         if let stored = saved[id] {
             model = stored.model.isEmpty ? preset.model : stored.model
             baseURL = stored.baseURL.isEmpty ? preset.baseURL : stored.baseURL
-            hasStoredKey = stored.hasKey
-            keyHint = stored.keyHint
         } else {
             model = preset.model
             baseURL = preset.baseURL
-            hasStoredKey = false
-            keyHint = nil
         }
+        // One key at a time: what sits in the Keychain belongs to whichever provider
+        // was last saved, and this screen cannot pretend otherwise.
+        let current = LocalSettings.config()
+        hasStoredKey = current.hasKey
+        keyHint = current.keyHint
         apiKey = ""
         removeKey = false
         testSummary = nil
         errorMessage = nil
     }
 
-    private func save() async {
+    private func save() {
         isSaving = true
         errorMessage = nil
         defer { isSaving = false }
@@ -183,24 +198,22 @@ struct AISettingsView: View {
             key = apiKey
         }
 
-        do {
-            let updated = try await apiClient.saveLLM(
-                provider: provider, model: model, baseURL: baseURL, apiKey: key
-            )
-            hasStoredKey = updated.hasKey
-            keyHint = updated.keyHint
-            saved[updated.provider] = SavedProviderConfig(
-                model: updated.model,
-                baseURL: updated.baseURL,
-                hasKey: updated.hasKey,
-                keyHint: updated.keyHint
-            )
-            apiKey = ""
-            removeKey = false
-            testSummary = "Saved. Provider \(updated.provider), model \(updated.model)."
-        } catch {
-            errorMessage = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
-        }
+        LocalSettings.save(LLMConfig(
+            provider: provider,
+            model: model,
+            baseURL: baseURL,
+            hasKey: hasStoredKey,
+            keyHint: keyHint
+        ))
+        if let key { LocalSettings.saveKey(key) }
+
+        let updated = LocalSettings.config()
+        hasStoredKey = updated.hasKey
+        keyHint = updated.keyHint
+        saved = LocalSettings.savedProviders()
+        apiKey = ""
+        removeKey = false
+        testSummary = "Saved. Provider \(updated.provider), model \(updated.model)."
     }
 
     private func testConnection() async {
@@ -208,10 +221,11 @@ struct AISettingsView: View {
         errorMessage = nil
         testSummary = nil
         defer { isTesting = false }
+        let config = LocalSettings.config()
         do {
-            let result = try await apiClient.testLLM()
-            testSummary = "\(result.ok ? "Reached" : "No reply from") \(result.provider) · "
-                + "\(result.model) · \(result.latencyMS) ms · \"\(result.reply)\""
+            let reply = try await ProviderClient.shared.test(config: config, key: storedKey)
+            testSummary = "Reached \(config.provider) · \(config.model) · "
+                + "\(reply.latencyMs) ms · \"\(reply.text)\""
         } catch {
             errorMessage = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
         }

@@ -1,33 +1,16 @@
 import Foundation
 import Security
 
-/// Stores the JWT token and API URL in the iOS Keychain.
+/// The app's one secret: the model provider key, in the iOS Keychain.
+///
+/// The account token and the backend URL used to live here too; both went with the
+/// server. Deliberately kept under the same service identifier, so the provider key
+/// written by an earlier build is still found after an update.
 enum KeychainHelper {
     private static let service = "com.julimuli1997.SleepTracker"
 
-    static func saveToken(_ token: String) {
-        save(key: "authToken", value: token)
-    }
-
-    static func loadToken() -> String? {
-        load(key: "authToken")
-    }
-
-    static func deleteToken() {
-        delete(key: "authToken")
-    }
-
-    static func saveAPIURL(_ url: String) {
-        save(key: "apiURL", value: url)
-    }
-
-    static func loadAPIURL() -> String? {
-        load(key: "apiURL")
-    }
-
     // MARK: - Model provider key
 
-    /// The app's only secret now that the backend is gone: the model provider key.
     /// `AfterFirstUnlock` so an analysis can run right after the phone wakes up,
     /// before the user has unlocked it for the first time that morning.
     static func saveProviderKey(_ key: String) {

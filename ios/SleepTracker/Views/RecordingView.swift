@@ -3,12 +3,11 @@ import UIKit
 
 struct RecordingView: View {
     @EnvironmentObject var sessionManager: SleepSessionManager
-    @EnvironmentObject var apiClient: APIClient
     @Environment(\.scenePhase) private var scenePhase
     @State private var showSchedule = false
-    /// Upload card dismissed by the user. Keyed by session id, so a new night (or
-    /// a retried upload) brings the card back on its own.
-    @State private var dismissedUpload: UUID?
+    /// The last analysis failure, shown in the card under the moon. Cleared on the
+    /// next attempt so a stale message cannot outlive the retry that fixed it.
+    @State private var analysisError: String?
 
     private var isRecording: Bool { sessionManager.isRecording }
 
@@ -54,7 +53,7 @@ struct RecordingView: View {
                                 .transition(.opacity.combined(with: .move(edge: .bottom)))
                         }
 
-                        uploadSection
+                        analysisSection
                     }
                     .padding(.horizontal, 22)
                     .padding(.top, 8)
@@ -95,10 +94,6 @@ struct RecordingView: View {
             // Coming back from Settings must re-read the permission, otherwise the
             // banner survives a fix the user just made.
             .onAppear { sessionManager.refreshMicrophonePermission() }
-            .onChange(of: sessionManager.uploadStatus) { _, status in
-                // A new attempt is the user asking again — the dismissal no longer applies.
-                if case .uploading = status { dismissedUpload = nil }
-            }
             .onChange(of: scenePhase) { _, _ in sessionManager.refreshMicrophonePermission() }
         }
     }
@@ -326,29 +321,34 @@ struct RecordingView: View {
         return "gate \(dbText(sessionManager.activeThreshold)) fixed"
     }
 
-    // MARK: - Upload
+    // MARK: - Analysis
 
+    /// The card under the moon: the last finished night, and the one button that
+    /// spends the user's provider quota. It replaces the upload card, because there is
+    /// nowhere to upload to — the payload goes straight from this phone to the model.
     @ViewBuilder
-    private var uploadSection: some View {
+    private var analysisSection: some View {
         if let lastSession = sessionManager.savedSessions.first,
-           lastSession.id != dismissedUpload,
-           lastSession.status == "ready_to_upload" || sessionManager.uploadStatus != .idle {
-            uploadCard(for: lastSession)
+           lastSession.status != "recording" {
+            analysisCard(for: lastSession)
         }
     }
 
-    private func uploadCard(for session: SleepSession) -> some View {
-        VStack(alignment: .leading, spacing: 14) {
+    private func analysisCard(for session: SleepSession) -> some View {
+        let isAnalyzing = sessionManager.analyzingSessionID == session.id
+        let hasAnalysis = session.analyzedAt != nil
+
+        return VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 12) {
                 ZStack {
                     Circle().fill(Theme.indigo.opacity(0.12)).frame(width: 40, height: 40)
-                    Image(systemName: "arrow.up.circle.fill")
-                        .font(.system(size: 20))
+                    Image(systemName: hasAnalysis ? "sparkles" : "text.bubble")
+                        .font(.system(size: 19))
                         .foregroundStyle(Theme.indigo)
                 }
 
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(uploadTitle)
+                    Text(hasAnalysis ? "Night analysed" : "Night ready")
                         .font(.system(.subheadline, design: .rounded).weight(.semibold))
                     Text("\(session.events.count) \(session.events.count == 1 ? "event" : "events") · \(session.durationLabel)")
                         .font(.caption)
@@ -357,81 +357,43 @@ struct RecordingView: View {
 
                 Spacer()
 
-                if session.status != "ready_to_upload", case .success = sessionManager.uploadStatus {
+                if hasAnalysis {
                     Image(systemName: "checkmark.circle.fill")
                         .foregroundStyle(Theme.mint)
                 }
-
-                // A failed or partial upload used to sit there until it succeeded.
-                // The night is not lost by dismissing it — it stays in History and
-                // on disk — so the notice is closable.
-                if canDismissUpload {
-                    Button {
-                        dismissedUpload = session.id
-                        sessionManager.clearUploadStatus()
-                    } label: {
-                        Image(systemName: "xmark.circle.fill")
-                            .font(.system(size: 18))
-                            .foregroundStyle(.tertiary)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Dismiss upload notice")
-                }
             }
 
-            switch sessionManager.uploadStatus {
-            case .idle:
-                if session.status == "ready_to_upload" {
-                    Button("Upload & analyze") {
-                        Task { await sessionManager.uploadSession(session, apiClient: apiClient) }
-                    }
-                    .buttonStyle(PrimaryButtonStyle())
-                }
-            case .uploading(let progress):
-                VStack(alignment: .leading, spacing: 8) {
-                    ProgressView(value: progress)
-                        .tint(Theme.indigo)
-                    Text("Uploading \(Int(progress * 100))%")
-                        .font(.caption.monospacedDigit())
+            if isAnalyzing {
+                HStack(spacing: 10) {
+                    ProgressView()
+                    Text("Transcribing, measuring, asking the model…")
+                        .font(.caption)
                         .foregroundStyle(.secondary)
                 }
-            case .success:
-                Label("Uploaded — analysis is running on the backend", systemImage: "checkmark.circle.fill")
-                    .font(.footnote)
-                    .foregroundStyle(Theme.mint)
-            case .partial(let message):
-                Label(message, systemImage: "exclamationmark.triangle.fill")
-                    .font(.footnote)
-                    .foregroundStyle(.orange)
-            case .failed(let message):
-                VStack(alignment: .leading, spacing: 8) {
-                    Label(message, systemImage: "xmark.circle.fill")
-                        .font(.footnote)
-                        .foregroundStyle(Theme.coral)
-                    Button("Retry upload") {
-                        Task { await sessionManager.uploadSession(session, apiClient: apiClient) }
-                    }
-                    .buttonStyle(SoftButtonStyle())
+            } else {
+                Button(hasAnalysis ? "Analyze again" : "Analyze this night") {
+                    Task { await analyze(session) }
                 }
+                .buttonStyle(PrimaryButtonStyle())
+                .disabled(sessionManager.analyzingSessionID != nil)
+            }
+
+            if let analysisError {
+                Text(analysisError)
+                    .font(.footnote)
+                    .foregroundStyle(Theme.coral)
             }
         }
         .card()
     }
 
-    /// Only the states that block a decision are closable; a running upload is not.
-    private var canDismissUpload: Bool {
-        switch sessionManager.uploadStatus {
-        case .failed, .partial: return true
-        default: return false
+    private func analyze(_ session: SleepSession) async {
+        analysisError = nil
+        do {
+            _ = try await sessionManager.analyzeSession(session)
+        } catch {
+            analysisError = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
         }
-    }
-
-    private var uploadTitle: String {
-        if case .failed = sessionManager.uploadStatus { return "Upload failed" }
-        if case .partial = sessionManager.uploadStatus { return "Night uploaded (partial)" }
-        if case .uploading = sessionManager.uploadStatus { return "Sending your night" }
-        if case .success = sessionManager.uploadStatus { return "Night uploaded" }
-        return "Night ready to upload"
     }
 
     // MARK: - Behaviour
