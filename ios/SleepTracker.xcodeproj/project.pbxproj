@@ -15,6 +15,7 @@
 		146E724CEBF0C323C0C8BC94 /* NightScheduler.swift in Sources */ = {isa = PBXBuildFile; fileRef = AEF1A593393B9BCC5040FFF5 /* NightScheduler.swift */; };
 		166EC1185F2E45BC11C7F11D /* AlarmController.swift in Sources */ = {isa = PBXBuildFile; fileRef = F902A2093B468E4895432DA7 /* AlarmController.swift */; };
 		1735FD49747D086A074D95DF /* MotionTracker.swift in Sources */ = {isa = PBXBuildFile; fileRef = 33502BC68AF9FB2C946EA0A7 /* MotionTracker.swift */; };
+		174E469AA6FD57A22E697FAA /* LocalSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = 518BB3F194F92B81C84D9689 /* LocalSettings.swift */; };
 		1B1CEAE95FEFEC67A6D0BF19 /* AISettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF2E9C7D5A4A54698BB6D6A6 /* AISettingsView.swift */; };
 		1CE71467DBEEF13F0A97EC58 /* AudioClipStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 25FBE736681AC8BAFF25B66E /* AudioClipStore.swift */; };
 		404C9BDC06E4EC93EF66BCB1 /* LLMSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9BE54D854A291BEE8D43CEE7 /* LLMSettings.swift */; };
@@ -35,6 +36,7 @@
 		ADC2D5EF61894F53BF0BA045 /* APIClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6FAE6569CFB93B006EF92FD4 /* APIClient.swift */; };
 		B63BDEFFD7B36B441A648B22 /* AudioEventDetector.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7C2ECDCCC0A545DAACF59C16 /* AudioEventDetector.swift */; };
 		B833BC1B25A8F03A0A324067 /* AnalysisEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5FEAE31D49CB7AFEB2C5FC30 /* AnalysisEngine.swift */; };
+		C3FF99357EE0CAC30BF9E77A /* AnalysisStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9092F43954FD3B975CDE6480 /* AnalysisStore.swift */; };
 		C49DD3FDB6B385D57D50698E /* Info 3.plist in Resources */ = {isa = PBXBuildFile; fileRef = DB6C2834D5AEE72D4163E649 /* Info 3.plist */; };
 		D1BC1270111E9C0B98B43EB5 /* Starfield.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA71CD32D273926BB915D523 /* Starfield.swift */; };
 		D6E453652DA2B7EEF6E64998 /* RecordingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 142AFA1ACC003CC57E51FCA2 /* RecordingView.swift */; };
@@ -61,6 +63,7 @@
 		3DF1963E124CE8A5FBD94C9D /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		436CE5AD2ED2008775833DEE /* SpeechTranscriber.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpeechTranscriber.swift; sourceTree = "<group>"; };
 		4A8C896EF154D4B27300B80D /* ProviderClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProviderClient.swift; sourceTree = "<group>"; };
+		518BB3F194F92B81C84D9689 /* LocalSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalSettings.swift; sourceTree = "<group>"; };
 		5C42C900E59EF91EC484E766 /* ClipPlayer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClipPlayer.swift; sourceTree = "<group>"; };
 		5D317B5D5C74E404EDE12F20 /* NoiseFloorEstimator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NoiseFloorEstimator.swift; sourceTree = "<group>"; };
 		5FEAE31D49CB7AFEB2C5FC30 /* AnalysisEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AnalysisEngine.swift; sourceTree = "<group>"; };
@@ -71,6 +74,7 @@
 		6FAE6569CFB93B006EF92FD4 /* APIClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = APIClient.swift; sourceTree = "<group>"; };
 		7C2ECDCCC0A545DAACF59C16 /* AudioEventDetector.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AudioEventDetector.swift; sourceTree = "<group>"; };
 		7FC5F0B7CC65F6848B7AF5D3 /* PrivacyView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PrivacyView.swift; sourceTree = "<group>"; };
+		9092F43954FD3B975CDE6480 /* AnalysisStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AnalysisStore.swift; sourceTree = "<group>"; };
 		977CB5B55FA66AD0C8E0BA6A /* APIClient+AI.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "APIClient+AI.swift"; sourceTree = "<group>"; };
 		9BE54D854A291BEE8D43CEE7 /* LLMSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LLMSettings.swift; sourceTree = "<group>"; };
 		AD70CC9DACE5D822EA1CFCA2 /* AudioSessionController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AudioSessionController.swift; sourceTree = "<group>"; };
@@ -119,6 +123,7 @@
 			children = (
 				F902A2093B468E4895432DA7 /* AlarmController.swift */,
 				5FEAE31D49CB7AFEB2C5FC30 /* AnalysisEngine.swift */,
+				9092F43954FD3B975CDE6480 /* AnalysisStore.swift */,
 				6FAE6569CFB93B006EF92FD4 /* APIClient.swift */,
 				977CB5B55FA66AD0C8E0BA6A /* APIClient+AI.swift */,
 				B29C61B161E7C4D2477920C9 /* ArmingPolicy.swift */,
@@ -132,6 +137,7 @@
 				CC1E67AB0B21E57BD8967BE6 /* EventEconomy.swift */,
 				D09046D58C01D70F9E419307 /* KeychainHelper.swift */,
 				9BE54D854A291BEE8D43CEE7 /* LLMSettings.swift */,
+				518BB3F194F92B81C84D9689 /* LocalSettings.swift */,
 				33502BC68AF9FB2C946EA0A7 /* MotionTracker.swift */,
 				AEF1A593393B9BCC5040FFF5 /* NightScheduler.swift */,
 				5D317B5D5C74E404EDE12F20 /* NoiseFloorEstimator.swift */,
@@ -255,6 +261,7 @@
 				ADC2D5EF61894F53BF0BA045 /* APIClient.swift in Sources */,
 				166EC1185F2E45BC11C7F11D /* AlarmController.swift in Sources */,
 				B833BC1B25A8F03A0A324067 /* AnalysisEngine.swift in Sources */,
+				C3FF99357EE0CAC30BF9E77A /* AnalysisStore.swift in Sources */,
 				9662F3B81E3236D0A98FCB4C /* ArmSafetyNet.swift in Sources */,
 				68080760DCBA69833DB0DFE1 /* ArmingPolicy.swift in Sources */,
 				1CE71467DBEEF13F0A97EC58 /* AudioClipStore.swift in Sources */,
@@ -269,6 +276,7 @@
 				E2BFDAF01CC25E6C2B9022DB /* HistoryView.swift in Sources */,
 				983C6D2CBCBA683D94E44BBC /* KeychainHelper.swift in Sources */,
 				404C9BDC06E4EC93EF66BCB1 /* LLMSettings.swift in Sources */,
+				174E469AA6FD57A22E697FAA /* LocalSettings.swift in Sources */,
 				1735FD49747D086A074D95DF /* MotionTracker.swift in Sources */,
 				146E724CEBF0C323C0C8BC94 /* NightScheduler.swift in Sources */,
 				0BFDE33BA2328934900CC08E /* NoiseFloorEstimator.swift in Sources */,

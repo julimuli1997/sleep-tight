@@ -328,6 +328,57 @@ final class SleepSessionManager: ObservableObject {
         refreshMicrophonePermission()
     }
 
+    /// On-demand analysis: local enrichment (metrics + transcript), one provider call,
+    /// strict validation, stored next to the clips. The night is the only thing that
+    /// carries the audio, so enrichment happens first and in place.
+    @discardableResult
+    func analyzeSession(_ session: SleepSession) async throws -> SessionAnalysis {
+        let config = LocalSettings.config()
+        let policy = LocalSettings.policy()
+        guard config.hasKey else {
+            throw ProviderClient.ProviderError.missingKey
+        }
+        let enriched = await AnalysisEngine.enrich(
+            session: session,
+            policy: policy,
+            transcriber: SpeechTranscriber.shared
+        )
+        if let index = savedSessions.firstIndex(where: { $0.id == enriched.id }) {
+            savedSessions[index] = enriched
+            saveSessions()
+        }
+
+        let (analysis, prepared) = try await AnalysisEngine.run(
+            session: enriched,
+            policy: policy,
+            config: config,
+            key: LocalSettings.apiKey()
+        )
+        let payloadJSON = (try? JSONSerialization.data(
+            withJSONObject: prepared.json,
+            options: [.prettyPrinted, .sortedKeys]
+        )).flatMap { String(data: $0, encoding: .utf8) } ?? "{}"
+        AnalysisStore.save(
+            StoredAnalysis(
+                analysis: analysis,
+                payloadJSON: payloadJSON,
+                promptFingerprint: AnalysisStore.fingerprint(payloadJSON: payloadJSON, model: config.model)
+            ),
+            for: enriched.id
+        )
+        if let index = savedSessions.firstIndex(where: { $0.id == enriched.id }) {
+            savedSessions[index].analyzedAt = analysis.createdAt
+            saveSessions()
+        }
+        log.notice("analysed session \(enriched.id.uuidString.prefix(8), privacy: .public)")
+        return analysis
+    }
+
+    /// The stored analysis for a night, if any.
+    func storedAnalysis(for session: SleepSession) -> StoredAnalysis? {
+        AnalysisStore.load(for: session.id)
+    }
+
     /// Dismiss a failed or partial upload notice. The night itself is untouched:
     /// it is still in `savedSessions` (and therefore in History) and still local.
     func clearUploadStatus() {

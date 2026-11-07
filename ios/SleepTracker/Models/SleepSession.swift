@@ -47,6 +47,9 @@ struct SleepSession: Identifiable, Codable {
     /// Diagnostics for the armed path: when the night was armed, if it was. Never
     /// sent to the backend — arming is none of the server's business.
     var armedAt: Date?
+    /// When this night was analysed on the phone. Cheap enough for a list badge; the
+    /// analysis itself lives in `AnalysisStore`, not in this file.
+    var analyzedAt: Date?
 
 
     init(

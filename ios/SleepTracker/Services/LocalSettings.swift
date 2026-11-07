@@ -1,0 +1,99 @@
+import Foundation
+
+/// All settings that used to live on the server: provider, model, base URL and the
+/// six data-sharing switches. The key is the only secret and stays in the Keychain.
+enum LocalSettings {
+    private static let configKey = "provider.config"
+    private static let policyKey = "privacy.policy"
+
+    /// Defaults are the provider this project actually ran against, so a fresh
+    /// install works as soon as the key is pasted. Nothing is hidden: the sheet shows
+    /// the base URL and the model.
+    static var defaultConfig: LLMConfig {
+        LLMConfig(
+            provider: "custom",
+            model: "deepseek-v4.1-flash",
+            baseURL: "https://ollama.com/v1",
+            hasKey: KeychainHelper.loadProviderKey() != nil,
+            keyHint: nil
+        )
+    }
+
+    static func config() -> LLMConfig {
+        var config: LLMConfig
+        if let data = UserDefaults.standard.data(forKey: configKey),
+           let stored = try? JSONDecoder().decode(LLMConfig.self, from: data) {
+            config = stored
+        } else {
+            config = defaultConfig
+        }
+        let key = KeychainHelper.loadProviderKey()
+        config.hasKey = key != nil
+        config.keyHint = key.map { lastFour($0) }
+        return config
+    }
+
+    static func save(_ config: LLMConfig) {
+        var copy = config
+        copy.hasKey = false
+        copy.keyHint = nil
+        guard let data = try? JSONEncoder().encode(copy) else { return }
+        UserDefaults.standard.set(data, forKey: configKey)
+    }
+
+    static func apiKey() -> String? {
+        let key = KeychainHelper.loadProviderKey()?.trimmingCharacters(in: .whitespacesAndNewlines)
+        return (key?.isEmpty ?? true) ? nil : key
+    }
+
+    static func saveKey(_ key: String) {
+        let trimmed = key.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.isEmpty {
+            KeychainHelper.deleteProviderKey()
+        } else {
+            KeychainHelper.saveProviderKey(trimmed)
+        }
+    }
+
+    /// Sharing switches. Defaults match the retired server's policy: everything on,
+    /// times redacted to offsets.
+    static func policy() -> PrivacyPolicy {
+        guard let data = UserDefaults.standard.data(forKey: policyKey),
+              let stored = try? JSONDecoder().decode(PrivacyPolicy.self, from: data) else {
+            return .default
+        }
+        return stored
+    }
+
+    static func save(_ policy: PrivacyPolicy) {
+        guard let data = try? JSONEncoder().encode(policy) else { return }
+        UserDefaults.standard.set(data, forKey: policyKey)
+    }
+
+    /// For the storage row: what this app actually occupies, since nothing is mirrored
+    /// to a server any more.
+    static func storageSummary() -> (clips: Int, clipBytes: Int64, analysisCount: Int) {
+        var clips = 0
+        var bytes: Int64 = 0
+        if let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first {
+            let clipDirectory = base.appendingPathComponent("SleepTracker/Clips", isDirectory: true)
+            if let files = try? FileManager.default.contentsOfDirectory(
+                at: clipDirectory,
+                includingPropertiesForKeys: [.fileSizeKey]
+            ) {
+                for file in files where file.pathExtension == "m4a" {
+                    clips += 1
+                    bytes += Int64((try? file.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0)
+                }
+            }
+            let analysisDirectory = base.appendingPathComponent("SleepTracker/Analysis", isDirectory: true)
+            let analyses = (try? FileManager.default.contentsOfDirectory(atPath: analysisDirectory.path))?.count ?? 0
+            return (clips, bytes, analyses)
+        }
+        return (0, 0, 0)
+    }
+
+    private static func lastFour(_ key: String) -> String {
+        key.count <= 4 ? "••••" : String(key.suffix(4))
+    }
+}

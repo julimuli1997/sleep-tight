@@ -10,7 +10,12 @@ struct AnalysisFinding: Codable, Equatable {
     var label: String
     var detail: String
     var confidence: Double
+    /// As cited by the model: 1-based indices into the payload it received.
     var eventIDs: [Int]
+    /// The same citations as local event ids, so a finding can open its clip (or, once
+    /// the audio is gone, its transcript). Nil only for analyses stored before this
+    /// mapping existed.
+    var localEventIDs: [UUID]?
 }
 
 /// The stored result of one on-demand analysis.
@@ -116,8 +121,13 @@ enum AnalysisEngine {
                 jsonMode: true
             )
             do {
-                let analysis = try parse(reply.text, allowed: Set(prepared.eventIDMap.keys),
+                var analysis = try parse(reply.text, allowed: Set(prepared.eventIDMap.keys),
                                          model: config.model)
+                analysis.findings = analysis.findings.map { finding in
+                    var copy = finding
+                    copy.localEventIDs = finding.eventIDs.compactMap { prepared.eventIDMap[$0] }
+                    return copy
+                }
                 return (analysis, prepared)
             } catch {
                 lastError = error
