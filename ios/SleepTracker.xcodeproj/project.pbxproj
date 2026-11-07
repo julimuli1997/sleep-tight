@@ -12,7 +12,6 @@
 		0BC8B659AB32831E53FB880E /* PrivacyView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7FC5F0B7CC65F6848B7AF5D3 /* PrivacyView.swift */; };
 		0BFDE33BA2328934900CC08E /* NoiseFloorEstimator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5D317B5D5C74E404EDE12F20 /* NoiseFloorEstimator.swift */; };
 		0C640354A16C8C353CC37394 /* EventEconomy.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC1E67AB0B21E57BD8967BE6 /* EventEconomy.swift */; };
-		121678F6D659093E99403FFF /* LoginView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A83363E68ED7D3DC75B10E3A /* LoginView.swift */; };
 		146E724CEBF0C323C0C8BC94 /* NightScheduler.swift in Sources */ = {isa = PBXBuildFile; fileRef = AEF1A593393B9BCC5040FFF5 /* NightScheduler.swift */; };
 		166EC1185F2E45BC11C7F11D /* AlarmController.swift in Sources */ = {isa = PBXBuildFile; fileRef = F902A2093B468E4895432DA7 /* AlarmController.swift */; };
 		1735FD49747D086A074D95DF /* MotionTracker.swift in Sources */ = {isa = PBXBuildFile; fileRef = 33502BC68AF9FB2C946EA0A7 /* MotionTracker.swift */; };
@@ -69,7 +68,6 @@
 		7FC5F0B7CC65F6848B7AF5D3 /* PrivacyView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PrivacyView.swift; sourceTree = "<group>"; };
 		977CB5B55FA66AD0C8E0BA6A /* APIClient+AI.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "APIClient+AI.swift"; sourceTree = "<group>"; };
 		9BE54D854A291BEE8D43CEE7 /* LLMSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LLMSettings.swift; sourceTree = "<group>"; };
-		A83363E68ED7D3DC75B10E3A /* LoginView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LoginView.swift; sourceTree = "<group>"; };
 		AD70CC9DACE5D822EA1CFCA2 /* AudioSessionController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AudioSessionController.swift; sourceTree = "<group>"; };
 		AEF1A593393B9BCC5040FFF5 /* NightScheduler.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NightScheduler.swift; sourceTree = "<group>"; };
 		AF2E9C7D5A4A54698BB6D6A6 /* AISettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AISettingsView.swift; sourceTree = "<group>"; };
@@ -144,7 +142,6 @@
 				6ACA0B41C9DFEA58B4A66D39 /* ClipPlayerView.swift */,
 				F3F8401191FA365EA9DCC98E /* ContentView.swift */,
 				6069E58ECC05BDA94D4960EC /* HistoryView.swift */,
-				A83363E68ED7D3DC75B10E3A /* LoginView.swift */,
 				7FC5F0B7CC65F6848B7AF5D3 /* PrivacyView.swift */,
 				142AFA1ACC003CC57E51FCA2 /* RecordingView.swift */,
 				1E2BF634CC48BBFD5B26087E /* ScheduleSheet.swift */,
@@ -261,7 +258,6 @@
 				E2BFDAF01CC25E6C2B9022DB /* HistoryView.swift in Sources */,
 				983C6D2CBCBA683D94E44BBC /* KeychainHelper.swift in Sources */,
 				404C9BDC06E4EC93EF66BCB1 /* LLMSettings.swift in Sources */,
-				121678F6D659093E99403FFF /* LoginView.swift in Sources */,
 				1735FD49747D086A074D95DF /* MotionTracker.swift in Sources */,
 				146E724CEBF0C323C0C8BC94 /* NightScheduler.swift in Sources */,
 				0BFDE33BA2328934900CC08E /* NoiseFloorEstimator.swift in Sources */,

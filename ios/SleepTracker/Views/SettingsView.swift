@@ -1,12 +1,11 @@
 import SwiftUI
 
+/// Local settings only. The backend's URL field and the account section are gone
+/// with the backend: the app has no server to point at and no account to hold.
 struct SettingsView: View {
-    @EnvironmentObject var apiClient: APIClient
     @EnvironmentObject var sessionManager: SleepSessionManager
-    @State private var apiURL = ""
-    @State private var showSavedAlert = false
 
-    /// The whole settings surface of the feature: one switch and one time.
+    /// The whole settings surface of the feature: one switch.
     private var armingToggle: Binding<Bool> {
         Binding(
             get: { sessionManager.armingEnabled },
@@ -30,18 +29,6 @@ struct SettingsView: View {
                             .listRowInsets(EdgeInsets(top: 4, leading: 20, bottom: 10, trailing: 20))
                     }
 
-                    Section("Backend") {
-                        TextField("API URL", text: $apiURL)
-                            .autocorrectionDisabled()
-                            .textInputAutocapitalization(.never)
-                            .keyboardType(.URL)
-                            .onAppear { apiURL = apiClient.apiBaseURL }
-                        Button("Save URL") {
-                            apiClient.updateAPIURL(apiURL)
-                            showSavedAlert = true
-                        }
-                    }
-
                     Section {
                         Toggle("Scheduled nights", isOn: armingToggle)
                     } header: {
@@ -52,26 +39,11 @@ struct SettingsView: View {
                              : "Off: tapping the moon starts recording immediately, exactly as before.")
                     }
 
-                    Section("Account") {
-                        LabeledContent("Status", value: apiClient.isAuthenticated ? "Authenticated" : "Not logged in")
-                        if apiClient.isAuthenticated {
-                            Button("Logout", role: .destructive) { apiClient.logout() }
-                        }
-                    }
-
-                    Section {
-                        NavigationLink { AISettingsView() } label: { Label("AI model & API key", systemImage: "sparkles") }
-                        NavigationLink { PrivacyView(policy: .default) { _ in } } label: { Label("What gets sent", systemImage: "hand.raised") }
-                    } header: {
-                        Text("Intelligence")
-                    } footer: {
-                        Text("Bring your own model. The request goes from your backend to your provider — nothing else is involved.")
-                    }
-
                     Section("About") {
                         LabeledContent("Audio detection", value: "Event-based")
                         LabeledContent("Sample rate", value: "16 kHz mono")
                         LabeledContent("Clip duration", value: "30s per event")
+                        LabeledContent("Where it stays", value: "This iPhone")
                     }
                 }
                 .scrollContentBackground(.hidden)
@@ -79,11 +51,6 @@ struct SettingsView: View {
             .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.inline)
             .tint(Theme.indigo)
-            .alert("Saved", isPresented: $showSavedAlert) {
-                Button("OK", role: .cancel) {}
-            } message: {
-                Text("Backend URL updated")
-            }
         }
     }
 
@@ -103,7 +70,7 @@ struct SettingsView: View {
             VStack(alignment: .leading, spacing: 3) {
                 Text("Sleep Tight")
                     .font(.system(.headline, design: .rounded))
-                Text("Self-hosted sleep analysis")
+                Text("On-device sleep analysis")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
