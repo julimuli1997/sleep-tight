@@ -327,9 +327,12 @@ cmd_device() {
     local line; line="$(physical_devices 2>/dev/null | head -1)"
     local udid; udid="$(printf '%s' "${line:-}" | cut -f1)"
     local tunnel; tunnel="$(printf '%s' "${line:-}" | cut -f6)"
-    if [[ -z "$udid" ]] || { [[ -n "$tunnel" && "$tunnel" != "connected" ]]; }; then
+    # Only "unavailable" is fatal: that is the device being gone. "disconnected" just
+    # means no tunnel stands open right now, and xcodebuild/devicectl open one on
+    # demand — treating it as an error blocked a perfectly installable locked phone.
+    if [[ -z "$udid" ]] || [[ "$tunnel" == "unavailable" ]]; then
         if [[ -n "$udid" ]]; then
-            warn "the iPhone is paired but not reachable (tunnel: $tunnel) — unlock it and re-seat the cable"
+            warn "the iPhone is paired but unavailable (tunnel: $tunnel) — unlock it and re-seat the cable"
         else
             warn "no iPhone found"
         fi
