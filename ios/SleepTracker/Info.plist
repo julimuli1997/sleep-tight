@@ -19,9 +19,9 @@
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
-	<string>0.1.0</string>
+	<string>0.2.0</string>
 	<key>CFBundleVersion</key>
-	<string>1</string>
+	<string>2</string>
 	<key>NSAlarmKitUsageDescription</key>
 	<string>Sleep Tight rings your wake-up alarm and stops the recording when you dismiss it.</string>
 	<key>NSAppTransportSecurity</key>
@@ -30,7 +30,7 @@
 		<true/>
 	</dict>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>Sleep Tight uploads recordings to your own backend on the local network.</string>
+	<string>Sleep Tight reaches a model provider you configure, including an Ollama server on your own network. Recordings are never uploaded.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Sleep Tight needs microphone access to detect snoring, talking, and breathing events while you sleep.</string>
 	<key>NSMotionUsageDescription</key>

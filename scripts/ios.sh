@@ -56,6 +56,8 @@ usage: scripts/ios.sh <command> [options]
   device            build + install + launch on the connected iPhone
   console           attach to the running app's output (ctrl-c to detach)
   symbols           verify every SF Symbol name resolves
+  version [args]    version number: show | bump minor|patch|major | set X.Y.Z
+                    (scripts/version.sh; see docs/versioning.md)
   gen [--force]     regenerate the Xcode project from project.yml
   clean             drop the build cache
 
@@ -172,12 +174,19 @@ for device in data.get("result", {}).get("devices", []):
     hardware = device.get("hardwareProperties", {}) or {}
     if hardware.get("reality") != "physical":
         continue
+    # A Mac is "physical" too, and "Designed for iPad" makes it a legal build
+    # destination — which is how a disconnected iPhone turns into
+    # "My Mac's macOS platform doesn't match SleepTracker.app's supported platforms"
+    # instead of "no iPhone found". Only iOS-family hardware counts here.
+    if hardware.get("deviceType") not in ("iPhone", "iPad"):
+        continue
     print("\t".join([
         device.get("identifier", "?"),
         props.get("name", "?"),
         props.get("osVersionNumber", "?"),
         props.get("developerModeStatus", "unknown"),
-        conn.get("transportType", "?"),
+        conn.get("transportType") or "?",
+        conn.get("tunnelState") or "unknown",
     ]))
 PY
     rm -f "$out"
@@ -196,6 +205,20 @@ cmd_doctor() {
     printf '  xcode        %s\n' "$(xcodebuild -version 2>/dev/null | head -1)"
     printf '  xcodegen     %s\n' "$(xcodegen --version 2>/dev/null | head -1)"
     printf '  derivedData  %s (%s)\n' "$DERIVED" "${derived_size:-empty}"
+    echo
+
+    log "version"
+    if [[ -x "$REPO_ROOT/scripts/version.sh" ]]; then
+        # Same check version.sh does: a hand-edited project.yml is exactly how the
+        # About row and the shipped build drift apart without anybody noticing.
+        if "$REPO_ROOT/scripts/version.sh" check >/dev/null 2>&1; then
+            ok "VERSION $(cat "$REPO_ROOT/VERSION") matches project.yml"
+        else
+            warn "$("$REPO_ROOT/scripts/version.sh" check 2>&1 | sed 's/^error //')"
+        fi
+    else
+        warn "scripts/version.sh missing — the app cannot report its own version"
+    fi
     echo
 
     log "code signing"
@@ -301,9 +324,15 @@ cmd_run() {
 
 cmd_device() {
     gen_if_needed
-    local udid; udid="$(physical_device_udid || true)"
-    if [[ -z "$udid" ]]; then
-        warn "no iPhone found"
+    local line; line="$(physical_devices 2>/dev/null | head -1)"
+    local udid; udid="$(printf '%s' "${line:-}" | cut -f1)"
+    local tunnel; tunnel="$(printf '%s' "${line:-}" | cut -f6)"
+    if [[ -z "$udid" ]] || { [[ -n "$tunnel" && "$tunnel" != "connected" ]]; }; then
+        if [[ -n "$udid" ]]; then
+            warn "the iPhone is paired but not reachable (tunnel: $tunnel) — unlock it and re-seat the cable"
+        else
+            warn "no iPhone found"
+        fi
         cat <<'CHECK' >&2
      1. plug the iPhone in with a cable (wireless pairing is not enough for install)
      2. unlock it and tap "Trust" on the phone, then enter the passcode
@@ -394,6 +423,9 @@ case "${1:-help}" in
     device)  cmd_device ;;
     console) cmd_console ;;
     symbols) cmd_symbols ;;
+    version) shift
+             if [[ $# -eq 0 ]]; then "$REPO_ROOT/scripts/version.sh" show
+             else "$REPO_ROOT/scripts/version.sh" "$@"; fi ;;
     clean)   cmd_clean ;;
     -h|--help|help) usage ;;
     *) die "unknown command '$1' — try: scripts/ios.sh help" ;;

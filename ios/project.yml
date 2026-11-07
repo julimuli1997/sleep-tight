@@ -24,8 +24,8 @@ targets:
       path: SleepTracker/Info.plist
       properties:
         CFBundleDisplayName: Sleep Tight
-        CFBundleShortVersionString: "0.1.0"
-        CFBundleVersion: "1"
+        CFBundleShortVersionString: "0.2.0"
+        CFBundleVersion: "2"
         UILaunchScreen:
           UIColorName: ""
         UIBackgroundModes:
@@ -43,7 +43,7 @@ targets:
         # Ollama on the LAN keeps working.
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true
-        NSLocalNetworkUsageDescription: "Sleep Tight uploads recordings to your own backend on the local network."
+        NSLocalNetworkUsageDescription: "Sleep Tight reaches a model provider you configure, including an Ollama server on your own network. Recordings are never uploaded."
         UIRequiresFullScreen: true
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait

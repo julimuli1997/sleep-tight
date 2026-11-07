@@ -18,6 +18,7 @@
 		174E469AA6FD57A22E697FAA /* LocalSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = 518BB3F194F92B81C84D9689 /* LocalSettings.swift */; };
 		1B1CEAE95FEFEC67A6D0BF19 /* AISettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF2E9C7D5A4A54698BB6D6A6 /* AISettingsView.swift */; };
 		1CE71467DBEEF13F0A97EC58 /* AudioClipStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 25FBE736681AC8BAFF25B66E /* AudioClipStore.swift */; };
+		3FEE04E7CB973D9B7A1B959C /* AppVersion.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0EEA54993D961B7C39D29CC6 /* AppVersion.swift */; };
 		404C9BDC06E4EC93EF66BCB1 /* LLMSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9BE54D854A291BEE8D43CEE7 /* LLMSettings.swift */; };
 		622241FCF7F3DCC03C0E257B /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F3F8401191FA365EA9DCC98E /* ContentView.swift */; };
 		68080760DCBA69833DB0DFE1 /* ArmingPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = B29C61B161E7C4D2477920C9 /* ArmingPolicy.swift */; };
@@ -52,6 +53,7 @@
 /* Begin PBXFileReference section */
 		00D40FFED337449235A281FA /* SleepTracker.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = SleepTracker.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		09D57EB69FD9B0EA326AA387 /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
+		0EEA54993D961B7C39D29CC6 /* AppVersion.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppVersion.swift; sourceTree = "<group>"; };
 		109873FCAD3D151AD364D2DD /* SleepSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SleepSession.swift; sourceTree = "<group>"; };
 		142AFA1ACC003CC57E51FCA2 /* RecordingView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecordingView.swift; sourceTree = "<group>"; };
 		19834CF8D029E8BA699262E7 /* PayloadBuilder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PayloadBuilder.swift; sourceTree = "<group>"; };
@@ -125,6 +127,7 @@
 				5FEAE31D49CB7AFEB2C5FC30 /* AnalysisEngine.swift */,
 				DD636928E0975B8D72712D42 /* AnalysisProbe.swift */,
 				9092F43954FD3B975CDE6480 /* AnalysisStore.swift */,
+				0EEA54993D961B7C39D29CC6 /* AppVersion.swift */,
 				B29C61B161E7C4D2477920C9 /* ArmingPolicy.swift */,
 				CE3CC5BA3ABC14B5AA17A72D /* ArmSafetyNet.swift */,
 				25FBE736681AC8BAFF25B66E /* AudioClipStore.swift */,
@@ -261,6 +264,7 @@
 				B833BC1B25A8F03A0A324067 /* AnalysisEngine.swift in Sources */,
 				B52E6DC4EB98D874301C3E02 /* AnalysisProbe.swift in Sources */,
 				C3FF99357EE0CAC30BF9E77A /* AnalysisStore.swift in Sources */,
+				3FEE04E7CB973D9B7A1B959C /* AppVersion.swift in Sources */,
 				9662F3B81E3236D0A98FCB4C /* ArmSafetyNet.swift in Sources */,
 				68080760DCBA69833DB0DFE1 /* ArmingPolicy.swift in Sources */,
 				1CE71467DBEEF13F0A97EC58 /* AudioClipStore.swift in Sources */,

@@ -97,7 +97,7 @@ struct SettingsView: View {
 
             Spacer(minLength: 8)
 
-            Text("0.1.0")
+            Text(AppVersion.display)
                 .font(.caption.monospacedDigit())
                 .foregroundStyle(.tertiary)
         }
