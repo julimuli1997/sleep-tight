@@ -41,12 +41,27 @@ Weekday and weekend windows are stored separately (Mon–Fri vs Sat–Sun) and t
 **night's start** decides which applies: arming on Friday evening for Saturday
 01:00 uses the weekend window. A window may wrap midnight (23:00 → 07:00).
 
+Which night a plan describes is decided in `ArmingPolicy.resolve`, in this order:
+
+1. **A night that is already open** (`start <= now < until`) — you went to bed
+   late. The plan's `start` is *now* (capture can open no earlier), the hard stop
+   stays that night's `until`, and the alarm falls away if its moment has already
+   passed. Jumping to tomorrow's night here was a bug: arming at 03:07 for a
+   03:00–09:00 weekend window produced Monday's Mon–Fri window and its alarm.
+2. **The next night** — the earliest start of the two groups, where the group must
+   be the one that start's own weekday selects. Both start times are candidates on
+   purpose: a probe on a fixed clock time (the old `01:00`) picks the wrong group
+   for every user whose own start is later.
+
 `NightPlan` resolves arm time, start, end, alarm and the calibration wake once, at
 arm time — after that nothing is recomputed, which is what makes DST irrelevant.
 
 The UI: a star in the Sleep toolbar opens `ScheduleSheet` (window per group, alarm
 toggle and time, arm/disarm, preview of the resolved night). Settings keeps only
-the master switch; the times live with the window.
+the master switch; the times live with the window. The sheet renders the same
+`resolve` call the arm path uses and marks the group the next night belongs to
+("Weekend · tonight"), because two identical-looking sections made "I set 10:00 on
+the weekend" land in the wrong group.
 
 ## 3. Modularity: one seam, not a scattered flag
 
@@ -174,8 +189,9 @@ and testable before any user can arm a night.
 
 | Item | State |
 | --- | --- |
-| `NightWindow` + `NightPlan` (wrap, weekday/weekend, alarm offset) | done — harness `scripts/verify_arming_policy.swift`, 19 checks |
+| `NightWindow` + `NightPlan` (wrap, weekday/weekend, alarm offset, open night) | done — harness `scripts/verify_arming_policy.swift`, 35 checks |
 | `ArmingPolicy` + `ArmingSettings` (pure, Codable, clamped, legacy migration) | done |
+| `ArmingPolicy.resolve` (open night first, then the night two groups' starts decide) | done — verified on device: Sunday 03:11 arming produced the weekend window `03:00–09:00`, not Monday's `03:00–10:00` |
 | `NightScheduler` seam, `ManualScheduler`, `DeadlineScheduler`, factory, kill switch | done |
 | State enum (`idle` / `armed` / `recording`), `armedAt`, capture gate | done |
 | Detector split: `prepareRecording` (paused placeholder) / `beginCapture(captureOpensAt:)` | done |
@@ -204,6 +220,9 @@ and testable before any user can arm a night.
 | 5 | armed, call at 00:55 | re-arm on interruption end, or safety-net notification at 01:03 |
 | 6 | armed, never started, app opened next morning | "last night wasn't recorded" line, not a silent empty night |
 | 7 | feature deleted per §3.5 | app builds, all tests pass, no dead state in the model |
+| 8 | weekend window 03:00–09:00, alarm armed at 02:30 on a Sunday | plan starts 03:00 and stops 09:00 (weekend), not Monday's Mon–Fri window |
+| 9 | same windows, armed at 03:07 (night already open) | captures the rest of that night, hard stop today 09:00, alarm 08:59 — not tomorrow's night |
+| 10 | alarm lead 0 stored | clamped to 1 min; a lead of zero would coincide with the hard stop and silently mean no alarm |
 
 ## 7. Failure modes the modularity changes
 

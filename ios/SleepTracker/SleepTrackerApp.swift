@@ -8,6 +8,10 @@ struct SleepTrackerApp: App {
         // Diagnostic only: `-alarm.probe YES` schedules a real alarm and writes the
         // outcome to Documents/alarm-probe.log. Does nothing without the flag.
         AlarmController.shared.runProbeIfRequested()
+        // `-alarm.cancel YES` removes every pending alarm of this app. The alarm is
+        // registered with the system and outlives the process, so this is the only
+        // way to take back a stray one (a test run, or a force-quit while armed).
+        AlarmController.shared.cancelAllIfRequested()
     }
 
     var body: some Scene {

@@ -12,43 +12,41 @@ struct ScheduleSheet: View {
     private var policy: ArmingPolicy { sessionManager.policy }
     private var isArmed: Bool { sessionManager.armedPlan != nil }
 
+    /// The plan the arm button will use.
+    ///
+    /// One resolution for the header, the group marking and the alarm row. The sheet
+    /// used to re-derive the window with its own probe, so it could promise a
+    /// different night than the scheduler then got.
+    private var resolved: NightPlan? {
+        policy.resolve(after: Date(), alarmLead: ArmingSettings.alarmLeadOverride)
+    }
+
     /// The window that actually governs the coming night. Both groups are editable
-    /// below, but this is the one that will be used — the sheet used to default to
-    /// the weekday group, so editing it while a weekend window applied looked like
-    /// the app ignored the change (it kept showing 01:00–07:00).
+    /// below, but this is the one that will be used — decided by the *start* of the
+    /// night, so arming at 03:07 still names the night being slept in instead of
+    /// tomorrow's.
     private var tonightWindow: NightWindow {
-        let now = Date()
-        let calendar = Calendar.current
-        let weekday = calendar.component(.weekday, from: now)
-        let isWeekend = weekday == 1 || weekday == 7
-        if isWeekend {
-            // If it's weekend and the start time hasn't passed yet, use today’s window,
-            // otherwise fall back to the original logic.
-            if let todayStart = NightWindow.default.start(after: now),
-               calendar.isDate(now, inSameDayAs: todayStart) {
-                return policy.window(forStartOn: todayStart)
-            }
-        }
-        guard let start = NightWindow.default.start(after: now) else { return policy.weekdayWindow }
-        return policy.window(forStartOn: start)
+        resolved?.window ?? policy.weekdayWindow
     }
 
     /// Resolved from-to for tonight, so the sheet never shows a constant.
     ///
-    /// Built from the *resolved* start and end rather than from today's clock
-    /// readings: with a window that wraps midnight, "today at 07:00" is before the
-    /// start and the alarm would silently disappear.
+    /// Named by the morning the night ends on: the night that begins late on the 7th
+    /// is talked about as the morning of the 8th. Built from the resolved plan, never
+    /// from today's clock readings — with a window that wraps midnight, "today at
+    /// 07:00" is before the start and the alarm would silently disappear.
     private var tonightText: String {
-        guard let start = tonightWindow.start(after: Date()),
-              let end = tonightWindow.end(startingAt: start)
-        else { return "" }
+        guard let plan = resolved else { return "No night resolved — start and end must differ." }
         let day = DateFormatter()
         day.dateFormat = "EEE d. MMM"
         let clock = DateFormatter()
         clock.timeStyle = .short
         clock.dateStyle = .none
-        var text = "\(day.string(from: start)) · \(tonightWindow.startLabel)–\(tonightWindow.endLabel)"
-        if policy.alarmEnabled, let alarm = policy.alarmDate(start: start, end: end) {
+        var text = "\(day.string(from: plan.end)) · \(plan.window.startLabel)–\(plan.window.endLabel)"
+        if plan.inProgress {
+            text += " · in progress"
+        }
+        if let alarm = plan.alarm {
             text += " · alarm \(clock.string(from: alarm))"
         }
         return text
@@ -66,14 +64,22 @@ struct ScheduleSheet: View {
                     Text("Until is the hard stop: recording ends there even if the alarm was missed or snoozed. Start after end means the window runs past midnight.")
                 }
 
-                Section("Mon–Fri") {
+                Section {
                     DatePicker("From", selection: windowStartBinding(.weekday), displayedComponents: .hourAndMinute)
                     DatePicker("Until", selection: windowEndBinding(.weekday), displayedComponents: .hourAndMinute)
+                } header: {
+                    Text(governsTonight(.weekday) ? "Mon–Fri · tonight" : "Mon–Fri")
+                } footer: {
+                    Text(groupFooter(.weekday))
                 }
 
-                Section("Weekend") {
+                Section {
                     DatePicker("From", selection: windowStartBinding(.weekend), displayedComponents: .hourAndMinute)
                     DatePicker("Until", selection: windowEndBinding(.weekend), displayedComponents: .hourAndMinute)
+                } header: {
+                    Text(governsTonight(.weekend) ? "Weekend · tonight" : "Weekend")
+                } footer: {
+                    Text(groupFooter(.weekend))
                 }
 
                 Section {
@@ -84,9 +90,7 @@ struct ScheduleSheet: View {
                 } header: {
                     Text("Wake-up")
                 } footer: {
-                    Text(policy.alarmEnabled
-                         ? "Rings \(policy.alarmLeadMinutes) min before the window closes. Dismissing it stops the night; snoozing does not."
-                         : "No alarm: the night runs until the window closes.")
+                    Text(alarmFooter)
                 }
 
                 Section {
@@ -139,6 +143,35 @@ struct ScheduleSheet: View {
         return text
     }
 
+    /// Which group the next night belongs to. Both groups stay editable; this is what
+    /// makes "I changed the weekend window and nothing happened" impossible to miss.
+    private func governsTonight(_ group: Group) -> Bool {
+        tonightWindow == window(group)
+    }
+
+    private func groupFooter(_ group: Group) -> String {
+        guard governsTonight(group) else {
+            return group == .weekday
+                ? "Not tonight: the next night starts on a weekend day."
+                : "Not tonight: the next night starts on a Mon–Fri day."
+        }
+        return "The next night uses this window."
+    }
+
+    private var alarmFooter: String {
+        guard policy.alarmEnabled else {
+            return "No alarm: the night runs until the window closes."
+        }
+        guard let plan = resolved else { return "No night resolved." }
+        guard plan.alarm != nil else {
+            if plan.inProgress {
+                return "This night is already running — its alarm moment has passed. The hard stop still ends it."
+            }
+            return "No alarm for this night: \(policy.alarmLeadMinutes) min before the stop is not inside the window."
+        }
+        return "Rings \(policy.alarmLeadMinutes) min before the window closes, for both windows. Dismissing it stops the night; snoozing does not."
+    }
+
     // MARK: - Bindings (all of them write through applyPolicy)
 
     private enum Group {
@@ -173,9 +206,12 @@ struct ScheduleSheet: View {
                 // Stored as a lead before the hard stop, so moving the window moves
                 // the alarm with it instead of leaving it behind.
                 let end = date(hour: tonightWindow.endHour, minute: tonightWindow.endMinute)
-                let lead = Int(end.timeIntervalSince(chosen) / 60)
+                let lead = Int((end.timeIntervalSince(chosen) / 60).rounded())
                 var updated = policy
-                updated.alarmLeadMinutes = min(max(lead, 0), 240)
+                // At least one minute: the hard stop fires at the window's end and
+                // would cancel an alarm scheduled for that same instant, so a lead of
+                // zero means no wake-up at all.
+                updated.alarmLeadMinutes = min(max(lead, 1), 240)
                 sessionManager.applyPolicy(updated)
             }
         )

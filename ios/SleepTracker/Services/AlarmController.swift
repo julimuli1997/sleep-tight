@@ -170,6 +170,29 @@ final class AlarmController {
 
     // MARK: - Probe (diagnostics, never part of the product path)
 
+    /// `-alarm.cancel YES`: removes every pending alarm of this app on launch.
+    ///
+    /// The alarm lives in the system, not in this process — `cancel()` needs the id
+    /// that only the scheduling run had. So a stray alarm (a test, or a force-quit
+    /// while armed, or a reboot) would otherwise ring into a night nobody records and
+    /// could not be taken back from outside the app.
+    func cancelAllIfRequested() {
+        guard UserDefaults.standard.bool(forKey: "alarm.cancel") else { return }
+        guard #available(iOS 26.0, *) else { return }
+        Task { [weak self] in
+            do {
+                let alarms = try AlarmManager.shared.alarms
+                for alarm in alarms {
+                    try AlarmManager.shared.cancel(id: alarm.id)
+                }
+                self?.alarmID = nil
+                AlarmProbeLog.write("cancelled \(alarms.count) alarm(s)")
+            } catch {
+                AlarmProbeLog.write("cancel all failed: \(error.localizedDescription)")
+            }
+        }
+    }
+
     /// `-alarm.probe YES`: schedules a real alarm a few seconds out and records what
     /// the system did. Answers the one question no document answers for a free Apple
     /// ID profile: is AlarmKit usable here at all?

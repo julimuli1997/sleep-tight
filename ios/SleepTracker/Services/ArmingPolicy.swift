@@ -43,6 +43,21 @@ struct NightWindow: Equatable, Codable {
         return calendar.date(byAdding: .day, value: 1, to: candidate)
     }
 
+    /// The most recent occurrence of `start` at or before `now`.
+    ///
+    /// The mirror of `start(after:)`, and the reason a night that is *already open*
+    /// can be found at all: at 03:07 the night that began at 03:00 is the one being
+    /// slept in, and yesterday's start is the other candidate.
+    func lastStart(onOrBefore now: Date, calendar: Calendar = .current) -> Date? {
+        var components = calendar.dateComponents([.year, .month, .day], from: now)
+        components.hour = min(max(startHour, 0), 23)
+        components.minute = min(max(startMinute, 0), 59)
+        components.second = 0
+        guard let today = calendar.date(from: components) else { return nil }
+        if today <= now { return today }
+        return calendar.date(byAdding: .day, value: -1, to: today)
+    }
+
     /// The hard stop belonging to `start`: same night when it wraps, same day
     /// otherwise. Built from `Calendar`, never from a duration, so "bis 07:00"
     /// stays 07:00 local across a DST change.
@@ -71,6 +86,9 @@ struct NightPlan: Equatable {
     let alarm: Date?
     let wake: Date
     let window: NightWindow
+    /// True when the night had already opened before arming, so `start` is the arm
+    /// time: at 03:07 the user wants the rest of *this* night, not tomorrow's.
+    var inProgress: Bool = false
 }
 
 /// Everything adjustable about arming, in one value type: no timers, no
@@ -105,23 +123,81 @@ struct ArmingPolicy: Equatable, Codable {
         return window.isValid ? window : .default
     }
 
-    /// Resolves the coming night into absolute dates. Called once, at arm time.
-    func plan(after now: Date, calendar: Calendar = .current, alarmLead: TimeInterval? = nil) -> NightPlan? {
-        guard isEnabled else { return nil }
-        // Find the night first, then ask *that* night's weekday for its window.
-        guard let probe = NightWindow.default.start(after: now, calendar: calendar) else { return nil }
-        let window = window(forStartOn: probe, calendar: calendar)
-        guard let start = window.start(after: now, calendar: calendar),
+    /// Resolves the coming night *without* asking whether arming is enabled, so the
+    /// settings sheet can show exactly the numbers the arm path will use.
+    ///
+    /// Two cases, in this order:
+    ///
+    /// 1. **A night that is already open** (`start <= now < end`): arming at 03:07 is
+    ///    going to bed late, not scheduling tomorrow. The plan's `start` is `now`,
+    ///    because that is the first moment capture can open; the hard stop stays the
+    ///    window's end, so the rest of the night is what gets recorded.
+    /// 2. **The next night**: the group is decided by that night's own start, and the
+    ///    start time comes from the window that group selects. Both groups' start
+    ///    times are candidates and the earliest wins — the old probe asked for a
+    ///    fixed 01:00 and therefore answered "Monday" for a Saturday night whenever
+    ///    the user's own start was later than 01:00.
+    func resolve(after now: Date, calendar: Calendar = .current, alarmLead: TimeInterval? = nil) -> NightPlan? {
+        let lead = alarmLead ?? Double(max(alarmLeadMinutes, 0)) * 60
+        if let open = openNight(now: now, calendar: calendar, lead: lead) { return open }
+        guard let (window, start) = nextNight(after: now, calendar: calendar),
               let end = window.end(startingAt: start, calendar: calendar)
         else { return nil }
         return NightPlan(
             armedAt: now,
             start: start,
             end: end,
-            alarm: alarmEnabled ? alarmDate(start: start, end: end, lead: alarmLead) : nil,
+            alarm: alarmEnabled ? alarmDate(start: start, end: end, lead: lead) : nil,
             wake: start.addingTimeInterval(-max(calibrationLead, 0)),
             window: window
         )
+    }
+
+    /// Resolves the coming night. Called once, at arm time.
+    func plan(after now: Date, calendar: Calendar = .current, alarmLead: TimeInterval? = nil) -> NightPlan? {
+        guard isEnabled else { return nil }
+        return resolve(after: now, calendar: calendar, alarmLead: alarmLead)
+    }
+
+    /// The night that has already started but not yet ended, if there is one.
+    ///
+    /// Both groups' most recent start is a candidate; the latest one that is still
+    /// open wins, and it must be the group its own start's weekday selects.
+    private func openNight(now: Date, calendar: Calendar, lead: TimeInterval) -> NightPlan? {
+        var best: (window: NightWindow, start: Date, end: Date)?
+        for group in [weekdayWindow, weekendWindow] {
+            let candidate = group.isValid ? group : .default
+            guard let start = candidate.lastStart(onOrBefore: now, calendar: calendar),
+                  let end = candidate.end(startingAt: start, calendar: calendar),
+                  start <= now, now < end,
+                  window(forStartOn: start, calendar: calendar) == candidate
+            else { continue }
+            if best == nil || start > best!.start { best = (candidate, start, end) }
+        }
+        guard let best else { return nil }
+        return NightPlan(
+            armedAt: now,
+            start: now,
+            end: best.end,
+            alarm: alarmEnabled ? alarmDate(start: now, end: best.end, lead: lead) : nil,
+            wake: now,
+            window: best.window,
+            inProgress: true
+        )
+    }
+
+    /// The next night that has not started yet: the earliest start among the two
+    /// groups, where the group must be the one that start's own weekday selects.
+    private func nextNight(after now: Date, calendar: Calendar) -> (window: NightWindow, start: Date)? {
+        var best: (window: NightWindow, start: Date)?
+        for group in [weekdayWindow, weekendWindow] {
+            let candidate = group.isValid ? group : .default
+            guard let start = candidate.start(after: now, calendar: calendar),
+                  window(forStartOn: start, calendar: calendar) == candidate
+            else { continue }
+            if best == nil || start < best!.start { best = (candidate, start) }
+        }
+        return best
     }
 
     /// The alarm never fires before the start (a 00:30 alarm for a 01:00 night is
@@ -138,7 +214,12 @@ struct ArmingPolicy: Equatable, Codable {
         var copy = self
         copy.weekdayWindow = Self.clamp(weekdayWindow)
         copy.weekendWindow = Self.clamp(weekendWindow)
-        copy.alarmLeadMinutes = min(max(alarmLeadMinutes, 0), 240)
+        // A lead of zero is not "ring at the stop": the hard stop fires at that very
+        // instant and tears the session down, so `alarmDate` correctly refuses it and
+        // the user would get no alarm at all — silently. One minute is the closest
+        // honest alarm, and the window is still open when it rings.
+        let minimumLead = alarmEnabled ? 1 : 0
+        copy.alarmLeadMinutes = min(max(alarmLeadMinutes, minimumLead), 240)
         copy.calibrationLead = min(max(calibrationLead, 0), 600)
         copy.safetyNetDelay = min(max(safetyNetDelay, 30), 3600)
         return copy
