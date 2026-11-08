@@ -17,7 +17,19 @@ struct ScheduleSheet: View {
     /// the weekday group, so editing it while a weekend window applied looked like
     /// the app ignored the change (it kept showing 01:00–07:00).
     private var tonightWindow: NightWindow {
-        guard let start = NightWindow.default.start(after: Date()) else { return policy.weekdayWindow }
+        let now = Date()
+        let calendar = Calendar.current
+        let weekday = calendar.component(.weekday, from: now)
+        let isWeekend = weekday == 1 || weekday == 7
+        if isWeekend {
+            // If it's weekend and the start time hasn't passed yet, use today’s window,
+            // otherwise fall back to the original logic.
+            if let todayStart = NightWindow.default.start(after: now),
+               calendar.isDate(now, inSameDayAs: todayStart) {
+                return policy.window(forStartOn: todayStart)
+            }
+        }
+        guard let start = NightWindow.default.start(after: now) else { return policy.weekdayWindow }
         return policy.window(forStartOn: start)
     }
 
