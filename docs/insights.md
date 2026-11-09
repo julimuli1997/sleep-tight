@@ -161,21 +161,29 @@ at screenshots.
 The whole page fits on a 13-inch iPad simulator, which is how the summary, the
 cross-check card and the explainer were checked in one screenshot.
 
-## Apple Health: read-only, opt-in, and enabled
+## Apple Health: read-only, opt-in, and switched off
 
-The common claim is that HealthKit needs a paid Apple Developer account. **Measured on
-this Mac on 9 Nov 2026, that is not what happens:** `xcodebuild -allowProvisioningUpdates`
-produced an "iOS Team Provisioning Profile" that carries
-`com.apple.developer.healthkit` for team `MGUHXFAC67` (free Apple ID), the signed app
-carries the entitlement, and the build installs and launches on the phone. So the
-capability is wired in and switched on:
+HealthKit needs `com.apple.developer.healthkit`, and a free Apple ID does not grant it.
+**Measured on this Mac:** the signed device build carries only
+`application-identifier`, `com.apple.developer.team-identifier` and `get-task-allow` —
 
-* `ios/project.yml` → `entitlements: path: SleepTight.healthkit.entitlements` and the
-  Info property `SleepTightHealthKitEnabled: true`.
-* `Services/HealthSleepStages.swift` still guards every call with
-  `isEnabledInBuild && HKHealthStore.isHealthDataAvailable()`; if a future profile
-  refuses the capability, set the flag to `false`, drop the entitlements line, and the
-  tab says why instead of failing to build or crashing.
+```bash
+codesign -d --entitlements :- .build/ios/Build/Products/Debug-iphoneos/SleepTracker.app
+```
+
+An earlier version of this file claimed the opposite ("the profile carries it even on a
+free Apple ID"); that claim did not survive the check and is the reason the capability is
+now off rather than "wired in and switched on". The empty
+`ios/SleepTight.healthkit.entitlements` stays in the repo as the placeholder: with a paid
+team it needs `com.apple.developer.healthkit = true`, the `entitlements:` line back in
+`ios/project.yml`, and `SleepTightHealthKitEnabled: true`. Until then:
+
+* `ios/project.yml` has **no** `entitlements:` entry and `SleepTightHealthKitEnabled: false`.
+* `Services/HealthSleepStages.swift` guards every call with
+  `isEnabledInBuild && HKHealthStore.isHealthDataAvailable()`, so nothing reaches HealthKit.
+* The **Cross-check** card says *"Apple Health is compiled in but not enabled in this
+  build: the HealthKit entitlement needs a paid Apple developer account. The chart works
+  without it."* — the feature is honest about its absence instead of hidden.
 
 The tab shows a *Compare with Apple Health* toggle in the **Cross-check** card. Tapping
 it asks for read access once; Apple's stages then appear as thin mint ticks **over** the

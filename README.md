@@ -338,8 +338,9 @@ neben dem Abspielen ein Chartsymbol, das den zitierten Moment springt und markie
 Zwei Fälle, in denen der Chart absichtlich blass bleibt: eine Nacht mit sehr wenig
 Bewegung (dann sind Schlafzyklen unsichtbar, und die App sagt das statt welche zu
 erfinden) und die erste Nacht ohne persönliche Baseline. Die Gegenprobe gegen Apple
-Health ist optional im Karten-Abschnitt *Cross-check* — read-only, und sie braucht eine
-Erlaubnis, die nur du antippen kannst. Siehe `docs/insights.md`.
+Health ist im Karten-Abschnitt *Cross-check* **abgeschaltet**: Die HealthKit-Berechtigung
+gibt es nicht mit einer freien Apple ID, deshalb sagt die Karte das, statt einen Schalter
+zu zeigen, der nichts tut. Siehe `docs/insights.md`.
 
 ---
 

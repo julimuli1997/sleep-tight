@@ -20,20 +20,19 @@ targets:
     platform: iOS
     sources:
       - path: SleepTracker
-    # Apple Health cross-check (optional, opt-in in the UI). Measured on this Mac:
-    # `-allowProvisioningUpdates` produced an "iOS Team Provisioning Profile" that
-    # carries com.apple.developer.healthkit for team MGUHXFAC67, even on a free Apple
-    # ID, and the signed app carries the entitlement. If a future profile refuses it,
-    # remove these two lines, set SleepTightHealthKitEnabled back to false, and the
-    # tab says why the comparison is missing instead of failing to build.
-    entitlements:
-      path: SleepTight.healthkit.entitlements
+    # Apple Health cross-check (optional, opt-in in the UI). `com.apple.developer.healthkit`
+    # is NOT available with a free Apple ID: measured on this Mac, the signed device build
+    # carries only application-identifier / team-identifier / get-task-allow
+    # (`codesign -d --entitlements :- …/SleepTracker.app`), so the capability is switched
+    # off and `HealthSleepStages` never calls HealthKit. With a paid team: add
+    # `entitlements: path: SleepTight.healthkit.entitlements` (with the healthkit key in
+    # that file) and set SleepTightHealthKitEnabled back to true — see docs/insights.md.
     info:
       path: SleepTracker/Info.plist
       properties:
         CFBundleDisplayName: Sleep Tight
-        CFBundleShortVersionString: "0.3.0"
-        CFBundleVersion: "5"
+        CFBundleShortVersionString: "0.3.1"
+        CFBundleVersion: "6"
         UILaunchScreen:
           UIColorName: ""
         UIBackgroundModes:
@@ -47,13 +46,11 @@ targets:
         # this key the request is refused and no transcript is produced.
         NSSpeechRecognitionUsageDescription: "Sleep Tight transcribes your own recordings on this iPhone so only text is sent to the model."
         # Apple Health cross-check: read-only, opt-in in the Insights tab.
-        # The entitlement is wired in project.yml. Measured, not assumed: the
-        # provisioning profile this team gets for the bundle id does carry
-        # com.apple.developer.healthkit, so the device build signs. If a future
-        # profile refuses it, set this to false and remove the entitlements path —
-        # the tab then explains why the comparison is missing.
+        # OFF, because the entitlement cannot be provisioned with a free Apple ID
+        # (measured — see the note on the target above). The code compiles in and the
+        # tab explains why the comparison is missing instead of promising it.
         NSHealthShareUsageDescription: "Sleep Tight can compare its estimated sleep phases with the sleep stages your other devices recorded in Apple Health. Read-only, on this iPhone."
-        SleepTightHealthKitEnabled: true
+        SleepTightHealthKitEnabled: false
         # The only outbound call is the model provider, over HTTPS. Arbitrary loads
         # are gone with the HTTP backend; local networking stays so a self-hosted
         # Ollama on the LAN keeps working.
