@@ -39,8 +39,12 @@ struct RecordingView: View {
                                            level: normalizeLevel(sessionManager.currentLevel)) {
                                     toggleRecording()
                                 }
+                                // Rises slightly as the cloud sinks away from it.
+                                .offset(y: isRecording ? -22 : 0)
+                                .animation(.spring(response: 0.95, dampingFraction: 0.8),
+                                           value: isRecording)
 
-                                MoonClouds(isRecording: isRecording)
+                                MoonClouds()
                                     .padding(.horizontal, -22)   // bleed to the screen edges
                             }
 

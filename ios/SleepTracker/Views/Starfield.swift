@@ -313,9 +313,7 @@ extension NightCloud {
         var mirrored = false
     }
 
-    /// Draws each cloud in turn — rim, body, shade — so the two clouds stay visibly
-    /// separate: the later cloud's outline cuts across the earlier one's body, which
-    /// is exactly what makes an overlap legible.
+    /// Draws each cloud in turn: body, then a shade pass clipped to its silhouette.
     static func drawGroup(into ctx: inout GraphicsContext,
                           clouds: [PlacedCloud],
                           alpha: CGFloat = 1,
@@ -323,8 +321,6 @@ extension NightCloud {
                           glowColor: Color = .white,
                           shade: Color,
                           shadeStrength: CGFloat = 0.34,
-                          outline: Color? = nil,
-                          outlineWidth: CGFloat = 2,
                           tint: Color = .white) {
         for cloud in clouds {
             let index = abs(cloud.shape) % shapes.count
@@ -348,12 +344,6 @@ extension NightCloud {
                 }
             }
 
-            // Rim: the silhouette grown by `outlineWidth`, sitting under the body so
-            // only the outside remains. No union path needed, and no inner edges.
-            if let outline {
-                paint(into: &ctx, color: outline, inflate: outlineWidth)
-            }
-
             let previousOpacity = ctx.opacity
             ctx.opacity = alpha
             ctx.drawLayer { layer in
@@ -375,27 +365,13 @@ extension NightCloud {
     }
 }
 
-/// The cloud bed the moon sits in on the Sleep tab: one cloud silhouette, mirrored
-/// into a symmetric pair that meets in the dip under the moon, parting when a night
-/// starts.
-///
-/// Drawn as a single Canvas so the two halves share one body and one shade pass —
-/// separate layers left a seam down the middle. The slide is driven by an explicit
-/// damped spring on a timeline: SwiftUI's implicit animation does not interpolate a
-/// Canvas's drawing closure, so `withAnimation` would have snapped the clouds out.
+/// The cloud the moon rests on in the Sleep tab. One soft silhouette, no rim,
+/// fixed in place — the moon is the thing that moves when a night starts.
 struct MoonClouds: View {
-    var isRecording: Bool
-
     @Environment(\.colorScheme) private var scheme
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    @State private var from: CGFloat = 0
-    @State private var to: CGFloat = 0
-    @State private var startedAt = Date()
-    @State private var animating = false
-
-    private let slideDuration: Double = 1.05
-
+    /// Dark: white on a night sky, a cool shade under the belly. Light: the sky is
+    /// pale, so the cloud needs a deeper violet shade and a violet halo to read.
     private var shade: Color {
         scheme == .dark
             ? Color(red: 0.72, green: 0.76, blue: 0.96)
@@ -403,68 +379,25 @@ struct MoonClouds: View {
     }
 
     private var shadeStrength: CGFloat { scheme == .dark ? 0.34 : 0.52 }
-
-    /// The rim that keeps the two clouds distinct where they overlap.
-    private var outline: Color {
-        scheme == .dark
-            ? Color(red: 0.60, green: 0.64, blue: 0.94)
-            : Color(red: 0.54, green: 0.57, blue: 0.88)
-    }
     private var glowColor: Color { scheme == .dark ? .white : Color(red: 0.60, green: 0.58, blue: 0.94) }
 
-    /// Under-damped step response, ζ = 0.72, ω = 5: settles in about a second with a
-    /// small, friendly overshoot.
-    private func progress(at date: Date) -> CGFloat {
-        guard animating else { return to }
-        let t = min(max(date.timeIntervalSince(startedAt) / slideDuration, 0), 1)
-        let zeta = 0.72, omega = 5.0
-        let damped = omega * (1 - zeta * zeta).squareRoot()
-        let eased = 1 - exp(-zeta * omega * t) * (cos(damped * t) + (zeta * omega / damped) * sin(damped * t))
-        return from + (to - from) * CGFloat(eased)
-    }
-
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: !animating)) { context in
-            Canvas { ctx, size in
-                let spread = reduceMotion ? to : progress(at: context.date)
-                let w = size.width
-                let h = size.height
-                // Closed bed, as before: the two clouds hug the moon's lower half and
-                // stay touching. They only nudge apart when a night starts.
-                let slide = w * 0.085 * spread
-                let y = h * 0.72
-
-                NightCloud.drawGroup(
-                    into: &ctx,
-                    clouds: [
-                        .init(shape: 0, centre: CGPoint(x: w * 0.36 - slide, y: y),
-                              width: w * 0.60),
-                        .init(shape: 0, centre: CGPoint(x: w * 0.64 + slide, y: y),
-                              width: w * 0.60, mirrored: true),
-                    ],
-                    alpha: 1,
-                    glow: 1,
-                    glowColor: glowColor,
-                    shade: shade,
-                    shadeStrength: shadeStrength,
-                    outline: outline,
-                    outlineWidth: 2.2
-                )
-            }
+        Canvas { ctx, size in
+            NightCloud.drawGroup(
+                into: &ctx,
+                clouds: [
+                    .init(shape: 0,
+                          centre: CGPoint(x: size.width * 0.42, y: size.height * 0.665),
+                          width: size.width * 0.44),
+                ],
+                alpha: 1,
+                glow: 1,
+                glowColor: glowColor,
+                shade: shade,
+                shadeStrength: shadeStrength
+            )
         }
         .frame(height: 380)
-        .onAppear { to = isRecording ? 1 : 0; from = to }
-        .onChange(of: isRecording) { _, recording in
-            from = progress(at: Date())
-            to = recording ? 1 : 0
-            startedAt = Date()
-            animating = !reduceMotion
-        }
-        .task(id: animating) {
-            guard animating else { return }
-            try? await Task.sleep(nanoseconds: UInt64((slideDuration + 0.2) * 1_000_000_000))
-            animating = false
-        }
         .allowsHitTesting(false)
         .accessibilityHidden(true)
     }
