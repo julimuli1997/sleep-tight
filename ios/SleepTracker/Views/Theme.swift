@@ -76,6 +76,24 @@ enum Theme {
     static func shadow(_ scheme: ColorScheme) -> Color {
         scheme == .dark ? Color.black.opacity(0.45) : Color.black.opacity(0.07)
     }
+
+    // MARK: - Sleep phases
+
+    /// Phase hues come from the existing palette: deep = indigo, REM = violet,
+    /// light = gold, awake = coral.
+    ///
+    /// Colour is the *second* encoding. On the hypnogram a phase is identified by its
+    /// band on the axis (and its label), so a reader with colour blindness loses
+    /// nothing but ornament.
+    static func phase(_ phase: SleepPhase) -> Color {
+        switch phase {
+        case .deep: return indigo
+        case .rem: return violet
+        case .light: return goldInk
+        case .awake: return coral
+        case .unknown: return Color.secondary
+        }
+    }
 }
 
 // MARK: - Background

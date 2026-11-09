@@ -166,3 +166,306 @@ private struct SplitMix64: RandomNumberGenerator {
         return z ^ (z >> 31)
     }
 }
+
+/// Flat, hand-cut cumulus after the reference sheet: a wide soft base with two to
+/// five bumps, drawn as ONE silhouette (union path), filled white, given a cool
+/// gradient at the bottom and — at moon scale — a soft halo.
+///
+/// The shapes are the ten from the approved proposal board: wide, tall-left,
+/// small, stacked, lopsided, long-low, chunky, narrow, dip-right, small-tail.
+enum NightCloud {
+    struct Shape {
+        let base: (cx: CGFloat, cy: CGFloat, rx: CGFloat, ry: CGFloat)
+        let bumps: [(x: CGFloat, y: CGFloat, r: CGFloat)]
+    }
+
+    /// All shapes live in the same 200 × 100 reference box.
+    static let shapes: [Shape] = [
+        Shape(base: (100, 76, 84, 19), bumps: [(40, 60, 24), (78, 46, 33), (122, 44, 31), (164, 60, 22)]),
+        Shape(base: (104, 76, 80, 19), bumps: [(54, 40, 40), (106, 58, 28), (152, 66, 18)]),
+        Shape(base: (100, 78, 58, 15), bumps: [(76, 62, 22), (124, 60, 24)]),
+        Shape(base: (100, 78, 76, 18), bumps: [(46, 62, 20), (76, 44, 30), (112, 34, 32), (148, 52, 24), (172, 66, 14)]),
+        Shape(base: (96, 76, 82, 19), bumps: [(40, 64, 20), (74, 54, 26), (118, 42, 36), (166, 56, 24)]),
+        Shape(base: (104, 78, 88, 17), bumps: [(34, 66, 18), (66, 58, 22), (100, 52, 25), (136, 56, 22), (168, 64, 18)]),
+        Shape(base: (100, 74, 82, 21), bumps: [(52, 48, 34), (104, 38, 40), (158, 50, 32)]),
+        Shape(base: (100, 76, 64, 18), bumps: [(74, 44, 34), (112, 38, 36), (146, 56, 24)]),
+        Shape(base: (98, 76, 82, 19), bumps: [(44, 58, 26), (84, 46, 33), (126, 50, 28), (160, 66, 15)]),
+        Shape(base: (96, 78, 62, 15), bumps: [(72, 60, 24), (112, 58, 22), (150, 70, 12)]),
+    ]
+
+    /// Bounding box of a shape in its own 200 × 100 box.
+    private static func bounds(of shape: Shape) -> CGRect {
+        var minX = shape.base.cx - shape.base.rx
+        var maxX = shape.base.cx + shape.base.rx
+        var minY = shape.base.cy - shape.base.ry
+        var maxY = shape.base.cy + shape.base.ry
+        for bump in shape.bumps {
+            minX = min(minX, bump.x - bump.r)
+            maxX = max(maxX, bump.x + bump.r)
+            minY = min(minY, bump.y - bump.r)
+            maxY = max(maxY, bump.y + bump.r)
+        }
+        return CGRect(x: minX, y: minY, width: maxX - minX, height: maxY - minY)
+    }
+
+    private static let boxes: [CGRect] = shapes.map(bounds(of:))
+
+    /// Width ÷ height of a shape, so callers can reserve the right box.
+    static func aspect(shape index: Int) -> CGFloat {
+        let box = boxes[abs(index) % boxes.count]
+        return box.height / max(box.width, 1)
+    }
+
+    /// Fills every primitive (base ellipse + bump circles) of a shape.
+    ///
+    /// The parts are drawn opaque in one colour, so they merge into a single flat
+    /// silhouette — no seams, no internal outlines. `inflate` grows each part, which
+    /// is how the halo pass is built.
+    private static func fillParts(into ctx: inout GraphicsContext,
+                                  _ shape: Shape,
+                                  box: CGRect,
+                                  centre: CGPoint,
+                                  width: CGFloat,
+                                  inflate: CGFloat,
+                                  mirrored: Bool = false,
+                                  color: Color) {
+        let scale = width / max(box.width, 1)
+        let flip: CGFloat = mirrored ? -1 : 1
+        let x = { (value: CGFloat) in (value - box.midX) * scale * flip + centre.x }
+        let y = { (value: CGFloat) in (value - box.midY) * scale + centre.y }
+
+        let baseW = shape.base.rx * 2 * scale + inflate * 2
+        let baseH = shape.base.ry * 2 * scale + inflate * 2
+        let baseRect = CGRect(x: x(shape.base.cx) - baseW / 2,
+                              y: y(shape.base.cy) - baseH / 2,
+                              width: baseW, height: baseH)
+        ctx.fill(Path(ellipseIn: baseRect), with: .color(color))
+
+        for bump in shape.bumps {
+            let r = bump.r * scale + inflate
+            let rect = CGRect(x: x(bump.x) - r, y: y(bump.y) - r, width: r * 2, height: r * 2)
+            ctx.fill(Path(ellipseIn: rect), with: .color(color))
+        }
+    }
+
+    static func draw(into ctx: inout GraphicsContext,
+                     at centre: CGPoint,
+                     width: CGFloat,
+                     shape index: Int,
+                     alpha: CGFloat = 1,
+                     glow: CGFloat = 0,
+                     glowColor: Color = .white,
+                     shade: Color,
+                     shadeStrength: CGFloat = 0.34,
+                     mirrored: Bool = false,
+                     tint: Color = .white) {
+        let shape = shapes[abs(index) % shapes.count]
+        let box = boxes[abs(index) % shapes.count]
+        let height = box.height * (width / max(box.width, 1))
+        let bodyBox = CGRect(x: centre.x - width / 2, y: centre.y - height / 2,
+                             width: width, height: height)
+
+        // Halo: two blurred passes of the same parts. Inflated rings left visible
+        // steps around the silhouette; a blur has no rings at all.
+        if glow > 0 {
+            for pass in [(9.0, 0.50), (22.0, 0.28)] {
+                var halo = ctx
+                halo.addFilter(.blur(radius: pass.0 * glow))
+                fillParts(into: &halo, shape, box: box, centre: centre, width: width,
+                          inflate: 0, mirrored: mirrored,
+                          color: glowColor.opacity(pass.1 * glow))
+            }
+        }
+
+        // The cloud itself, composited at `alpha` as one layer so overlapping parts
+        // cannot double-blend.
+        let previousOpacity = ctx.opacity
+        ctx.opacity = alpha
+        ctx.drawLayer { layer in
+            fillParts(into: &layer, shape, box: box, centre: centre, width: width,
+                      inflate: 0, mirrored: mirrored, color: tint)
+
+            // T3 texture: a cool vertical gradient, clipped to the silhouette by
+            // clipToLayer (blend modes inside a layer did not clip here).
+            var shaded = layer
+            shaded.clipToLayer { mask in
+                fillParts(into: &mask, shape, box: box, centre: centre,
+                          width: width, inflate: 0, mirrored: mirrored, color: .white)
+            }
+            shaded.fill(Path(bodyBox.insetBy(dx: -1, dy: -1)), with: .linearGradient(
+                Gradient(stops: [
+                    .init(color: shade.opacity(0), location: 0.30),
+                    .init(color: shade.opacity(shadeStrength), location: 1.0),
+                ]),
+                startPoint: CGPoint(x: bodyBox.midX, y: bodyBox.minY),
+                endPoint: CGPoint(x: bodyBox.midX, y: bodyBox.maxY)
+            ))
+        }
+        ctx.opacity = previousOpacity
+    }
+}
+
+extension NightCloud {
+    struct PlacedCloud {
+        let shape: Int
+        let centre: CGPoint
+        let width: CGFloat
+        var mirrored = false
+    }
+
+    /// Draws each cloud in turn — rim, body, shade — so the two clouds stay visibly
+    /// separate: the later cloud's outline cuts across the earlier one's body, which
+    /// is exactly what makes an overlap legible.
+    static func drawGroup(into ctx: inout GraphicsContext,
+                          clouds: [PlacedCloud],
+                          alpha: CGFloat = 1,
+                          glow: CGFloat = 0,
+                          glowColor: Color = .white,
+                          shade: Color,
+                          shadeStrength: CGFloat = 0.34,
+                          outline: Color? = nil,
+                          outlineWidth: CGFloat = 2,
+                          tint: Color = .white) {
+        for cloud in clouds {
+            let index = abs(cloud.shape) % shapes.count
+            let box = boxes[index]
+            let height = box.height * (cloud.width / max(box.width, 1))
+            let bodyBox = CGRect(x: cloud.centre.x - cloud.width / 2,
+                                 y: cloud.centre.y - height / 2,
+                                 width: cloud.width, height: height)
+
+            func paint(into target: inout GraphicsContext, color: Color, inflate: CGFloat = 0) {
+                fillParts(into: &target, shapes[index], box: box, centre: cloud.centre,
+                          width: cloud.width, inflate: inflate,
+                          mirrored: cloud.mirrored, color: color)
+            }
+
+            if glow > 0 {
+                for pass in [(9.0, 0.50), (22.0, 0.28)] {
+                    var halo = ctx
+                    halo.addFilter(.blur(radius: pass.0 * glow))
+                    paint(into: &halo, color: glowColor.opacity(pass.1 * glow))
+                }
+            }
+
+            // Rim: the silhouette grown by `outlineWidth`, sitting under the body so
+            // only the outside remains. No union path needed, and no inner edges.
+            if let outline {
+                paint(into: &ctx, color: outline, inflate: outlineWidth)
+            }
+
+            let previousOpacity = ctx.opacity
+            ctx.opacity = alpha
+            ctx.drawLayer { layer in
+                paint(into: &layer, color: tint)
+
+                var shaded = layer
+                shaded.clipToLayer { mask in paint(into: &mask, color: .white) }
+                shaded.fill(Path(bodyBox.insetBy(dx: -2, dy: -2)), with: .linearGradient(
+                    Gradient(stops: [
+                        .init(color: shade.opacity(0), location: 0.34),
+                        .init(color: shade.opacity(shadeStrength), location: 1.0),
+                    ]),
+                    startPoint: CGPoint(x: bodyBox.midX, y: bodyBox.minY),
+                    endPoint: CGPoint(x: bodyBox.midX, y: bodyBox.maxY)
+                ))
+            }
+            ctx.opacity = previousOpacity
+        }
+    }
+}
+
+/// The cloud bed the moon sits in on the Sleep tab: one cloud silhouette, mirrored
+/// into a symmetric pair that meets in the dip under the moon, parting when a night
+/// starts.
+///
+/// Drawn as a single Canvas so the two halves share one body and one shade pass —
+/// separate layers left a seam down the middle. The slide is driven by an explicit
+/// damped spring on a timeline: SwiftUI's implicit animation does not interpolate a
+/// Canvas's drawing closure, so `withAnimation` would have snapped the clouds out.
+struct MoonClouds: View {
+    var isRecording: Bool
+
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    @State private var from: CGFloat = 0
+    @State private var to: CGFloat = 0
+    @State private var startedAt = Date()
+    @State private var animating = false
+
+    private let slideDuration: Double = 1.05
+
+    private var shade: Color {
+        scheme == .dark
+            ? Color(red: 0.72, green: 0.76, blue: 0.96)
+            : Color(red: 0.56, green: 0.58, blue: 0.86)
+    }
+
+    private var shadeStrength: CGFloat { scheme == .dark ? 0.34 : 0.52 }
+
+    /// The rim that keeps the two clouds distinct where they overlap.
+    private var outline: Color {
+        scheme == .dark
+            ? Color(red: 0.60, green: 0.64, blue: 0.94)
+            : Color(red: 0.54, green: 0.57, blue: 0.88)
+    }
+    private var glowColor: Color { scheme == .dark ? .white : Color(red: 0.60, green: 0.58, blue: 0.94) }
+
+    /// Under-damped step response, ζ = 0.72, ω = 5: settles in about a second with a
+    /// small, friendly overshoot.
+    private func progress(at date: Date) -> CGFloat {
+        guard animating else { return to }
+        let t = min(max(date.timeIntervalSince(startedAt) / slideDuration, 0), 1)
+        let zeta = 0.72, omega = 5.0
+        let damped = omega * (1 - zeta * zeta).squareRoot()
+        let eased = 1 - exp(-zeta * omega * t) * (cos(damped * t) + (zeta * omega / damped) * sin(damped * t))
+        return from + (to - from) * CGFloat(eased)
+    }
+
+    var body: some View {
+        TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: !animating)) { context in
+            Canvas { ctx, size in
+                let spread = reduceMotion ? to : progress(at: context.date)
+                let w = size.width
+                let h = size.height
+                // Closed bed, as before: the two clouds hug the moon's lower half and
+                // stay touching. They only nudge apart when a night starts.
+                let slide = w * 0.085 * spread
+                let y = h * 0.72
+
+                NightCloud.drawGroup(
+                    into: &ctx,
+                    clouds: [
+                        .init(shape: 0, centre: CGPoint(x: w * 0.36 - slide, y: y),
+                              width: w * 0.60),
+                        .init(shape: 0, centre: CGPoint(x: w * 0.64 + slide, y: y),
+                              width: w * 0.60, mirrored: true),
+                    ],
+                    alpha: 1,
+                    glow: 1,
+                    glowColor: glowColor,
+                    shade: shade,
+                    shadeStrength: shadeStrength,
+                    outline: outline,
+                    outlineWidth: 2.2
+                )
+            }
+        }
+        .frame(height: 380)
+        .onAppear { to = isRecording ? 1 : 0; from = to }
+        .onChange(of: isRecording) { _, recording in
+            from = progress(at: Date())
+            to = recording ? 1 : 0
+            startedAt = Date()
+            animating = !reduceMotion
+        }
+        .task(id: animating) {
+            guard animating else { return }
+            try? await Task.sleep(nanoseconds: UInt64((slideDuration + 0.2) * 1_000_000_000))
+            animating = false
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}

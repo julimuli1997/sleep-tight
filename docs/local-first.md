@@ -17,6 +17,7 @@ account system. The full backend lives on in the `archive/backend` branch.
 | Acoustic metrics | iPhone | `AudioFeatures.swift` — port of the backend's `acoustics.py` |
 | Transcription | iPhone | Apple Speech, `requiresOnDeviceRecognition` (offline) |
 | Prompt assembly + privacy filter | iPhone | ported from `privacy.py`, whitelist not blacklist |
+| Sleep phases (Insights tab) | iPhone | `SleepPhaseEstimator` — inferred from motion, see `docs/insights.md` |
 | Model call | iPhone → provider | user's key in the Keychain |
 | Alarm | iPhone → AlarmKit | system alarm, see `docs/auto-start.md` |
 | Server, database, clip hosting | — | **gone** |

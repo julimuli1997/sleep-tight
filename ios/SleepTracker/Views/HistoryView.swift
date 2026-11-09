@@ -153,6 +153,9 @@ struct FindingCard: View {
     let finding: AnalysisFinding
     let citations: [EventCitation]
     let onPlay: (UUID) -> Void
+    /// Jump to the cited moment on the hypnogram. A citation is about a time, not a
+    /// file: it still works after the clip was deleted.
+    let onShowOnGraph: (UUID) -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -165,20 +168,44 @@ struct FindingCard: View {
             }
             Text(finding.detail).font(.callout).foregroundStyle(.secondary)
             if !citations.isEmpty {
+                // Four chips, then a count: an unbounded row of citations is wider than
+                // the screen and SwiftUI stretches the whole row (and the list cell) to
+                // its ideal width instead of clipping it.
+                let shown = Array(citations.prefix(4))
                 HStack(spacing: 6) {
-                    ForEach(citations) { citation in
-                        Button {
-                            onPlay(citation.id)
-                        } label: {
-                            Label("Event \(citation.index)", systemImage: citation.isPlayable ? "play.fill" : "waveform.slash")
-                                .font(.caption2)
-                                .padding(.horizontal, 6)
-                                .padding(.vertical, 3)
-                                .background(Color.accentColor.opacity(citation.isPlayable ? 0.15 : 0.07))
-                                .clipShape(Capsule())
+                    ForEach(shown) { citation in
+                        HStack(spacing: 0) {
+                            Button {
+                                onPlay(citation.id)
+                            } label: {
+                                Label("Event \(citation.index)", systemImage: citation.isPlayable ? "play.fill" : "waveform.slash")
+                                    .font(.caption2)
+                                    .lineLimit(1)
+                                    .padding(.leading, 6)
+                                    .padding(.trailing, 5)
+                                    .padding(.vertical, 3)
+                            }
+                            .buttonStyle(.plain)
+                            .disabled(!citation.isPlayable)
+
+                            Button {
+                                onShowOnGraph(citation.id)
+                            } label: {
+                                Image(systemName: "chart.xyaxis.line")
+                                    .font(.caption2)
+                                    .padding(.horizontal, 6)
+                                    .padding(.vertical, 3)
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel("Show event \(citation.index) on the graph")
                         }
-                        .buttonStyle(.plain)
-                        .disabled(!citation.isPlayable)
+                        .background(Color.accentColor.opacity(citation.isPlayable ? 0.15 : 0.07))
+                        .clipShape(Capsule())
+                    }
+                    if citations.count > shown.count {
+                        Text("+\(citations.count - shown.count)")
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
                     }
                 }
             }
@@ -190,6 +217,7 @@ struct FindingCard: View {
 struct SessionDetailView: View {
     let session: SleepSession
     @EnvironmentObject var sessionManager: SleepSessionManager
+    @EnvironmentObject var insights: InsightsRouter
 
     /// What was produced for this night, read from disk. The old version asked the
     /// server for the last agent run; there is no server and no run table any more,
@@ -217,6 +245,11 @@ struct SessionDetailView: View {
                     LabeledContent("Ended", value: ended.formatted(date: .abbreviated, time: .shortened))
                 }
                 LabeledContent("Duration", value: session.durationLabel)
+                Button {
+                    insights.open(sessionID: session.id)
+                } label: {
+                    Label("View night graph", systemImage: "chart.xyaxis.line")
+                }
             }
             Section("Detected Events (\(session.events.count))") {
                 if session.events.isEmpty {
@@ -272,9 +305,12 @@ struct SessionDetailView: View {
 
                 ForEach(analysis.findings.indices, id: \.self) { index in
                     let finding = analysis.findings[index]
-                    FindingCard(finding: finding, citations: citations(for: finding)) { eventID in
-                        playFinding(eventID)
-                    }
+                    FindingCard(
+                        finding: finding,
+                        citations: citations(for: finding),
+                        onPlay: { eventID in playFinding(eventID) },
+                        onShowOnGraph: { eventID in insights.open(sessionID: session.id, eventID: eventID) }
+                    )
                 }
 
                 ForEach(analysis.recommendations, id: \.self) { recommendation in

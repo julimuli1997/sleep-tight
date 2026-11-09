@@ -32,9 +32,16 @@ struct RecordingView: View {
                 ScrollView {
                     VStack(spacing: 24) {
                         VStack(spacing: 16) {
-                            MoonButton(isRecording: isRecording,
-                                       level: normalizeLevel(sessionManager.currentLevel)) {
-                                toggleRecording()
+                            // The moon sits behind two clouds that part when the
+                            // night starts — arrangement B from the proposal.
+                            ZStack {
+                                MoonButton(isRecording: isRecording,
+                                           level: normalizeLevel(sessionManager.currentLevel)) {
+                                    toggleRecording()
+                                }
+
+                                MoonClouds(isRecording: isRecording)
+                                    .padding(.horizontal, -22)   // bleed to the screen edges
                             }
 
                             statusBlock

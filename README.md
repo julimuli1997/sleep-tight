@@ -316,6 +316,31 @@ vier Zeichen zurück. **Test connection** schickt einen 16-Token-Probe-Request,
 
 Beides — Provider-Wahl und Privacy-Policy — gilt **pro Benutzer**, nicht global.
 
+### Insights: die Nacht als Graph
+
+Der vierte Tab (**Insights**, zwischen History und Settings) zeigt eine Nacht als
+Hypnogramm: geschätzte Schlafphasen, die erkannten Geräusche als Pins und darunter den
+Bewegungsverlauf. Wischen auf dem Chart setzt den Cursor, ein Tipp auf einen Pin spielt
+den Clip, ein Badge zoomt in einen Geräusch-Cluster; `Night · 1 h · 30 m · 10 m` und
+Pinch zoomen, der Streifen darunter verschiebt das Fenster.
+
+**Die Phasen sind geschätzt, nicht gemessen.** Ein Beschleunigungssensor sieht keine
+Hirnströme: Tiefschlaf und REM sind beide still, und nur die Uhrzeit unterscheidet sie.
+Deshalb ist die Deckkraft jeder Phase ihre Confidence, Tiefschlaf und REM sind bei
+höchstens 60 % gedeckelt, und eine Lücke in der Aufnahme wird als Lücke gezeichnet —
+Prozente gelten nur für die tatsächlich abgedeckte Zeit. Der Chart beantwortet
+Zusammenhänge („um 03:20 viel Bewegung und Schnarchen, danach still bis 06:30"), keine
+Diagnosen. Details, Formeln und Grenzen: **`docs/insights.md`**.
+
+Aus History führt **View night graph** direkt in diese Nacht; ein Finding-Chip hat
+neben dem Abspielen ein Chartsymbol, das den zitierten Moment springt und markiert.
+
+Zwei Fälle, in denen der Chart absichtlich blass bleibt: eine Nacht mit sehr wenig
+Bewegung (dann sind Schlafzyklen unsichtbar, und die App sagt das statt welche zu
+erfinden) und die erste Nacht ohne persönliche Baseline. Die Gegenprobe gegen Apple
+Health ist optional im Karten-Abschnitt *Cross-check* — read-only, und sie braucht eine
+Erlaubnis, die nur du antippen kannst. Siehe `docs/insights.md`.
+
 ---
 
 ## 7. Clips anhören und Sleep-Timer
@@ -467,7 +492,12 @@ install.sh               Deploy/Update auf Debian/Ubuntu
 * **`/agent` ist synchron**, nicht der Worker-Weg: es gibt zwei Endpunkte, aber
   nur eine Pipeline (gleicher Prompt, gleicher Validator, gleiche Tabelle).
 * **Kein `/metrics`.** Monitoring über `/health` und die `agent_runs`-Tabelle.
-* **Free-Apple-ID-Builds laufen nach 7 Tagen ab.**
+* **Schlafphasen im Insights-Tab sind geschätzt** (Bewegung + Uhrzeit, ohne EEG):
+  Tiefschlaf und REM nie über 60 % Confidence, Prozente nur über die abgedeckte Zeit;
+  Nächte mit fast keiner Bewegung werden als solche markiert. Siehe `docs/insights.md`.
+* **Free-Apple-ID-Builds laufen nach 7 Tagen ab.** Die HealthKit-Entitlement ging mit
+  diesem Team durch (gemessen), hängt aber an einem Profil, das Xcode alle sieben Tage
+  erneuert.
 
 ---
 

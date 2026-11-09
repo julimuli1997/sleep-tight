@@ -506,5 +506,9 @@ final class SleepSessionManager: ObservableObject {
         }
         savedSessions.removeAll { $0.id == session.id }
         saveSessions()
+        // Derived data goes with the night: a deleted night must not leave a readable
+        // chart, a cached estimate or a morning note behind.
+        InsightsStore.delete(for: session.id)
+        MorningNoteStore.delete(for: session.id)
     }
 }

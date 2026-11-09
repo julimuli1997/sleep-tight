@@ -7,19 +7,23 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		00A3FDE6E382C6D3C6C7DF6B /* InsightsStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 41468D924349A534959CB493 /* InsightsStore.swift */; };
 		02930FBBCBB4AB854B3AEC3D /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = E387F2E45980010C92D5E0B8 /* Assets.xcassets */; };
 		0AFA96CDB3FE5C37524EB9A5 /* AudioFeatures.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6708795B5FE5F33893C9BB95 /* AudioFeatures.swift */; };
 		0BC8B659AB32831E53FB880E /* PrivacyView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7FC5F0B7CC65F6848B7AF5D3 /* PrivacyView.swift */; };
 		0BFDE33BA2328934900CC08E /* NoiseFloorEstimator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5D317B5D5C74E404EDE12F20 /* NoiseFloorEstimator.swift */; };
 		0C640354A16C8C353CC37394 /* EventEconomy.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC1E67AB0B21E57BD8967BE6 /* EventEconomy.swift */; };
+		111882C275E5CD2EF8D1F473 /* HypnogramChart.swift in Sources */ = {isa = PBXBuildFile; fileRef = 41937C2D3F05BA18D8C52A07 /* HypnogramChart.swift */; };
 		146E724CEBF0C323C0C8BC94 /* NightScheduler.swift in Sources */ = {isa = PBXBuildFile; fileRef = AEF1A593393B9BCC5040FFF5 /* NightScheduler.swift */; };
 		166EC1185F2E45BC11C7F11D /* AlarmController.swift in Sources */ = {isa = PBXBuildFile; fileRef = F902A2093B468E4895432DA7 /* AlarmController.swift */; };
 		1735FD49747D086A074D95DF /* MotionTracker.swift in Sources */ = {isa = PBXBuildFile; fileRef = 33502BC68AF9FB2C946EA0A7 /* MotionTracker.swift */; };
 		174E469AA6FD57A22E697FAA /* LocalSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = 518BB3F194F92B81C84D9689 /* LocalSettings.swift */; };
 		1B1CEAE95FEFEC67A6D0BF19 /* AISettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF2E9C7D5A4A54698BB6D6A6 /* AISettingsView.swift */; };
+		1BA90737923FBD75B301B68C /* InsightsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BA948C1E06733B6BA59CE785 /* InsightsView.swift */; };
 		1CE71467DBEEF13F0A97EC58 /* AudioClipStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 25FBE736681AC8BAFF25B66E /* AudioClipStore.swift */; };
 		3FEE04E7CB973D9B7A1B959C /* AppVersion.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0EEA54993D961B7C39D29CC6 /* AppVersion.swift */; };
 		404C9BDC06E4EC93EF66BCB1 /* LLMSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9BE54D854A291BEE8D43CEE7 /* LLMSettings.swift */; };
+		4967D232D6BB8D2653AB79AA /* SleepStage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7D5A6EEE4BB1CC2AEE16E8E1 /* SleepStage.swift */; };
 		622241FCF7F3DCC03C0E257B /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F3F8401191FA365EA9DCC98E /* ContentView.swift */; };
 		68080760DCBA69833DB0DFE1 /* ArmingPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = B29C61B161E7C4D2477920C9 /* ArmingPolicy.swift */; };
 		6B2AAF29D44AB7AA05B11E7A /* ProviderClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4A8C896EF154D4B27300B80D /* ProviderClient.swift */; };
@@ -34,9 +38,12 @@
 		93F302787808289E6FEF5ECA /* ClipPlaybackController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 66D72A6DE5649A70E581DE74 /* ClipPlaybackController.swift */; };
 		9662F3B81E3236D0A98FCB4C /* ArmSafetyNet.swift in Sources */ = {isa = PBXBuildFile; fileRef = CE3CC5BA3ABC14B5AA17A72D /* ArmSafetyNet.swift */; };
 		983C6D2CBCBA683D94E44BBC /* KeychainHelper.swift in Sources */ = {isa = PBXBuildFile; fileRef = D09046D58C01D70F9E419307 /* KeychainHelper.swift */; };
+		9FC5BDD17D30BD166E4CBC45 /* SleepPhaseEstimator.swift in Sources */ = {isa = PBXBuildFile; fileRef = DCD6B5D204307E40FD82039F /* SleepPhaseEstimator.swift */; };
+		B4FAEC8AD9DE7F8E7412C1D5 /* MorningNoteStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 38F7B8CC3218F065893AC6A6 /* MorningNoteStore.swift */; };
 		B52E6DC4EB98D874301C3E02 /* AnalysisProbe.swift in Sources */ = {isa = PBXBuildFile; fileRef = DD636928E0975B8D72712D42 /* AnalysisProbe.swift */; };
 		B63BDEFFD7B36B441A648B22 /* AudioEventDetector.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7C2ECDCCC0A545DAACF59C16 /* AudioEventDetector.swift */; };
 		B833BC1B25A8F03A0A324067 /* AnalysisEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5FEAE31D49CB7AFEB2C5FC30 /* AnalysisEngine.swift */; };
+		C020839C261A49E3F1F21637 /* InsightsLayoutProbe.swift in Sources */ = {isa = PBXBuildFile; fileRef = 415A7B48BEED26587B1EFDCB /* InsightsLayoutProbe.swift */; };
 		C3FF99357EE0CAC30BF9E77A /* AnalysisStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9092F43954FD3B975CDE6480 /* AnalysisStore.swift */; };
 		C49DD3FDB6B385D57D50698E /* Info 3.plist in Resources */ = {isa = PBXBuildFile; fileRef = DB6C2834D5AEE72D4163E649 /* Info 3.plist */; };
 		D1BC1270111E9C0B98B43EB5 /* Starfield.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA71CD32D273926BB915D523 /* Starfield.swift */; };
@@ -45,6 +52,7 @@
 		E2848AC35CBF5E46ACD28957 /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB7386C7CB655DE57C4036AA /* Theme.swift */; };
 		E2BFDAF01CC25E6C2B9022DB /* HistoryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6069E58ECC05BDA94D4960EC /* HistoryView.swift */; };
 		E44838157FCB0D2499E194C9 /* SleepTrackerApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = E339EE412345F159E21E653D /* SleepTrackerApp.swift */; };
+		E567B38F76E03D8539FB6D93 /* HealthSleepStages.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA4D8CD6212500BE6CA34BCF /* HealthSleepStages.swift */; };
 		E64788B5C84BBD95FCF0F797 /* ScheduleSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1E2BF634CC48BBFD5B26087E /* ScheduleSheet.swift */; };
 		E7DF1DC3D06B04D126A7F88E /* PayloadBuilder.swift in Sources */ = {isa = PBXBuildFile; fileRef = 19834CF8D029E8BA699262E7 /* PayloadBuilder.swift */; };
 		E8D122BFB9B2146E6975A0B2 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 09D57EB69FD9B0EA326AA387 /* SettingsView.swift */; };
@@ -62,7 +70,11 @@
 		25FBE736681AC8BAFF25B66E /* AudioClipStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AudioClipStore.swift; sourceTree = "<group>"; };
 		2CA6CC38E39001FCE8CCAD82 /* Info 2.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = "Info 2.plist"; sourceTree = "<group>"; };
 		33502BC68AF9FB2C946EA0A7 /* MotionTracker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MotionTracker.swift; sourceTree = "<group>"; };
+		38F7B8CC3218F065893AC6A6 /* MorningNoteStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MorningNoteStore.swift; sourceTree = "<group>"; };
 		3DF1963E124CE8A5FBD94C9D /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
+		41468D924349A534959CB493 /* InsightsStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InsightsStore.swift; sourceTree = "<group>"; };
+		415A7B48BEED26587B1EFDCB /* InsightsLayoutProbe.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InsightsLayoutProbe.swift; sourceTree = "<group>"; };
+		41937C2D3F05BA18D8C52A07 /* HypnogramChart.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HypnogramChart.swift; sourceTree = "<group>"; };
 		436CE5AD2ED2008775833DEE /* SpeechTranscriber.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpeechTranscriber.swift; sourceTree = "<group>"; };
 		4A8C896EF154D4B27300B80D /* ProviderClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProviderClient.swift; sourceTree = "<group>"; };
 		4FED0ECBC8B6724C904BDE79 /* ClipLocator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClipLocator.swift; sourceTree = "<group>"; };
@@ -75,6 +87,7 @@
 		6708795B5FE5F33893C9BB95 /* AudioFeatures.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AudioFeatures.swift; sourceTree = "<group>"; };
 		6ACA0B41C9DFEA58B4A66D39 /* ClipPlayerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClipPlayerView.swift; sourceTree = "<group>"; };
 		7C2ECDCCC0A545DAACF59C16 /* AudioEventDetector.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AudioEventDetector.swift; sourceTree = "<group>"; };
+		7D5A6EEE4BB1CC2AEE16E8E1 /* SleepStage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SleepStage.swift; sourceTree = "<group>"; };
 		7FC5F0B7CC65F6848B7AF5D3 /* PrivacyView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PrivacyView.swift; sourceTree = "<group>"; };
 		9092F43954FD3B975CDE6480 /* AnalysisStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AnalysisStore.swift; sourceTree = "<group>"; };
 		9BE54D854A291BEE8D43CEE7 /* LLMSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LLMSettings.swift; sourceTree = "<group>"; };
@@ -82,11 +95,14 @@
 		AEF1A593393B9BCC5040FFF5 /* NightScheduler.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NightScheduler.swift; sourceTree = "<group>"; };
 		AF2E9C7D5A4A54698BB6D6A6 /* AISettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AISettingsView.swift; sourceTree = "<group>"; };
 		B29C61B161E7C4D2477920C9 /* ArmingPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ArmingPolicy.swift; sourceTree = "<group>"; };
+		BA948C1E06733B6BA59CE785 /* InsightsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InsightsView.swift; sourceTree = "<group>"; };
 		CC1E67AB0B21E57BD8967BE6 /* EventEconomy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EventEconomy.swift; sourceTree = "<group>"; };
 		CE3CC5BA3ABC14B5AA17A72D /* ArmSafetyNet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ArmSafetyNet.swift; sourceTree = "<group>"; };
 		D09046D58C01D70F9E419307 /* KeychainHelper.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeychainHelper.swift; sourceTree = "<group>"; };
+		DA4D8CD6212500BE6CA34BCF /* HealthSleepStages.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HealthSleepStages.swift; sourceTree = "<group>"; };
 		DA71CD32D273926BB915D523 /* Starfield.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Starfield.swift; sourceTree = "<group>"; };
 		DB6C2834D5AEE72D4163E649 /* Info 3.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = "Info 3.plist"; sourceTree = "<group>"; };
+		DCD6B5D204307E40FD82039F /* SleepPhaseEstimator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SleepPhaseEstimator.swift; sourceTree = "<group>"; };
 		DD636928E0975B8D72712D42 /* AnalysisProbe.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AnalysisProbe.swift; sourceTree = "<group>"; };
 		E339EE412345F159E21E653D /* SleepTrackerApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SleepTrackerApp.swift; sourceTree = "<group>"; };
 		E387F2E45980010C92D5E0B8 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
@@ -138,14 +154,19 @@
 				66D72A6DE5649A70E581DE74 /* ClipPlaybackController.swift */,
 				5C42C900E59EF91EC484E766 /* ClipPlayer.swift */,
 				CC1E67AB0B21E57BD8967BE6 /* EventEconomy.swift */,
+				DA4D8CD6212500BE6CA34BCF /* HealthSleepStages.swift */,
+				415A7B48BEED26587B1EFDCB /* InsightsLayoutProbe.swift */,
+				41468D924349A534959CB493 /* InsightsStore.swift */,
 				D09046D58C01D70F9E419307 /* KeychainHelper.swift */,
 				9BE54D854A291BEE8D43CEE7 /* LLMSettings.swift */,
 				518BB3F194F92B81C84D9689 /* LocalSettings.swift */,
+				38F7B8CC3218F065893AC6A6 /* MorningNoteStore.swift */,
 				33502BC68AF9FB2C946EA0A7 /* MotionTracker.swift */,
 				AEF1A593393B9BCC5040FFF5 /* NightScheduler.swift */,
 				5D317B5D5C74E404EDE12F20 /* NoiseFloorEstimator.swift */,
 				19834CF8D029E8BA699262E7 /* PayloadBuilder.swift */,
 				4A8C896EF154D4B27300B80D /* ProviderClient.swift */,
+				DCD6B5D204307E40FD82039F /* SleepPhaseEstimator.swift */,
 				259B6303A7A65489353DE97A /* SleepSessionManager.swift */,
 				FB0CDB114280DF14975E0511 /* SleepTimerController.swift */,
 				436CE5AD2ED2008775833DEE /* SpeechTranscriber.swift */,
@@ -160,6 +181,8 @@
 				6ACA0B41C9DFEA58B4A66D39 /* ClipPlayerView.swift */,
 				F3F8401191FA365EA9DCC98E /* ContentView.swift */,
 				6069E58ECC05BDA94D4960EC /* HistoryView.swift */,
+				41937C2D3F05BA18D8C52A07 /* HypnogramChart.swift */,
+				BA948C1E06733B6BA59CE785 /* InsightsView.swift */,
 				7FC5F0B7CC65F6848B7AF5D3 /* PrivacyView.swift */,
 				142AFA1ACC003CC57E51FCA2 /* RecordingView.swift */,
 				1E2BF634CC48BBFD5B26087E /* ScheduleSheet.swift */,
@@ -182,6 +205,7 @@
 			isa = PBXGroup;
 			children = (
 				109873FCAD3D151AD364D2DD /* SleepSession.swift */,
+				7D5A6EEE4BB1CC2AEE16E8E1 /* SleepStage.swift */,
 			);
 			path = Models;
 			sourceTree = "<group>";
@@ -277,10 +301,16 @@
 				904352C521369835C602C99D /* ClipPlayerView.swift in Sources */,
 				622241FCF7F3DCC03C0E257B /* ContentView.swift in Sources */,
 				0C640354A16C8C353CC37394 /* EventEconomy.swift in Sources */,
+				E567B38F76E03D8539FB6D93 /* HealthSleepStages.swift in Sources */,
 				E2BFDAF01CC25E6C2B9022DB /* HistoryView.swift in Sources */,
+				111882C275E5CD2EF8D1F473 /* HypnogramChart.swift in Sources */,
+				C020839C261A49E3F1F21637 /* InsightsLayoutProbe.swift in Sources */,
+				00A3FDE6E382C6D3C6C7DF6B /* InsightsStore.swift in Sources */,
+				1BA90737923FBD75B301B68C /* InsightsView.swift in Sources */,
 				983C6D2CBCBA683D94E44BBC /* KeychainHelper.swift in Sources */,
 				404C9BDC06E4EC93EF66BCB1 /* LLMSettings.swift in Sources */,
 				174E469AA6FD57A22E697FAA /* LocalSettings.swift in Sources */,
+				B4FAEC8AD9DE7F8E7412C1D5 /* MorningNoteStore.swift in Sources */,
 				1735FD49747D086A074D95DF /* MotionTracker.swift in Sources */,
 				146E724CEBF0C323C0C8BC94 /* NightScheduler.swift in Sources */,
 				0BFDE33BA2328934900CC08E /* NoiseFloorEstimator.swift in Sources */,
@@ -290,8 +320,10 @@
 				D6E453652DA2B7EEF6E64998 /* RecordingView.swift in Sources */,
 				E64788B5C84BBD95FCF0F797 /* ScheduleSheet.swift in Sources */,
 				E8D122BFB9B2146E6975A0B2 /* SettingsView.swift in Sources */,
+				9FC5BDD17D30BD166E4CBC45 /* SleepPhaseEstimator.swift in Sources */,
 				938E685BBFF7E5DF995A8703 /* SleepSession.swift in Sources */,
 				74CD316CCD72150ECDC524EC /* SleepSessionManager.swift in Sources */,
+				4967D232D6BB8D2653AB79AA /* SleepStage.swift in Sources */,
 				E261DE83BBAA8976DA3202A3 /* SleepTimerController.swift in Sources */,
 				E44838157FCB0D2499E194C9 /* SleepTrackerApp.swift in Sources */,
 				7C3B3F76621EADDC39AB959C /* SpeechTranscriber.swift in Sources */,
@@ -374,6 +406,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = SleepTight.healthkit.entitlements;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				INFOPLIST_FILE = SleepTracker/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -390,6 +423,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = SleepTight.healthkit.entitlements;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				INFOPLIST_FILE = SleepTracker/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
