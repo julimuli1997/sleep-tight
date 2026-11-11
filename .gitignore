@@ -42,7 +42,13 @@ logs/
 
 # Xcode user state / Finder duplicates
 xcuserdata/
-ios/SleepTracker 2.xcodeproj/
+# iCloud ("Schreibtisch & Dokumente") legt bei Konflikten Kopien wie
+# "SleepTracker 3.xcodeproj", "Info 2.plist" oder "EventEconomy 2.swift" an. Sie sind
+# entweder unlesbare Platzhalter (EDEADLK bei jedem Zugriff) oder veraltete Kopien, und
+# `git add -A` nimmt sie mit. Muster statt Einzelfall, weil die Nummer jedes Mal anders ist.
+ios/SleepTracker [0-9].xcodeproj/
+ios/SleepTracker/Info [0-9].plist
+ios/SleepTracker/**/* [0-9].swift
 
 # iOS build cache (scripts/ios.sh)
 .build/
