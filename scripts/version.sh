@@ -11,6 +11,7 @@
 #   scripts/version.sh bump [major|minor|patch]   default: minor
 #   scripts/version.sh set 0.4.2            explicit, build number still climbs
 #   scripts/version.sh check                exit 1 when project.yml disagrees
+#   scripts/version.sh tag                  write an annotated vX.Y.Z tag on HEAD
 #
 # Rule for this project (docs/versioning.md): pre-release is 0.x.y — a delivered
 # round bumps the minor, a fix inside a round bumps the patch, the build number
@@ -84,6 +85,22 @@ apply() {
     note "project.yml updated — 'scripts/ios.sh gen' before the next build"
 }
 
+# An annotated tag, because "0.4" is a name people ask for later. Idempotent: a tag
+# that already exists is reported instead of failing, so re-running after a bump that
+# was already tagged is harmless.
+tag() {
+    local version name
+    version="$(read_version)"
+    name="v$version"
+    if git -C "$REPO_ROOT" rev-parse -q --verify "refs/tags/$name" >/dev/null; then
+        ok "tag $name exists already ($(git -C "$REPO_ROOT" rev-parse --short "$name"))"
+    else
+        git -C "$REPO_ROOT" tag -a "$name" -m "Sleep Tight $version (build $(read_build))"
+        ok "tag $name on $(git -C "$REPO_ROOT" rev-parse --short HEAD)"
+    fi
+    note "push it with: git push origin $name"
+}
+
 check() {
     local version build_yml
     version="$(read_version)"
@@ -106,5 +123,6 @@ case "${1:-show}" in
     bump)  shift; bump "${1:-minor}" ;;
     set)   shift; [[ $# -eq 1 ]] || die "set needs a version like 1.0.0"; apply "$1" ;;
     check) check ;;
-    *) die "unknown command '$1' — try: show | bump [major|minor|patch] | set X.Y.Z | check" ;;
+    tag)   tag ;;
+    *) die "unknown command '$1' — try: show | bump [major|minor|patch] | set X.Y.Z | check | tag" ;;
 esac
