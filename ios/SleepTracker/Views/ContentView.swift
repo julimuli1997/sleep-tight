@@ -3,8 +3,8 @@ import SwiftUI
 struct ContentView: View {
     @EnvironmentObject var sessionManager: SleepSessionManager
 
-    /// Owns cross-tab navigation ("show this event on the graph"). Created here so the
-    /// tab bar and the pushed History screens share one instance.
+    /// Owns cross-screen navigation ("show this event on the graph"). Created here so the
+    /// History list and the graph it pushes share one instance.
     @StateObject private var insightsRouter = InsightsRouter()
 
     /// No login gate: with no backend there is no account, and a screen that asks for
@@ -18,10 +18,13 @@ struct ContentView: View {
     }
 }
 
+/// Four tabs. The graph is not one of them any more: a night's list and its graph answer
+/// the same question ("how did last night go?"), so they live under History and the tab
+/// bar keeps room for Sounds.
 enum AppTab: Hashable {
     case sleep
     case history
-    case insights
+    case sounds
     case settings
 }
 
@@ -29,13 +32,13 @@ struct MainTabView: View {
     @State private var selection: AppTab
     @EnvironmentObject private var insightsRouter: InsightsRouter
     init() {
-        // Diagnostic only, inert without the flag: `-ui.tab insights` opens that tab at
+        // Diagnostic only, inert without the flag: `-ui.tab sounds` opens that tab at
         // launch. A simulator here is headless (no Simulator.app to click), so the only
         // way to screenshot a tab other than the first is to start on it.
         var initial: AppTab = .sleep
         switch UserDefaults.standard.string(forKey: "ui.tab") {
-        case "history": initial = .history
-        case "insights": initial = .insights
+        case "history", "insights": initial = .history
+        case "sounds": initial = .sounds
         case "settings": initial = .settings
         default: break
         }
@@ -50,18 +53,18 @@ struct MainTabView: View {
             HistoryView()
                 .tabItem { Label("History", systemImage: "clock.arrow.circlepath") }
                 .tag(AppTab.history)
-            InsightsView()
-                .tabItem { Label("Insights", systemImage: "chart.xyaxis.line") }
-                .tag(AppTab.insights)
+            SoundsView()
+                .tabItem { Label("Sounds", systemImage: "ear.and.waveform") }
+                .tag(AppTab.sounds)
             SettingsView()
                 .tabItem { Label("Settings", systemImage: "gearshape.fill") }
                 .tag(AppTab.settings)
         }
         .tint(Theme.indigo)
-        // A finding chip in History asks for the graph; the request is a value, so the
-        // switch happens once per tap and never on a stray redraw.
+        // A finding chip asks for the graph; History owns both views, so it decides what
+        // "show the graph" means. The request is a value, so it fires once per tap.
         .onChange(of: insightsRouter.request) { _, _ in
-            selection = .insights
+            selection = .history
         }
     }
 }

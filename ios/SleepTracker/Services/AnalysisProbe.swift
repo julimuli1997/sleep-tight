@@ -20,6 +20,9 @@ import Speech
 ///                           in the same run.
 /// -analysis.probe YES       run one real analysis for the newest finished night and
 ///                           log what came back.
+/// -sounds.probe YES         seed the sound library, play the first sample for a few
+///                           seconds and log whether the engine ran — nobody can hear
+///                           a phone from here.
 /// ```
 @MainActor
 enum AnalysisProbe {
@@ -31,9 +34,11 @@ enum AnalysisProbe {
         let defaults = UserDefaults.standard
         let importKey = defaults.bool(forKey: "provider.importKey")
         let shouldAnalyze = defaults.bool(forKey: "analysis.probe")
-        guard importKey || shouldAnalyze else { return }
+        let shouldProbeSounds = defaults.bool(forKey: "sounds.probe")
+        guard importKey || shouldAnalyze || shouldProbeSounds else { return }
 
         if importKey { importProviderKey() }
+        if shouldProbeSounds { await runSoundsProbe() }
         guard shouldAnalyze else { return }
         await runAnalysis(manager: manager)
     }
@@ -119,6 +124,39 @@ enum AnalysisProbe {
             let elapsed = Int(Date().timeIntervalSince(started) * 1000)
             let message = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
             record("analysis probe: FAILED in \(elapsed) ms — \(message)")
+        }
+    }
+
+    /// Library + playback, reported as numbers: whether the bundled samples were found,
+    /// the file decoded into a buffer, and `AVAudioEngine` actually started. Those are
+    /// the three places this feature fails silently.
+    private static func runSoundsProbe() async {
+        let library = SoundLibrary.shared
+        record("sounds probe: \(library.sounds.count) sound(s), "
+               + ByteCountFormatter.string(fromByteCount: library.totalBytes, countStyle: .file))
+        for sound in library.sounds {
+            let exists = FileManager.default.fileExists(atPath: library.url(for: sound).path)
+            record("sounds probe: \(sound.title) [\(sound.category.rawValue)] file=\(sound.filename) "
+                   + "exists=\(exists) bundled=\(sound.isBundled) volume=\(sound.volume) soften=\(sound.softenLoop)")
+        }
+        guard let first = library.sounds.first else {
+            record("sounds probe: library is empty — nothing to play")
+            return
+        }
+
+        let player = SoundPlayer.shared
+        let started = Date()
+        do {
+            try await player.play(first, url: library.url(for: first), minutes: nil)
+            record("sounds probe: playing \(first.title), timer=\(player.timer.isRunning)")
+            try? await Task.sleep(for: .seconds(4))
+            let elapsed = Int(Date().timeIntervalSince(started) * 1000)
+            record("sounds probe: after \(elapsed) ms isPlaying=\(player.isPlaying) "
+                   + "volume=\(String(format: "%.2f", player.volume)) error=\(player.errorMessage ?? "none")")
+            player.stop()
+            record("sounds probe: stopped")
+        } catch {
+            record("sounds probe: FAILED — \((error as? LocalizedError)?.errorDescription ?? error.localizedDescription)")
         }
     }
 

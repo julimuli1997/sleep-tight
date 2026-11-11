@@ -138,6 +138,10 @@ final class SleepSessionManager: ObservableObject {
     /// behaves exactly as it did before auto-start existed.
     func startSession() async {
         refreshMicrophonePermission()
+        // No fade here: the user tapped the moon, capture starts now, and a sound would
+        // be recorded as the room's noise. See SoundPlayer's header for why this is a
+        // rule and not a preference.
+        SoundPlayer.shared.stopImmediatelyForRecording()
         do {
             try await detector.startRecording()
             finishCaptureStart(at: Date())
@@ -274,6 +278,10 @@ final class SleepSessionManager: ObservableObject {
     /// deadline (`captureOpensAt`), which is exactly the calibration window.
     private func wakeForMeasurement() {
         guard let plan = armedPlan else { return }
+        // A sleep sound still playing would be measured as the room's noise floor and
+        // then detected as one endless event. The calibration minute is the last window
+        // in which a fade is inaudible, so it starts here and ends before capture.
+        SoundPlayer.shared.stopForRecording(fadeOut: 45)
         do {
             try detector.beginCapture(captureOpensAt: plan.start)
         } catch {
@@ -299,6 +307,9 @@ final class SleepSessionManager: ObservableObject {
     }
 
     private func finishCaptureStart(at start: Date) {
+        // Belt and braces: if the wake was late (or the plan was missed), the fade above
+        // never finished — nothing may be playing when evidence starts.
+        SoundPlayer.shared.stopImmediatelyForRecording()
         // Audio lives exactly one night. The moment the next recording opens the
         // microphone, every earlier clip goes and only its transcript and metrics
         // stay — which is why the transcript is written right after a stop, not when

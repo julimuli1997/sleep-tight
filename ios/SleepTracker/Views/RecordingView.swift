@@ -4,6 +4,9 @@ import UIKit
 struct RecordingView: View {
     @EnvironmentObject var sessionManager: SleepSessionManager
     @Environment(\.scenePhase) private var scenePhase
+    /// Observed so the armed screen can say what happens to a sound that is playing —
+    /// "will this wreck my recording?" is answered on the screen that arms the night.
+    @ObservedObject private var sounds = SoundPlayer.shared
     @State private var showSchedule = false
     /// The last analysis failure, shown in the card under the moon. Cleared on the
     /// next attempt so a stale message cannot outlive the retry that fixed it.
@@ -209,6 +212,8 @@ struct RecordingView: View {
                     .foregroundStyle(.secondary)
             }
 
+            soundNote
+
             // A refused alarm is worth saying out loud: the night still ends at the
             // window's edge, but it will not wake you.
             if let notice = sessionManager.alarmNotice {
@@ -224,6 +229,24 @@ struct RecordingView: View {
                 Button("Disarm") { sessionManager.disarm() }
                     .buttonStyle(SoftButtonStyle())
             }
+        }
+    }
+
+    /// One line, one job: says whether the sound the user is falling asleep to will be
+    /// gone before evidence starts. Silence here is the reason people ask "did it keep
+    /// recording the rain?" — so this is not decorative.
+    @ViewBuilder
+    private var soundNote: some View {
+        if let sound = sounds.current {
+            Label(
+                sounds.isPlaying
+                    ? "\(sound.title) · fades out before recording starts"
+                    : "\(sound.title) is paused",
+                systemImage: sounds.isPlaying ? "speaker.wave.2.fill" : "speaker.slash"
+            )
+            .font(.caption2)
+            .foregroundStyle(sounds.isPlaying ? Theme.indigo : .secondary)
+            .multilineTextAlignment(.center)
         }
     }
 

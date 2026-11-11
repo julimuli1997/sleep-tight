@@ -1,13 +1,17 @@
 import Charts
 import SwiftUI
 
-/// The Insights tab: one night, one chart, and every number labelled as an estimate.
+/// One night, one chart, and every number labelled as an estimate.
+///
+/// Rendered inside History (`HistoryView`'s graph mode) — it used to own a tab of its
+/// own, but a night's list and its graph answer the same question, and the tab bar
+/// kept the space for Sounds.
 ///
 /// The screen is built around one rule: it must never show a phase without the
 /// confidence behind it. That is why the summary is a share of *covered* time (not of
 /// the session), why the fill opacity is the confidence, and why a night without
 /// motion data shows an empty chart and a sentence instead of a plausible hypnogram.
-struct InsightsView: View {
+struct InsightsContent: View {
     @EnvironmentObject private var sessionManager: SleepSessionManager
     @EnvironmentObject private var router: InsightsRouter
 
@@ -63,60 +67,58 @@ struct InsightsView: View {
     private var nightDuration: TimeInterval { max(60, nightEnd.timeIntervalSince(nightStart)) }
 
     var body: some View {
-        NavigationStack {
-            ZStack {
-                AppBackground()
 
-                if nights.isEmpty {
-                    emptyState
-                } else {
-                    ScrollView {
-                        VStack(spacing: 16) {
-                            nightSwitcher
-                            if let chart {
-                                chartCard(chart)
-                                summaryCard(chart)
-                                findingsCard(chart)
-                                diagnosticsCard(chart)
-                                explainerCard
-                            } else if isLoading {
-                                loadingCard
-                            } else if let loadError {
-                                errorCard(loadError)
-                            }
+        ZStack {
+            AppBackground()
+
+            if nights.isEmpty {
+                emptyState
+            } else {
+                ScrollView {
+                    VStack(spacing: 16) {
+                        nightSwitcher
+                        if let chart {
+                            chartCard(chart)
+                            summaryCard(chart)
+                            findingsCard(chart)
+                            diagnosticsCard(chart)
+                            explainerCard
+                        } else if isLoading {
+                            loadingCard
+                        } else if let loadError {
+                            errorCard(loadError)
                         }
-                        // `-insights.layoutProbe YES` logs this page's real width to
-                        // Documents/insights-layout.log. A child wider than the screen
-                        // shows up here as a number > 370 — that is how the citation-chip
-                        // overflow was found on the phone while the simulator looked fine.
-                        .background(GeometryReader { geo in
-                            Color.clear
-                                .onAppear { InsightsLayoutProbe.record(label: "stack", contentWidth: geo.size.width) }
-                                .onChange(of: geo.size.width) { _, width in
-                                    InsightsLayoutProbe.record(label: "stack", contentWidth: width)
-                                }
-                        })
-                        .padding(.horizontal, 16)
-                        .padding(.top, 6)
-                        .padding(.bottom, 28)
                     }
+                    // `-insights.layoutProbe YES` logs this page's real width to
+                    // Documents/insights-layout.log. A child wider than the screen
+                    // shows up here as a number > 370 — that is how the citation-chip
+                    // overflow was found on the phone while the simulator looked fine.
+                    .background(GeometryReader { geo in
+                        Color.clear
+                            .onAppear { InsightsLayoutProbe.record(label: "stack", contentWidth: geo.size.width) }
+                            .onChange(of: geo.size.width) { _, width in
+                                InsightsLayoutProbe.record(label: "stack", contentWidth: width)
+                            }
+                    })
+                    .padding(.horizontal, 16)
+                    .padding(.top, 6)
+                    .padding(.bottom, 28)
                 }
             }
-            .navigationTitle("Insights")
-            .navigationBarTitleDisplayMode(.inline)
-            .tint(Theme.indigo)
         }
+        
+
         .onAppear {
-            if chart == nil { load(sessionID: selected?.id, resetWindow: true) }
-            applyRouterFocus()
+        if chart == nil { load(sessionID: selected?.id, resetWindow: true) }
+        applyRouterFocus()
         }
         .onChange(of: sessionManager.savedSessions.count) { _, _ in
-            // A night that just finished becomes selectable without reopening the tab.
-            if chart == nil, let first = nights.first { load(sessionID: first.id, resetWindow: true) }
+        // A night that just finished becomes selectable without reopening the tab.
+        if chart == nil, let first = nights.first { load(sessionID: first.id, resetWindow: true) }
         }
         .onChange(of: router.request) { _, _ in applyRouterFocus() }
         .onChange(of: sessionManager.analyzingSessionID) { _, running in
-            if running == nil, let id = selected?.id { stored = AnalysisStore.load(for: id) }
+        if running == nil, let id = selected?.id { stored = AnalysisStore.load(for: id) }
         }
         .onDisappear { playback.handleDisappear() }
     }

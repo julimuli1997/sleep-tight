@@ -1,14 +1,37 @@
 import SwiftUI
 
+/// Nights and their graph, in one tab.
+///
+/// The graph used to own a tab. It answers the same question the list does ("how did
+/// last night go?"), so it is a mode of this screen now — and the tab bar has room for
+/// Sounds. The switch is a `Picker`, because two views of the same data are a choice,
+/// not a navigation step.
 struct HistoryView: View {
     @EnvironmentObject var sessionManager: SleepSessionManager
+    @EnvironmentObject private var insights: InsightsRouter
+
+    private enum Mode: String, CaseIterable {
+        case nights = "Nights"
+        case graph = "Graph"
+    }
+
+    @State private var mode: Mode
+
+    init() {
+        // Diagnostic only, inert without the flag: `-ui.history graph` opens the graph at
+        // launch, because a headless device cannot be tapped into the second segment.
+        let wantsGraph = UserDefaults.standard.string(forKey: "ui.history") == "graph"
+        _mode = State(initialValue: wantsGraph ? .graph : .nights)
+    }
 
     var body: some View {
         NavigationStack {
             ZStack {
                 AppBackground()
 
-                if sessionManager.savedSessions.isEmpty {
+                if mode == .graph {
+                    InsightsContent()
+                } else if sessionManager.savedSessions.isEmpty {
                     emptyState
                 } else {
                     List {
@@ -31,8 +54,24 @@ struct HistoryView: View {
                     .scrollContentBackground(.hidden)
                 }
             }
-            .navigationTitle("History")
+            .navigationTitle(mode == .graph ? "Insights" : "History")
             .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .principal) {
+                    Picker("View", selection: $mode) {
+                        ForEach(Mode.allCases, id: \.self) { mode in
+                            Text(mode.rawValue).tag(mode)
+                        }
+                    }
+                    .pickerStyle(.segmented)
+                    .frame(width: 190)
+                    .accessibilityLabel("History view")
+                }
+            }
+            // A finding chip in a night's detail asks for the graph: same tab, other mode.
+            .onChange(of: insights.request) { _, _ in
+                mode = .graph
+            }
         }
     }
 

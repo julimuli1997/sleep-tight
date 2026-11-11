@@ -31,8 +31,8 @@ targets:
       path: SleepTracker/Info.plist
       properties:
         CFBundleDisplayName: Sleep Tight
-        CFBundleShortVersionString: "0.3.2"
-        CFBundleVersion: "7"
+        CFBundleShortVersionString: "0.4.0"
+        CFBundleVersion: "8"
         UILaunchScreen:
           UIColorName: ""
         UIBackgroundModes:

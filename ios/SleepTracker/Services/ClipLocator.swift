@@ -27,14 +27,19 @@ enum ClipLocator {
 
     /// The existing file for this stored URL, or nil when the audio is gone (it is kept
     /// for one night) or the event never had a clip.
-    static func resolve(_ stored: URL?) -> URL? {
+    ///
+    /// - Parameter directory: where to look first; defaults to the app's `Clips/`. The
+    ///   parameter exists so a harness can point at a temporary tree instead of
+    ///   touching the real library.
+    static func resolve(_ stored: URL?, in directory: URL? = nil) -> URL? {
         guard let stored else { return nil }
         let fileManager = FileManager.default
+        let clips = directory ?? clipsDirectory()
 
         // Name first: it is the only part of the path that survives a reinstall.
         let name = stored.lastPathComponent
         if !name.isEmpty {
-            let current = clipsDirectory().appendingPathComponent(name)
+            let current = clips.appendingPathComponent(name)
             if fileManager.fileExists(atPath: current.path) { return current }
             let legacy = legacyDirectory().appendingPathComponent(name)
             if fileManager.fileExists(atPath: legacy.path) { return legacy }
