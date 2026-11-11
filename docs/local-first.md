@@ -38,7 +38,7 @@ swiftc -parse-as-library -O -o /tmp/verify-features \
 /tmp/verify-features storage/1_4bd89852cba3.m4a
 ```
 
-## Built, not yet wired into the UI
+## The pieces, and where they run
 
 * `Services/SpeechTranscriber.swift` — offline transcription (`requiresOnDeviceRecognition`).
   A missing on-device model throws; it never falls back to a network recognizer,
@@ -106,8 +106,9 @@ Two findings from that run that are now fixed in code, and both were silent:
 5. *(done)* `AISettingsView` / `PrivacyView` write to UserDefaults + Keychain, and
    *Settings → AI Model* is reachable (it never was before this round).
 6. *(done)* `scripts/api-smoke*.swift` and the `smoke` subcommand are gone.
-7. `README.md` still describes the retired backend in its setup sections (ports,
-   `install.sh`, login, `/docs`). It needs the same treatment the code got.
+7. *(done)* `README.md` was rewritten for the local-first app: build with `scripts/ios.sh`,
+   provider key in Settings, one night, the graph, sounds, limits, troubleshooting. The
+   backend-era sections (ports, `install.sh`, login, `/docs`) and `docs/parity.md` are gone.
 8. WhisperKit as the transcription engine (Apple Speech is what runs today).
 9. An export (share sheet, zip of `sessions.json` + clips): reinstalling the app loses
    the nights unless the container survives.
