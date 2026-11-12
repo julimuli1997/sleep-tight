@@ -81,6 +81,7 @@ swiftc -parse-as-library -O -o /tmp/verify-retention \
 # Auf dem Gerät, ohne zu tippen:
 #   -sounds.probe YES        Bibliothek + Playback, Ergebnis in Documents/analysis-probe.log
 #   -ui.tab sounds           startet im Sounds-Tab
+#   -ui.sound detail         öffnet das Blatt des ersten Geräuschs (headless: niemand tippt das ⓘ)
 #   -ui.tab history -ui.history graph   startet im Graph-Segment
 ```
 

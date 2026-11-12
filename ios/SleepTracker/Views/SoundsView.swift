@@ -20,6 +20,14 @@ struct SoundsView: View {
 
     private let columns = [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)]
 
+    init() {
+        // Diagnostic only, inert without the flag: `-ui.sound detail` opens the first
+        // sound's sheet at launch, because a headless device has nobody to tap the
+        // info circle — same reason the tabs and History's graph have flags.
+        _detail = State(initialValue: UserDefaults.standard.string(forKey: "ui.sound") == "detail"
+                        ? SoundLibrary.shared.sounds.first : nil)
+    }
+
     var body: some View {
         NavigationStack {
             ZStack {
@@ -269,9 +277,6 @@ private struct SoundCard: View {
                     Text(sound.title)
                         .font(.system(.subheadline, design: .rounded).weight(.semibold))
                         .lineLimit(1)
-                    Text(sound.category.label)
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -395,6 +400,9 @@ private struct SoundDetailSheet: View {
                     }
                 }
             }
+            .scrollContentBackground(.hidden)
+            .background(AppBackground())
+            .tint(Theme.indigo)
             .navigationTitle("Sound")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -428,7 +436,7 @@ extension SoundCategory {
         case .rain: return Theme.indigo
         case .water: return Theme.mint
         case .waves: return Theme.violet
-        case .fan: return Color.secondary
+        case .fan: return Theme.goldInk
         case .other: return Theme.goldInk
         }
     }
