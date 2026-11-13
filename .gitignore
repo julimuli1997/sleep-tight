@@ -58,3 +58,8 @@ ios/SleepTracker/**/* [0-9].swift
 *.db-wal
 *.db-shm
 *.db-journal
+
+# Agent worktrees (AGENT-NOTES rule 3 says they are gitignored — until now they
+# were not, so every session that used one left the root tree showing
+# `?? .worktrees/`). Scratch checkouts, never content.
+.worktrees/
