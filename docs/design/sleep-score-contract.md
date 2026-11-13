@@ -43,8 +43,10 @@ same pattern as the hypnogram phases. No new palette entries.
 - **Round 1 (this decision):** the existing analysis card on the Sleep tab
   (`analysisCard(for:)`). Shape picked: **V3 — verdict pill in the existing
   header** (user, 13 Nov 2026). Gate spec below.
-- **Round 2 (after round 1 lands):** History rows adopt the same verdict
-  treatment. Designed separately, element by element.
+- **Round 2 (after round 1 lands):** History *rows* (list mode) adopt the same
+  verdict treatment. Designed separately, element by element.
+- **Graph mode (History), 2026-11-13:** ruled under **"Score on the graph —
+  placement ruling"** below; its own round on the score-on-graph branch.
 - **Carry-over logged from the round-1 review (not fixed in round 1):** at
   accessibility sizes the analysis card's bottom sits behind the floating
   tab bar — the "Analyze again" button is occluded at the initial scroll
@@ -122,3 +124,112 @@ predates the pick and describes V1's shape only.
       the element readable without clipping.
 - [ ] The analysis card's other content (title, meta, Analyze button, error
       row) is unchanged; no other screen element is modified.
+
+## Score on the graph — placement ruling (13 Nov 2026)
+
+Addendum for the score-on-graph round (`docs/PLAN.md` §4 on branch
+`feat/score-on-graph`, cut at `64376ba`). Companion artifact:
+`docs/design/score-on-graph-mockup.html` (+ its `.png` — six phone frames:
+G1 / G2 / G3 candidates, G1's inherited narrow fallback, G1's scoreless state,
+G1 dark). The capsule, tokens, strings, predicate and VoiceOver copy are
+**frozen from round 1**; this ruling decides only the slot. Nothing implements
+before the pick in §E.
+
+### Host rows (`InsightsView.swift` @ `64376ba`)
+
+- Chart card header row: **241–248** — `HStack(.firstTextBaseline)`:
+  `Label("Estimated hypnogram", systemImage:)` (subheadline semibold) +
+  unconditioned `Text("NN% confidence")` (caption2, secondary).
+- Summary card header row: **463–471** — `SectionLabel("This night")` +
+  `Spacer` + caption2 "of Xh Ym covered", printed only while
+  `summary.coveredSeconds > 0`.
+
+### The ruling: G1 — the chart card's header row, outermost trailing edge
+
+The verdict pill joins the chart card's header row, after the confidence
+caption. Why it outranks the others:
+
+1. **Proximity.** The pill grades this plot, on the screen's first and
+   dominant card — the same figure-and-caption adjacency round 1 shipped
+   (verdict in the header of the card that presents the night). The user asked
+   for the score "on the graph"; G1 answers that literally.
+2. **The row is already the estimate's honesty line.** "Estimated hypnogram"
+   (it is an estimate) · "NN% confidence" (how confident) · verdict (what it
+   adds up to) — three claims about one estimate, in one reading order:
+   strong title → quiet metadata → coloured conclusion. G2 separates the
+   verdict from the provenance captions it belongs with.
+3. **Not over the breakdown.** "This night" is the components card; a grade
+   sitting directly above the four tiles it is computed from reads as their
+   sub-total. The graph card carries no other coloured number, so the pill is
+   unopposed there.
+4. **Cost is one call site.** Estimated widths at standard type on the
+   402-pt phone: title ≈164 pt + confidence caption ≈74 pt + pill ≈73 pt —
+   fits the ≈338-pt card column; narrower widths and larger AX sizes take the
+   inherited relocation (§A), so no new layout logic of any kind.
+
+**G3 (own line above the header) is rejected**, not kept as a candidate: an
+always-on extra row on the app's tallest card, duplicating the relocation
+rendering as unconditional chrome, and an orphan chip detached from the text
+it grades. Only under explicit user insistence, and then treated as a
+redesigned card top that needs its own mock round.
+
+**G2 stays alive as the fallback** — it is a working, roomier row
+(estimated ≈257 pt), fully specced in §A, so a pick costs nothing. It is not
+the ruling for the reasons above.
+
+### §A Adopted spec, selected by the pick — normative
+
+- **G1 (recommended):** two `ViewThatFits(in: .horizontal)` children —
+  (a) the existing header row **+ pill trailing after the confidence caption**;
+  (b) the existing header row unchanged **+ pill on its own line directly
+  below, start-aligned** — same capsule, same tokens, same strings. One rule,
+  no state-based branch.
+- **G2 (fallback):** same two children with the summary card's header row as
+  host — (a) **+ pill trailing after "of Xh Ym covered"**; (b) pill on its own
+  line below that row.
+- Both: title/meta never wrap; never `lineLimit(1)`; never clips through AX5.
+
+### §B Frozen, inherited from round 1
+
+- The shipped `StatusPill`, **`monospacedDigits: true`** — the parameter
+  already exists (Theme.swift:285–291); **no Theme change is needed this
+  round**; every other call site stays byte-identical.
+- Strings: `"78 · Good"` / `"— · No score yet"`, band tokens per this
+  contract's verdict table; unknown band → secondary, never coral; "0" never
+  appears for a scoreless night.
+- Predicate on this screen, exactly plan §2: pill renders iff the night is
+  finished, `session.analyzedAt != nil`, and
+  `sessionManager.analyzingSessionID != session.id`; running/analysing →
+  nothing (not even the neutral pill).
+- Resolve rule: the pill's *visibility* reads only cheap predicate booleans in
+  `body`; the score *value* is resolved once per change of its inputs —
+  at chart load (the same `MainActor.run` block beside
+  `chart = prepared`) and when `stored` is reloaded for the selected night —
+  never in the render path. Same store path as the analysis card, so the two
+  pills cannot disagree.
+- VoiceOver: "Sleep quality: 78. Good." / "Sleep quality: no score yet." The
+  pill is one element and non-interactive.
+
+### §C Evidence set (QC gate input)
+
+App screenshots under `docs/design/screenshots/`, named
+`<slot>-<state>-<scheme>.png`: scored + scoreless + AX1 in **both** schemes,
+plus one 375-pt-class width showing G1's inherited relocation, and the
+same-night agreement check against the analysis-card pill — including a night
+with a morning note set (it feeds the fingerprint).
+
+### §D Carry-over log (named here, untouched by this round's diff)
+
+1. The AX relocation adds a row inside the chart card; the round-1
+   floating-tab-bar inset finding (Placement section, above) inherits that
+   downward push — its own line item, with the user's scoping.
+2. The verdict pill's light-mode text treatment is exactly the round-1 shipped
+   component (band ink on the 14% band fill); re-measured informally at
+   ≈4.2:1 on white — unchanged by *any* candidate slot, so it does not belong
+   to this ruling; flagged for the accessibility ledger, not for this diff.
+
+### §E Open item
+
+The ruling carries G1 (recommended) and G2 (specced fallback) — the plan gives
+the pick to the user when a ruling carries more than one shape. The pick's
+name selects the adopted spec verbatim; no other document changes.
