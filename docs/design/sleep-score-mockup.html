@@ -1,0 +1,257 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sleep Tight — sleep score · shape study</title>
+<style>
+  /* ── Lab backdrop ─────────────────────────────────────────── */
+  html, body { margin: 0; padding: 0; }
+  body {
+    background: #101018;
+    font-family: ui-rounded, -apple-system, "SF Pro Text", "Segoe UI", sans-serif;
+    color: #cfcce6;
+    padding: 28px 24px 36px;
+    -webkit-font-smoothing: antialiased;
+  }
+  .lab { max-width: 840px; margin: 0 auto; }
+  .lab h1 {
+    margin: 0 0 4px;
+    font-size: 13px; font-weight: 700; letter-spacing: 1.6px;
+    text-transform: uppercase; color: #a49cf7;
+  }
+  .lab p.sub { margin: 0 0 24px; font-size: 12.5px; color: #77739a; line-height: 1.5; }
+  .grid {
+    display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 26px 22px;
+  }
+  .cell .tag {
+    font-size: 11px; font-weight: 600; letter-spacing: 1.2px;
+    text-transform: uppercase; color: #8f8ab8; margin: 0 0 8px 2px;
+  }
+  .cell .tag b { color: #c1c2ef; }
+
+  /* ── App screen (tokens: Theme.swift, dark mode, verbatim) ── */
+  .screen {
+    position: relative; width: 360px; max-width: 100%;
+    border-radius: 34px; overflow: hidden;
+    padding: 14px 18px 20px; box-sizing: border-box;
+    background: linear-gradient(180deg, #0b0d26, #17143e 52%, #301e63);
+    box-shadow: 0 24px 60px rgba(0,0,0,.55), 0 2px 0 rgba(255,255,255,.05) inset;
+  }
+  .screen > * { position: relative; }
+  .screen::before {
+    content: ''; position: absolute; inset: 0;
+    background:
+      radial-gradient(circle at 10% 0%,  rgba(139,111,250,.34), transparent 44%),
+      radial-gradient(circle at 96% 100%, rgba(160,140,255,.28), transparent 46%);
+  }
+  .navtitle {
+    text-align: center; font-size: 17px; font-weight: 600;
+    color: #fff9ec; padding-bottom: 10px;
+  }
+  .moonbox { display: flex; flex-direction: column; align-items: center; padding: 10px 0 14px; }
+  .halo { width: 128px; height: 104px; position: relative;
+    background: radial-gradient(closest-side, rgba(139,111,250,.32), rgba(139,111,250,0));
+    display: flex; align-items: center; justify-content: center; }
+  .statusline { margin-top: 10px; font-size: 15px; font-weight: 600; color: rgba(255,255,255,.92); }
+  .statuscap  { margin-top: 5px; font-size: 11px; color: rgba(255,255,255,.55); text-align: center; max-width: 262px; line-height: 1.35; }
+
+  /* ── Card (Theme.card: surface 5.5%, hairline 10%, radius 24) ── */
+  .card {
+    border-radius: 24px; padding: 20px; box-sizing: border-box;
+    background: rgba(255,255,255,.055);
+    box-shadow: 0 10px 20px rgba(0,0,0,.45);
+    outline: 1px solid rgba(255,255,255,.10); outline-offset: -1px;
+  }
+  .head { display: flex; align-items: center; gap: 12px; }
+  .head .grow { flex: 1; min-width: 0; }
+  .ttl { font-size: 15px; font-weight: 600; color: rgba(255,255,255,.95); }
+  .meta { font-size: 12px; color: rgba(255,255,255,.60); margin-top: 2px; }
+  .btn {
+    margin-top: 16px; height: 48px; border-radius: 17px;
+    display: flex; align-items: center; justify-content: center;
+    background: linear-gradient(135deg, rgb(160,140,255), #8b6ffa);
+    color: #fff; font-size: 16px; font-weight: 600;
+    box-shadow: 0 9px 18px rgba(120,100,255,.32);
+  }
+
+  /* ── Score element variants ───────────────────────────────── */
+  .ring { position: relative; flex: none; }
+  .ring .num {
+    position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+    color: #fff9ec; font-variant-numeric: tabular-nums;
+  }
+  .r48 { width: 48px; height: 48px; } .r48 .num { font-size: 16px; font-weight: 600; }
+  .r84 { width: 84px; height: 84px; } .r84 .num { font-size: 23px; font-weight: 600; }
+  .mint { color: #6ad8c2; } .goldc { color: #f2d398; } .coralc { color: #f27a6d; }
+  .v-good  { color: #6ad8c2; font-weight: 600; }
+  .v-fair  { color: #f2d398; font-weight: 600; }
+  .v-low   { color: #f27a6d; font-weight: 600; }
+
+  /* V2: ring gets its own row */
+  .score-row { display: flex; align-items: center; gap: 16px; }
+  .score-row .block .label {
+    font-size: 11px; font-weight: 600; letter-spacing: .8px;
+    text-transform: uppercase; color: rgba(255,255,255,.55);
+  }
+  .score-row .block .verdict { font-size: 17px; font-weight: 700; margin-top: 3px; }
+
+  /* V3: verdict pill (Theme.StatusPill) */
+  .pill {
+    font-size: 11px; font-weight: 600; padding: 4px 9px; border-radius: 999px;
+    background: rgba(106,216,194,.14); color: #6ad8c2; white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+  }
+  .icon40 { width: 40px; height: 40px; border-radius: 999px; flex: none;
+    background: rgba(160,140,255,.12); display: flex; align-items: center;
+    justify-content: center; color: rgb(160,140,255); font-size: 17px; }
+
+  /* ── Legend ───────────────────────────────────────────────── */
+  .legend { margin-top: 26px; }
+  .legend .cap { font-size: 11.5px; color: #77739a; margin-bottom: 10px; }
+  .legend .row { display: flex; gap: 8px; flex-wrap: wrap; }
+  .legend .pill.goldp { background: rgba(242,211,152,.14); color: #f2d398; }
+  .legend .pill.coralp { background: rgba(242,122,109,.14); color: #f27a6d; }
+  .lab .footnote { margin-top: 18px; font-size: 11.5px; color: #615d85; line-height: 1.5; }
+</style>
+</head>
+<body>
+<div class="lab">
+  <h1>Sleep Tight — Sleep Score · Shape Study</h1>
+  <p class="sub">app-designer · 13 Nov 2026 · dark mode, <b>Theme.swift tokens verbatim</b> (surface 5.5 %, hairline 10 %, radius 24, mint/gold/coral verdict family). One decision today: the <b>shape of the score</b>. Nothing else on the screen changes.</p>
+
+  <div class="grid">
+
+    <!-- ───────────────────────── V1 ───────────────────────── -->
+    <div class="cell">
+      <p class="tag"><b>V1</b> — ring replaces the header icon</p>
+      <div class="screen">
+        <div class="navtitle">Sleep</div>
+        <div class="moonbox">
+          <div class="halo"><svg viewBox="0 0 48 48" width="46" height="46"><defs><linearGradient id="mg1" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FFFEF0"/><stop offset=".55" stop-color="#FFF9EC"/><stop offset="1" stop-color="#F2D398"/></linearGradient><mask id="cm1"><circle cx="24" cy="24" r="16" fill="white"/><circle cx="31" cy="19" r="13.5" fill="black"/></mask></defs><circle cx="24" cy="24" r="16" fill="url(#mg1)" mask="url(#cm1)"/></svg></div>
+          <div class="statusline">Tap the moon to start</div>
+          <div class="statuscap">It listens for snoring, talking and breathing — the audio never leaves this iPhone.</div>
+        </div>
+
+        <div class="card">
+          <div class="head">
+            <div class="ring r48">
+              <svg viewBox="0 0 48 48" width="48" height="48">
+                <circle cx="24" cy="24" r="20" fill="none" stroke="rgba(255,255,255,.10)" stroke-width="5"/>
+                <circle cx="24" cy="24" r="20" fill="none" stroke="#6AD8C2" stroke-width="5" stroke-linecap="round"
+                        stroke-dasharray="125.66" stroke-dashoffset="27.65" transform="rotate(-90 24 24)"/>
+              </svg>
+              <span class="num">78</span>
+            </div>
+            <div class="grow">
+              <div class="ttl">Night analysed</div>
+              <div class="meta">7 h 42 m · 3 events · <span class="v-good">Good</span></div>
+            </div>
+          </div>
+          <div class="btn">Analyze this night</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ───────────────────────── V2 ───────────────────────── -->
+    <div class="cell">
+      <p class="tag"><b>V2</b> — ring gets its own row at the top</p>
+      <div class="screen">
+        <div class="navtitle">Sleep</div>
+        <div class="moonbox">
+          <div class="halo"><svg viewBox="0 0 48 48" width="46" height="46"><defs><linearGradient id="mg2" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FFFEF0"/><stop offset=".55" stop-color="#FFF9EC"/><stop offset="1" stop-color="#F2D398"/></linearGradient><mask id="cm2"><circle cx="24" cy="24" r="16" fill="white"/><circle cx="31" cy="19" r="13.5" fill="black"/></mask></defs><circle cx="24" cy="24" r="16" fill="url(#mg2)" mask="url(#cm2)"/></svg></div>
+          <div class="statusline">Tap the moon to start</div>
+          <div class="statuscap">It listens for snoring, talking and breathing — the audio never leaves this iPhone.</div>
+        </div>
+
+        <div class="card">
+          <div class="score-row">
+            <div class="ring r84">
+              <svg viewBox="0 0 84 84" width="84" height="84">
+                <circle cx="42" cy="42" r="36" fill="none" stroke="rgba(255,255,255,.10)" stroke-width="7"/>
+                <circle cx="42" cy="42" r="36" fill="none" stroke="#6AD8C2" stroke-width="7" stroke-linecap="round"
+                        stroke-dasharray="226.19" stroke-dashoffset="49.76" transform="rotate(-90 42 42)"/>
+              </svg>
+              <span class="num">78</span>
+            </div>
+            <div class="block">
+              <div class="label">Sleep quality</div>
+              <div class="verdict mint">Good</div>
+              <div class="meta" style="margin-top:4px">7 h 42 m · 3 events</div>
+            </div>
+          </div>
+          <div class="btn">Analyze this night</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ───────────────────────── V3 ───────────────────────── -->
+    <div class="cell">
+      <p class="tag"><b>V3</b> — verdict pill, header untouched</p>
+      <div class="screen">
+        <div class="navtitle">Sleep</div>
+        <div class="moonbox">
+          <div class="halo"><svg viewBox="0 0 48 48" width="46" height="46"><defs><linearGradient id="mg3" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FFFEF0"/><stop offset=".55" stop-color="#FFF9EC"/><stop offset="1" stop-color="#F2D398"/></linearGradient><mask id="cm3"><circle cx="24" cy="24" r="16" fill="white"/><circle cx="31" cy="19" r="13.5" fill="black"/></mask></defs><circle cx="24" cy="24" r="16" fill="url(#mg3)" mask="url(#cm3)"/></svg></div>
+          <div class="statusline">Tap the moon to start</div>
+          <div class="statuscap">It listens for snoring, talking and breathing — the audio never leaves this iPhone.</div>
+        </div>
+
+        <div class="card">
+          <div class="head">
+            <div class="icon40"><span>✦</span></div>
+            <div class="grow">
+              <div class="ttl">Night analysed</div>
+              <div class="meta">7 h 42 m · 3 events</div>
+            </div>
+            <span class="pill">78 · Good</span>
+          </div>
+          <div class="btn">Analyze this night</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ───────────────────── NO-DATA STATE ─────────────────── -->
+    <div class="cell">
+      <p class="tag"><b>State</b> — no score yet (shown in V1's shape)</p>
+      <div class="screen">
+        <div class="navtitle">Sleep</div>
+        <div class="moonbox">
+          <div class="halo"><svg viewBox="0 0 48 48" width="46" height="46"><defs><linearGradient id="mg4" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FFFEF0"/><stop offset=".55" stop-color="#FFF9EC"/><stop offset="1" stop-color="#F2D398"/></linearGradient><mask id="cm4"><circle cx="24" cy="24" r="16" fill="white"/><circle cx="31" cy="19" r="13.5" fill="black"/></mask></defs><circle cx="24" cy="24" r="16" fill="url(#mg4)" mask="url(#cm4)"/></svg></div>
+          <div class="statusline">Tap the moon to start</div>
+          <div class="statuscap">It listens for snoring, talking and breathing — the audio never leaves this iPhone.</div>
+        </div>
+
+        <div class="card">
+          <div class="head">
+            <div class="ring r48">
+              <svg viewBox="0 0 48 48" width="48" height="48">
+                <circle cx="24" cy="24" r="20" fill="none" stroke="rgba(255,255,255,.10)" stroke-width="5"/>
+              </svg>
+              <span class="num" style="color:rgba(255,255,255,.55)">—</span>
+            </div>
+            <div class="grow">
+              <div class="ttl">Night analysed</div>
+              <div class="meta">No score yet</div>
+            </div>
+          </div>
+          <div class="btn">Analyze this night</div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+  <div class="legend">
+    <p class="cap">Verdict bands (mock values — the planner owns the numbers). Colour is the second encoding, the word always carries the meaning — same pattern as the hypnogram.</p>
+    <div class="row">
+      <span class="pill">85+ · Excellent</span>
+      <span class="pill">70–84 · Good</span>
+      <span class="pill goldp">55–69 · Fair</span>
+      <span class="pill coralp">&lt; 55 · Low</span>
+    </div>
+    <p class="footnote">Rings show 78/100. Numbers are tabular, cream at ≥ 4.5 : 1 contrast on the card. The score element is non-interactive in round 1 — no tap target to grow. History rows adopt the winner in a second round. No new colours, no new surfaces, nothing moves elsewhere.</p>
+  </div>
+</div>
+</body>
+</html>

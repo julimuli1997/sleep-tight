@@ -17,6 +17,12 @@ same time. Read this before starting work; append a line when you stop.
 
 ## Entries
 
+- 2026-11-13 20:50 — **app-designer session**. Sleep-score UI lane only:
+  shape study + design contract in `docs/design/` on branch
+  `design/sleep-score` (isolated worktree `.worktrees/design-sleep-score`,
+  mockup HTML/PNG + contract, no Swift touched). Waiting on the user's
+  V1/V2/V3 pick and PLAN.md before implementing Views. Nothing else in this
+  tree is mine.
 - 2026-11-13 20:15 — **app-designer session**. December 24th seasonal kit is
   done: `SeasonalKit.swift`, gate `Season.isChristmasEve` (Dec 24 only; the
   DEBUG arg `-christmas` forces it). Screenshot harness removed from
