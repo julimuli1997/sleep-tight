@@ -11,6 +11,12 @@ free continuity points — every real night ≥ 4 h landed in 70…100 and a 3.9
 night read "Good". Low-signal nights now score on **duration only**. Anchor 1's
 typo (96 → 98), §6, §7 and §9 updated to match; band table and round-1 anchors
 2–4 untouched. `SleepScore.version` bumps 1 → 2.
+
+**Status (closed 2026-11-13):** gated green on `037f25c` (6/6 harnesses, build,
+symbols, call-site, screenshots vs `9b087b7`), merged ff-only to `main`,
+installed on the paired iPhone as **0.4.1 (9)**, design-accepted. Round-2
+carry-overs are dormant until @user asks, living in the design contract:
+History-row verdict treatment, AX bottom-inset polish.
 Companion: `docs/design/sleep-score-contract.md` (UI lane, @app-designer) — its
 acceptance criteria are adopted verbatim in §9.
 
@@ -219,6 +225,13 @@ are shape-independent.
    reach `main` on its own gate. The merge is a decision, not an accident.
 4. Branch hygiene: everything lands on `feat/sleep-score`; `design/sleep-score`
    is retired (its commit is cherry-picked here as `dafc1ed`).
+   **Retire rule (added at close, 2026-11-13):** a branch may be pruned only
+   when `git rev-list origin/<branch>..main` is empty — nothing unique on the
+   branch; measured, never judged. `feat/sleep-score` and `design/sleep-score`
+   both pass. And while a lane's branch is live, **nobody commits to `main`** —
+   write the note on the branch, then ff `main` to it (AGENT-NOTES.md rule 5;
+   a post-merge notes commit on `main` stranded a lane's branch twice in this
+   round — do not restate the convention here, it lives in AGENT-NOTES).
 
 ## 11. CI (decision)
 
