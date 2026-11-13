@@ -17,6 +17,12 @@ same time. Read this before starting work; append a line when you stop.
 
 ## Entries
 
+- 2026-11-13 21:10 — **planing-and-scafolding session**. Sleep-score plan is
+  `docs/PLAN.md` on branch `feat/sleep-score` (cut from hardening tip, design
+  docs cherry-picked from `design/sleep-score`). Band table 85/70/55 final,
+  formula pinned in §4, edge cases §6, checkable criteria §9. `check.sh`
+  re-run: 5/5 pass. Waiting on user's V1/V2/V3 pick.
+
 - 2026-11-13 20:50 — **app-designer session**. Sleep-score UI lane only:
   shape study + design contract in `docs/design/` on branch
   `design/sleep-score` (isolated worktree `.worktrees/design-sleep-score`,
