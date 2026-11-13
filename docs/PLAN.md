@@ -1,8 +1,16 @@
-# Sleep Score — Plan (Round 1)
+# Sleep Score — Plan (Round 2)
 
 Owner: @planing-and-scafolding · 2026-11-13 · branch `feat/sleep-score`
 Base: `feat/hardening-and-cleanup` @ `5894c68` (7 ahead of `main`; do **not** cut
 from `main` or the harnesses merge away — per @quality-control).
+
+**Round 2 amendment (2026-11-13):** §4's exclusion rule revised after the first
+real-device measurement (three nights from the paired phone, all `lowSignal`,
+awake pinned at 0.0 %) showed round 1 degenerating into a duration proxy with 30
+free continuity points — every real night ≥ 4 h landed in 70…100 and a 3.9 h
+night read "Good". Low-signal nights now score on **duration only**. Anchor 1's
+typo (96 → 98), §6, §7 and §9 updated to match; band table and round-1 anchors
+2–4 untouched. `SleepScore.version` bumps 1 → 2.
 Companion: `docs/design/sleep-score-contract.md` (UI lane, @app-designer) — its
 acceptance criteria are adopted verbatim in §9.
 
@@ -64,22 +72,35 @@ phaseBalance  = (deepCredit + remCredit) / 2                       weight 30
    deepCredit(f): f≤0→0 | 0<f<0.10→f/0.10 | 0.10…0.25→1 | 0.25<f<0.40→(0.40−f)/0.15 | ≥0.40→0   (×100)
    remCredit(f):  f≤0→0 | 0<f<0.18→f/0.18 | 0.18…0.30→1 | 0.30<f<0.45→(0.45−f)/0.15 | ≥0.45→0   (×100)
 score         = round( Σ(w·c)/Σw )  over present components, clamped 0…100
+
+presence      duration    ⇔ sleepSeconds finite                         (round 1)
+              continuity  ⇔ ¬lowSignal ∧ awakeFrac finite               (round 2)
+              phaseBalance⇔ ¬lowSignal ∧ (deep + rem) > 0 ∧ deep,rem finite
 ```
 
 - **Component exclusion + weight renormalisation:** `phaseBalance` is excluded
   when `summary.lowSignal == true` or the night claims no deep/REM at all
   (`deep + rem == 0`) — actigraphy cannot support a phase verdict there, and the
-  score must not silently grade clock guesses. Weights of the remaining
-  components renormalise (`score = (40·d + 30·c)/70`).
+  score must not silently grade clock guesses.
+  **(Round 2)** `continuity` is excluded whenever `summary.lowSignal == true`:
+  under low signal the estimator detects neither phases nor wake-ups (all three
+  real nights measured 0.0 % awake), so continuity = 100 there is an artifact,
+  not a measurement. A low-signal night therefore scores on **duration alone**
+  (`score = d`, 0…100); round 1 kept the free 30 continuity points, which is
+  what compressed every long-enough low-signal night into 70…100. `sleepSeconds`
+  still subtracts any awake time the estimator does claim on a low-signal night
+  (conservative direction). A **good-signal** night that merely claims no
+  deep/REM keeps its real continuity and scores `(40·d + 30·c)/70`, as round 1.
 - **Rounding:** nearest integer, halves away from zero (Foundation `.rounded()`).
 - **Sanity anchors (normative — the harness asserts these):**
 
 | Synthetic night | Score | Verdict |
 |---|---|---|
-| 8 h covered, 4 % awake, deep 18 %, REM 24 % | 96 | Excellent |
+| 8 h covered, 4 % awake, deep 18 %, REM 24 % | (96·40 + 100·30 + 100·30)/100 = 98.4 → **98** — 96 was only the duration term (7.68 h asleep of 8 h covered); round-1 typo, corrected | Excellent |
 | 12 h fully covered, 0 awake | 100 (clamped, e.g. not 120) | Excellent |
 | 4 h covered, 0 awake, deep 5 %, REM 5 % | 62 ± 1 | Fair |
-| Low-signal night, 8 h covered, 4 % awake | (96·40 + 100·30)/70 = 97.7 → **98** (phase excluded) | Excellent |
+| Low-signal night, 8 h covered, 4 % awake | duration only (round 2): 7.68 h asleep → **96** | Excellent |
+| Low-signal night, 4 h covered, 0 awake | duration only: **50** — round 1's formula read 71, "Good" for a four-hour night; that reading is the defect round 2 removes | Low |
 
 ## 5. Band table (final — planner-owned per contract §Verdict bands)
 
@@ -103,7 +124,8 @@ palette tokens.
 | `summary == nil` (no analysis) | `nil` |
 | `coveredSeconds ≤ 0` (estimator's degraded path) | `nil` |
 | Coverage `< 0.5` of session length (gap-dominant) | `nil` — more than half the night unknown ⇒ no claim |
-| Missing phases / no deep+REM, or `lowSignal` | phaseBalance excluded, weights renormalise (score stays valid) |
+| `lowSignal` | continuity **and** phaseBalance excluded — both are artifacts there (awake pins at 0.0 % on every measured real night); score = duration term only (round 2) |
+| No deep+REM claimed (good signal) | phaseBalance excluded, weights renormalise to `(40·d + 30·c)/70` (score stays valid) |
 | Midnight overflow | impossible by construction: arithmetic uses absolute `timeIntervalSince` only, no calendar-day or wall-clock bucketing |
 | DST transition inside a night | duration follows **absolute** elapsed time (fall-back 23:00→08:00 CET = 9 h scored, not 8). Harness builds both dates via UTC offsets, never via wall-clock subtraction |
 | Non-finite input (NaN/∞ in durations, fractions, coverage) | offending component excluded; if none survive → `nil`; never a NaN score |
@@ -114,10 +136,10 @@ palette tokens.
 
 | File | Change |
 |---|---|
-| `ios/SleepTracker/Services/SleepScore.swift` | **New.** Framework-free `enum SleepScore`: `static let version = 1`; `struct Input { startedAt: Date; endedAt: Date?; summary: SleepStageSummary? }`; `static func score(_ input: Input) -> Int?`; `enum Band: String { excellent, good, fair, low }` + `static func band(for score: Int) -> Band`; `verdictWord`. No SwiftUI import — must compile under plain `swiftc`. |
+| `ios/SleepTracker/Services/SleepScore.swift` | **New.** Framework-free `enum SleepScore`: `static let version = 2` (round 2 bumped it; was 1); `struct Input { startedAt: Date; endedAt: Date?; summary: SleepStageSummary? }`; `static func score(_ input: Input) -> Int?`; `enum Band: String { excellent, good, fair, low }` + `static func band(for score: Int) -> Band`; `verdictWord`. No SwiftUI import — must compile under plain `swiftc`. |
 | `scripts/verify-sleep-score.swift` | **New harness**, same shape as `verify-noise-floor.swift` (`@main`, `check()`, `ALL PASS` / exit 1). Asserts §4 anchors, every §6 row, band boundaries (85/84, 70/69, 55/54), and monotonicity (longer sleep ⇒ score ≥, all else fixed). |
 | `scripts/check.sh` | Register: `run score scripts/verify-sleep-score.swift ios/SleepTracker/Services/SleepScore.swift ios/SleepTracker/Models/SleepStage.swift` |
-| `ios/SleepTracker/Services/InsightsStore.swift` | Add `score(for session: SleepSession) -> Int?`: builds `SleepScore.Input` from the session + cached `NightChartData.summary` (nil when no chart exists). **Derived, not stored** — no new persistence, no cache invalidation problem, formula changes take effect immediately. |
+| `ios/SleepTracker/Services/InsightsStore.swift` | Add `score(for session: SleepSession) -> Int?`: builds `SleepScore.Input` from the session + `NightChartData.summary`. For a **finished** night with no valid cache entry it prepares the chart once via the exact call the graph uses (same cache, cached afterwards) — never for a running night. (Round 2: blesses the landed deviation; round 1's "nil when no chart exists" would have rendered "No score yet" on every analysed night never opened in the Graph tab — the exact card the score lives on.) **Derived, not stored** — no new persistence, no cache invalidation problem, formula changes take effect immediately. |
 | `ios/SleepTracker/Views/…` | UI per contract, **after @user picks V1/V2/V3** (see §8). Views hold zero scoring math. |
 | Xcode project | `scripts/ios.sh gen` after adding files; verify with `ios.sh build`. |
 
@@ -147,7 +169,7 @@ states are shape-independent. **@user: one word — V1, V2 or V3.**
 
 **Logic (proven by the `score` harness + `check.sh`):**
 - [ ] `scripts/check.sh` prints `score` in its run list and `6 passed, 0 failed` overall.
-- [ ] Every §4 anchor matches (ideal=96, clamp=100, short=62±1, low-signal=98).
+- [ ] Every §4 anchor matches (ideal=98, clamp=100, short=62±1, low-signal-8h=96, low-signal-4h=50).
 - [ ] Every §6 nil-row returns `nil`; no input combination crashes or yields NaN.
 - [ ] Band boundaries: 85→Excellent, 84→Good, 70→Good, 69→Fair, 55→Fair, 54→Low.
 - [ ] Monotonicity: equal nights differing only in covered sleep time score non-decreasingly.
