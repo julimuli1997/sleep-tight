@@ -23,13 +23,11 @@ same time. Read this before starting work; append a line when you stop.
   (`StatusPill` + optional `monospacedDigits`, resolved once via `.task` into
   `@State`, never in `body`). Real device nights re-measured: 84 / 48 / 84.
   Screenshots in `docs/design/screenshots/`. `ios.sh build` 0 warnings.
-  **Two layout facts for review:** (a) with the wide "— · No score yet" pill the
-  card title/meta wrap to two lines at default size on 402 pt — the scored state is
-  unaffected; (b) at accessibility sizes the pill moves under the meta line
-  (`dynamicTypeSize.isAccessibilitySize`), because in the trailing edge it squeezed
-  the title into a one-character column at AX5. AX1 screenshot committed; AX5 itself
-  puts the whole card below the fold in the ScrollView, so it is branch-verified,
-  not pixel-verified.
+  **Pill placement is now one rule for both states and all sizes** (`ViewThatFits`,
+  per contract `9b087b7`): trailing the header while the row can hold it, otherwise
+  its own line under the meta. Scored default render is unchanged; the scoreless
+  frame and an AX1 frame (scored, relocated) are committed as evidence. Don't add a
+  state/size condition around it — that is what produced the wrap.
 
 - 2026-11-13 21:05 — **app-designer session**. Review ruling on the scoreless
   wrap (viewed v3-scoreless-light / v3-scored-light / v3-scoreless-ax1):

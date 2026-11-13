@@ -26,10 +26,6 @@ struct RecordingView: View {
     private var isRecording: Bool { sessionManager.isRecording }
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    /// The score pill sits in the header's trailing edge at normal sizes and moves
-    /// under the meta line at accessibility sizes, where it would otherwise squeeze
-    /// the title into a one-character column.
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var stripeMarch: CGFloat = 0
 
     var body: some View {
@@ -426,45 +422,19 @@ struct RecordingView: View {
         let pillVisible = hasAnalysis && !isAnalyzing
 
         return VStack(alignment: .leading, spacing: 14) {
-            HStack(spacing: 12) {
-                ZStack {
-                    Circle().fill(Theme.indigo.opacity(0.12)).frame(width: 40, height: 40)
-                    Image(systemName: hasAnalysis ? "sparkles" : "text.bubble")
-                        .font(.system(size: 19))
-                        .foregroundStyle(Theme.indigo)
-                }
-
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(hasAnalysis ? "Night analysed" : "Night ready")
-                        .font(.system(.subheadline, design: .rounded).weight(.semibold))
-                    Text("\(session.events.count) \(session.events.count == 1 ? "event" : "events") · \(session.durationLabel)")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-
-                    // At accessibility sizes the pill stops competing with the title for
-                    // width and moves under the meta line instead — otherwise the title
-                    // is squeezed to one character per line, which is what AX5 showed.
-                    if dynamicTypeSize.isAccessibilitySize, pillVisible,
-                       case .ready(let value) = scoreState {
-                        scorePill(for: value)
-                            .padding(.top, 4)
-                    }
-                }
-
-                Spacer()
-
-                if hasAnalysis {
-                    Image(systemName: "checkmark.circle.fill")
-                        .foregroundStyle(Theme.mint)
-                }
-
-                // V3: the verdict pill lives at the header's trailing edge and only on
-                // a finished, analysed night. A night without a score is a neutral
-                // "— · No score yet" capsule, never a zero and never coral.
-                if !dynamicTypeSize.isAccessibilitySize, pillVisible,
-                   case .ready(let value) = scoreState {
-                    scorePill(for: value)
-                }
+            // One placement rule for every state and every text size: the pill sits at
+            // the header's trailing edge while the row can hold it, otherwise it moves
+            // to its own line under the meta. `ViewThatFits` compares the candidates'
+            // unwrapped widths, so the row only wins when nothing has to wrap to make
+            // room — which is exactly where the trailing edge broke: the title folded at
+            // 402 pt behind "— · No score yet", and at AX5 it was squeezed to a column
+            // of single characters. The pill's strings, capsule and colour never change;
+            // only its line does.
+            ViewThatFits(in: .horizontal) {
+                analysisHeader(for: session, hasAnalysis: hasAnalysis,
+                               pillVisible: pillVisible, pillBelowMeta: false)
+                analysisHeader(for: session, hasAnalysis: hasAnalysis,
+                               pillVisible: pillVisible, pillBelowMeta: true)
             }
 
             if isAnalyzing {
@@ -491,6 +461,50 @@ struct RecordingView: View {
         .card()
         .task(id: scoreTaskID(for: session, hasAnalysis: hasAnalysis)) {
             resolveScore(for: session, hasAnalysis: hasAnalysis)
+        }
+    }
+
+    /// One analysis-card header, with the score pill either trailing the row or on its
+    /// own line under the meta. Two instances exist only so `ViewThatFits` can choose a
+    /// fit; everything but the pill's line is identical, and with no pill to place the
+    /// two are the same view.
+    private func analysisHeader(
+        for session: SleepSession,
+        hasAnalysis: Bool,
+        pillVisible: Bool,
+        pillBelowMeta: Bool
+    ) -> some View {
+        HStack(spacing: 12) {
+            ZStack {
+                Circle().fill(Theme.indigo.opacity(0.12)).frame(width: 40, height: 40)
+                Image(systemName: hasAnalysis ? "sparkles" : "text.bubble")
+                    .font(.system(size: 19))
+                    .foregroundStyle(Theme.indigo)
+            }
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text(hasAnalysis ? "Night analysed" : "Night ready")
+                    .font(.system(.subheadline, design: .rounded).weight(.semibold))
+                Text("\(session.events.count) \(session.events.count == 1 ? "event" : "events") · \(session.durationLabel)")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+
+                if pillBelowMeta, pillVisible, case .ready(let value) = scoreState {
+                    scorePill(for: value)
+                        .padding(.top, 4)
+                }
+            }
+
+            Spacer()
+
+            if hasAnalysis {
+                Image(systemName: "checkmark.circle.fill")
+                    .foregroundStyle(Theme.mint)
+            }
+
+            if !pillBelowMeta, pillVisible, case .ready(let value) = scoreState {
+                scorePill(for: value)
+            }
         }
     }
 
