@@ -17,6 +17,14 @@ same time. Read this before starting work; append a line when you stop.
 
 ## Entries
 
+- 2026-11-13 20:56 — **app-designer session**. V3 gate spec committed to
+  `docs/design/sleep-score-contract.md` (docs only): absent state = neutral
+  `StatusPill("— · No score yet", .secondary)`, **no ring** — the mockup's
+  no-score panel is tagged "shown in V1's shape"; present pill = existing
+  `StatusPill(text: "78 · Good", color: <band token>)`, additive
+  tabular-numerals param (default false), one `@State` resolve per appearance.
+  Do not implement the nil state with V1's track ring. dev-jobs' uncommitted
+  `SleepScore.swift` / harness edits untouched.
 - 2026-11-13 20:55 — **quality-control session**. User picked **V3** (verdict pill in
   the analysis card's header). Pre-gate on the current tree: `check.sh` **6/6** with
   the score harness — but that run sits on top of dev-jobs' *uncommitted* round-2

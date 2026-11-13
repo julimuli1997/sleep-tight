@@ -18,7 +18,9 @@ is implemented yet — the shape needs the user's pick first.
 ## Rendered states (exactly two)
 
 1. **Score present** — number + verdict word + verdict colour.
-2. **Score absent** — `—` + "No score yet", track-only ring (see mockup).
+2. **Score absent** — `—` + "No score yet" (V3 shape: neutral pill, no ring —
+   see the V3 gate spec below; the mockup's no-score panel is drawn in V1's
+   shape for illustration).
    A missing score is never rendered as `0` and never rendered in coral:
    "no data" ≠ "slept badly".
 
@@ -39,10 +41,42 @@ same pattern as the hypnogram phases. No new palette entries.
 ## Placement
 
 - **Round 1 (this decision):** the existing analysis card on the Sleep tab
-  (`analysisCard(for:)`). Shape: V1 (ring replaces the header icon), V2 (ring
-  gets its own row), or V3 (verdict pill in the existing header) — user picks.
+  (`analysisCard(for:)`). Shape picked: **V3 — verdict pill in the existing
+  header** (user, 13 Nov 2026). Gate spec below.
 - **Round 2 (after round 1 lands):** History rows adopt the same verdict
   treatment. Designed separately, element by element.
+
+## V3 gate spec (normative for the View lane)
+
+The pill is the app's existing `StatusPill` (Views/Theme.swift) — the mockup's
+`.pill` CSS mirrors it line for line (caption2 semibold, 9/4 padding, capsule
+filled with the same colour at 0.14, foreground the colour itself). No new
+component.
+
+- **Slot:** trailing edge of the analysis card header row. Icon, title, meta,
+  Analyze button, error row untouched; row height unchanged in both states.
+- **Present:** `StatusPill(text: "78 · Good", color: <band token>)` — one
+  string, middle dot with spaces; band tokens per the table above. These
+  tokens already ship in this exact pill treatment in History rows in both
+  colour schemes; the screenshot check in both modes still gates.
+- **Absent:** `StatusPill(text: "— · No score yet", color: .secondary)` —
+  same slot, same capsule, neutral. No ring anywhere in V3, never "0", never
+  coral (`.secondary` already sees card use, e.g. SoundsView).
+- **Running / analysing:** no pill at all — the score only ever renders on a
+  finished night with an analysis.
+- **One resolve:** the score is read once per card appearance into `@State`
+  (`task`/`onAppear`); `body` never triggers the estimator — the per-redraw
+  call QC flagged is a stutter on the headline card, not a theoretical risk.
+- **Tabular numerals:** additive optional `StatusPill` parameter, default
+  `false`; History call sites stay byte-identical (verify by diff).
+- **Dynamic Type:** scales with caption2; at accessibility sizes the pill
+  wraps inside the header row — never `.lineLimit(1)`, never truncates,
+  never clips (AX5).
+- **VoiceOver:** the pill is one element — present: "Sleep quality: 78.
+  Good." — absent: "Sleep quality: no score yet."
+
+Round-1 ring wording elsewhere (contract rendered states above, PLAN §5)
+predates the pick and describes V1's shape only.
 
 ## Tokens & restraint
 
