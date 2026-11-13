@@ -22,6 +22,11 @@ same time. Read this before starting work; append a line when you stop.
   DEBUG arg `-christmas` forces it). Screenshot harness removed from
   ContentView. The working tree's `MoonPillBar` redesign WIP is not mine —
   left untouched on purpose.
+- 2026-11-13 20:30 — **quality-control session**. Baseline on
+  `feat/hardening-and-cleanup` @ 7184b6b, clean tree: `scripts/check.sh` 5/5
+  harnesses pass, `ios.sh build` and `ios.sh symbols` green, 7 ahead / 0 behind
+  `main`. No sleep-score code or `docs/PLAN.md` exists yet — nothing to gate,
+  merge or install. Sources untouched; only this line added.
 - 2026-11-13 19:00 — **default session** *(recovered from that session's
   transcript; correct if wrong)*: hardening/cleanup on
   `feat/hardening-and-cleanup`, tested in an isolated worktree
