@@ -63,6 +63,7 @@
 		E567B38F76E03D8539FB6D93 /* HealthSleepStages.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA4D8CD6212500BE6CA34BCF /* HealthSleepStages.swift */; };
 		E64788B5C84BBD95FCF0F797 /* ScheduleSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1E2BF634CC48BBFD5B26087E /* ScheduleSheet.swift */; };
 		E7DF1DC3D06B04D126A7F88E /* PayloadBuilder.swift in Sources */ = {isa = PBXBuildFile; fileRef = 19834CF8D029E8BA699262E7 /* PayloadBuilder.swift */; };
+		E8542D8612307376D0149586 /* SleepScore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 321DFF6702AA2BC7924B04A9 /* SleepScore.swift */; };
 		E8D122BFB9B2146E6975A0B2 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 09D57EB69FD9B0EA326AA387 /* SettingsView.swift */; };
 		EDCC5CB55FCEA3DDBF9E0E70 /* SoundLibrary.swift in Sources */ = {isa = PBXBuildFile; fileRef = EA56E23C8658E0C8BB2036EB /* SoundLibrary.swift */; };
 /* End PBXBuildFile section */
@@ -79,6 +80,7 @@
 		259B6303A7A65489353DE97A /* SleepSessionManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SleepSessionManager.swift; sourceTree = "<group>"; };
 		25FBE736681AC8BAFF25B66E /* AudioClipStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AudioClipStore.swift; sourceTree = "<group>"; };
 		26DD3BFCF85404508E9C9D1D /* SeasonalKit.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SeasonalKit.swift; sourceTree = "<group>"; };
+		321DFF6702AA2BC7924B04A9 /* SleepScore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SleepScore.swift; sourceTree = "<group>"; };
 		33502BC68AF9FB2C946EA0A7 /* MotionTracker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MotionTracker.swift; sourceTree = "<group>"; };
 		38F7B8CC3218F065893AC6A6 /* MorningNoteStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MorningNoteStore.swift; sourceTree = "<group>"; };
 		3DF1963E124CE8A5FBD94C9D /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
@@ -186,6 +188,7 @@
 				19834CF8D029E8BA699262E7 /* PayloadBuilder.swift */,
 				4A8C896EF154D4B27300B80D /* ProviderClient.swift */,
 				DCD6B5D204307E40FD82039F /* SleepPhaseEstimator.swift */,
+				321DFF6702AA2BC7924B04A9 /* SleepScore.swift */,
 				259B6303A7A65489353DE97A /* SleepSessionManager.swift */,
 				FB0CDB114280DF14975E0511 /* SleepTimerController.swift */,
 				EA56E23C8658E0C8BB2036EB /* SoundLibrary.swift */,
@@ -369,6 +372,7 @@
 				44B4569A09832D41F2F7E2E1 /* SeasonalKit.swift in Sources */,
 				E8D122BFB9B2146E6975A0B2 /* SettingsView.swift in Sources */,
 				9FC5BDD17D30BD166E4CBC45 /* SleepPhaseEstimator.swift in Sources */,
+				E8542D8612307376D0149586 /* SleepScore.swift in Sources */,
 				938E685BBFF7E5DF995A8703 /* SleepSession.swift in Sources */,
 				74CD316CCD72150ECDC524EC /* SleepSessionManager.swift in Sources */,
 				4967D232D6BB8D2653AB79AA /* SleepStage.swift in Sources */,

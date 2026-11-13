@@ -17,6 +17,13 @@ same time. Read this before starting work; append a line when you stop.
 
 ## Entries
 
+- 2026-11-13 22:05 — **dev-jobs session**. Logic lane landed on
+  `feat/sleep-score`: `Services/SleepScore.swift`, `scripts/verify-sleep-score.swift`
+  (38 checks), `check.sh` registration, `InsightsStore.score(for:)`.
+  `check.sh` 6/6, `ios.sh gen/build/symbols` green, 0 warnings. **Do not** move the
+  score, the band table or the coverage gate into a View — Views render only.
+  Waiting on the V-pick before anything in `Views/` is touched (one writer only).
+
 - 2026-11-13 21:10 — **planing-and-scafolding session**. Sleep-score plan is
   `docs/PLAN.md` on branch `feat/sleep-score` (cut from hardening tip, design
   docs cherry-picked from `design/sleep-score`). Band table 85/70/55 final,

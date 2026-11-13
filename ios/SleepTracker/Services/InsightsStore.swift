@@ -62,6 +62,50 @@ enum InsightsStore {
         return data
     }
 
+    // MARK: - Sleep score
+
+    /// The night's headline score, or `nil` when there is nothing honest to report.
+    ///
+    /// Derived, never stored: the score is a few dozen arithmetic operations over a
+    /// summary that already exists in the chart cache. A stored copy would be a
+    /// second thing to keep in step with the estimator — the same reason the chart
+    /// carries `estimatorVersion` instead of trusting old output.
+    ///
+    /// A finished night whose chart was never opened is prepared here **once** (the
+    /// same call the graph makes, writing the same cache). Without that, every
+    /// analysed night would read "No score yet" until the user happened to look at
+    /// its chart — the number would be missing on exactly the card that shows it.
+    ///
+    /// Call this once per night view, not from a `body` that re-evaluates per level
+    /// update: the first call for an uncached night runs the phase estimator.
+    static func score(for session: SleepSession) -> Int? {
+        // The morning note changes the estimate, and the fingerprint is built from
+        // it. Reading the note here instead of taking it as an argument means the
+        // score can never be computed against a different note than the chart was.
+        let report = MorningNoteStore.note(for: session.id)
+
+        let summary: SleepStageSummary?
+        if let cached = load(for: session.id),
+           cached.estimatorVersion == SleepPhaseEstimator.version,
+           cached.fingerprint == fingerprint(for: session, selfReport: report) {
+            summary = cached.summary
+        } else if session.endedAt != nil {
+            summary = chartData(for: session, selfReport: report).summary
+        } else {
+            // A running night has no end and no score. Preparing a chart for it would
+            // churn the cache — its fingerprint changes every second.
+            summary = nil
+        }
+
+        return SleepScore.score(
+            SleepScore.Input(
+                startedAt: session.startedAt,
+                endedAt: session.endedAt,
+                summary: summary
+            )
+        )
+    }
+
     // MARK: - Session → estimator input
 
     static func input(

@@ -67,6 +67,13 @@ run analysis-parse \
     ios/SleepTracker/Services/AppPaths.swift \
     ios/SleepTracker/Models/SleepSession.swift
 
+# The sleep score is a pure function over the chart summary, so it needs exactly the
+# two files that define its input types — no session, no files, no simulator.
+run score \
+    scripts/verify-sleep-score.swift \
+    ios/SleepTracker/Services/SleepScore.swift \
+    ios/SleepTracker/Models/SleepStage.swift
+
 # The retention harness owns its own root directory (it must not touch the real clip
 # library), which is why it takes five files and a @MainActor main.
 run retention \
