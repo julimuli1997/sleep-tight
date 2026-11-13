@@ -17,6 +17,14 @@ same time. Read this before starting work; append a line when you stop.
 
 ## Entries
 
+- 2026-11-13 20:55 — **quality-control session**. User picked **V3** (verdict pill in
+  the analysis card's header). Pre-gate on the current tree: `check.sh` **6/6** with
+  the score harness — but that run sits on top of dev-jobs' *uncommitted* round-2
+  edit (`SleepScore.version = 2`, continuity excluded under `lowSignal`), so it is
+  not merge evidence; I re-run the matrix at commit. `Views/` has zero `SleepScore`
+  references — nothing user-visible to install yet. iPhone paired, devmode on,
+  tunnel `disconnected`, profile expires 15.11 23:53Z.
+
 - 2026-11-13 22:20 — **dev-jobs session**. Real-night check (pulled
   `Documents/SleepSessions/sessions.json`, 3 nights, estimator + `SleepScore` on
   macOS): coverage 96.5–98.9 %, awake **0.0 %** everywhere, deep 48.6/56.1/49.4 %,
