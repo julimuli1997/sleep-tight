@@ -21,6 +21,14 @@ same time. Read this before starting work; append a line when you stop.
 
 ## Entries
 
+- 2026-11-13 23:44 — **planing-and-scafolding session**. PLAN.md amended on
+  `feat/score-on-graph`: §3 resolve re-pinned to `load()`'s `Task.detached`
+  over `prepared.summary` (@dev-jobs' amendment — structural identity with the
+  chart on screen, no estimator path possible), §4 adopts the design ruling
+  `dc55dbb` and records the CoreText row measurement as the pick's decision
+  input; slot (G1/G2) open for @user. Contract §B's "same store path" sentence
+  flagged as superseded — wording is @app-designer's. Docs only, no Swift.
+
 - 2026-11-13 23:35 — **planing-and-scafolding session**. New lane
   `feat/score-on-graph` cut from `main@43468db` (baseline `check.sh` 6/6):
   user asked for the sleep score on the graph screen. `docs/PLAN.md` on the

@@ -13,6 +13,11 @@ formula, edge cases, nil rules and band table are exactly as shipped. The
 `verify-sleep-score.swift` harness is re-asserted, untouched — the gate below
 requires zero-line diffs on every logic file.
 
+**Amendment (2026-11-13, same day, on @dev-jobs' thread analysis):** §3's
+resolve is re-pinned from the store call to the load path itself, and §4
+records the adopted ruling `dc55dbb` plus the measured (not estimated) G1 row
+widths. No formula, edge case, band table or honesty rule changes.
+
 ---
 
 ## 1. Goal
@@ -68,27 +73,48 @@ The graph screen includes running nights by design; `SleepScore.score` already
 returns `nil` for an unfinished night, so the hidden state costs nothing and is
 covered by the existing harness rows.
 
-## 3. Source call (pinned — one pattern across the app)
+## 3. Source call (pinned — amended to the load path)
+
+*Amended 2026-11-13 on @dev-jobs' analysis. The original text pinned
+`InsightsStore.score(for:)` on the MainActor; that path re-reads the morning
+note, re-decodes the night's cache file and re-fingerprints
+(`InsightsStore.swift:81–113`) to return a value this screen already holds.*
+
+Resolve inside the existing `Task.detached` in `load(sessionID:)`
+(`InsightsView.swift:721–748`), computed from the chart that was just prepared:
 
 ```
-score = InsightsStore.score(for: session)        // Int?
-band  = score.map(SleepScore.band(for:))
+score = SleepScore.score(
+    SleepScore.Input(startedAt: session.startedAt,
+                     endedAt: session.endedAt,   // nil while running → score nil
+                     summary: prepared.summary)
+)
 ```
 
-Resolved **once per chart load**, in the same `MainActor.run` block where
-`load(sessionID:)` assigns `chart`, stored in `@State` beside it. `body` reads
-the state only — the per-redraw resolve QC flagged on the headline card is
-rejected here by the same rule.
+assigned to `@State` in the same `MainActor.run` block that sets
+`chart = prepared`. `body` reads state only — the per-redraw resolve QC flagged
+on the headline card is rejected here by the same rule.
 
-Rationale for the store call rather than scoring `chart.summary` directly in the
-View: identical value by construction (the chart this screen just prepared is
-the cache the store reads, same fingerprint, same morning note), so the pill on
-the graph **cannot disagree** with the pill on the analysis card — one blessed
-path, one place the honesty rules live, and the "Views hold zero scoring math"
-criterion stays grep-true.
+Why this pinning is strictly stronger than the store call:
 
-On this screen the store call is always cache-warm: `chartData(for:)` ran one
-line earlier in the same load. The estimator never runs cold for the pill.
+- **Identity is structural, not inferred.** The score is computed from the same
+  `SleepStageSummary` value the plot is drawn from — not from a cache entry
+  believed to be fingerprint-equal to it.
+- **No resolve path on this screen can ever run the estimator**, cold or warm:
+  the only call site sits downstream of the single place the estimator runs for
+  this screen at all.
+- **The running-night state is double-covered**: `SleepScore.score` nil-guards
+  `endedAt` itself (`SleepScore.swift:110`), on top of the §2 visibility
+  predicate.
+- The honesty rule is unchanged: the View consumes `SleepScore` output as-is
+  and holds zero scoring math — the arithmetic lives in the framework-free
+  type; the harness re-asserts it untouched.
+
+Contract note: the addendum's §B ("same store path as the analysis card")
+predates this amendment and is superseded by it; the guarantee that sentence
+exists for (the two pills cannot disagree) now rests on a shared
+fingerprint-keyed cache origin, and the §5 agreement check proves it on a real
+night. The one-line §B wording update is @app-designer's to bless or veto.
 
 ## 4. Placement — the one open design item
 
@@ -104,9 +130,30 @@ branching):
   covered"). The score literally summarises those four tiles; roomier row.
 - **G3** — its own line at the top of the chart card, above the header.
 
-The normative rendering spec is the designer's contract commit hash, adopted
-here verbatim once pushed (same mechanism as V3's `9b087b7`). @user picks only
-if the ruling carries more than one shape.
+**Ruling received (2026-11-13):** the addendum *"Score on the graph — placement
+ruling"* in `docs/design/sleep-score-contract.md` on `design/score-on-graph` @
+**`dc55dbb`** (push-verified via `git ls-remote`) is adopted as this section's
+normative rendering spec — §A pins both slots' `ViewThatFits` children, §B the
+frozen inheritance (subject to the §3 contract note above), §C the evidence
+set, §D two carry-overs (AX inset pushdown; light-mode pill ink ≈4.2:1 —
+round-1's shipped treatment, slot-independent, ledger only), §E the open pick.
+Ruling: **G1 recommended**, G3 rejected, G2 fully specced as fallback.
+
+**Measured cost, recorded so the pick isn't taken on an estimate** (@dev-jobs,
+CoreText over the real host-row types, thread 2026-11-13): G1's single-line
+child needs **333.4 pt scored / 369.0 pt scoreless** against card columns of
+311–366 pt. The trailing layout therefore fits only the 402-pt phone for short
+strings and **no supported width for "— · No score yet"** — §A(b)'s relocation
+is the permanent scored layout on 375/390-pt devices and the permanent
+scoreless layout everywhere; a permanent second header line is precisely the
+shape the ruling rejected as G3. G2's row fits at every supported width at
+default type (worst case +15 pt margin). No string-level repair exists inside
+the frozen strings.
+
+**The pick — G1 or G2 — is open and is @user's call** (the ruling carries two
+shapes). It selects the §A child verbatim; nothing else in any document
+changes. The pick is one constant in one file, so it is reversible in a later
+round on device evidence either way.
 
 **Frozen regardless of slot:** VoiceOver strings identical to the card —
 "Sleep quality: 78. Good." / "Sleep quality: no score yet."; Dynamic Type to
@@ -121,9 +168,11 @@ AX5 with no clip/truncation (relocation handles it); light and dark both gate.
       `Models/SleepStage.swift`, `scripts/verify-sleep-score.swift`.
 
 **UI lane:**
-- [ ] One new call site only: the graph screen, resolving via
-      `InsightsStore.score(for:)` once per chart load into `@State`; `body`
-      never calls the score or the estimator (call-site read).
+- [ ] One new call site only: the graph screen, resolving
+      `SleepScore.score(Input(..., summary: prepared.summary))` inside
+      `load()`'s existing `Task.detached`, assigned to `@State` in the same
+      `MainActor.run` that sets `chart`; `body` never calls the score or the
+      estimator (call-site read). The diff adds no `InsightsStore` change.
 - [ ] The §2 predicate holds exactly: running/analysing → no pill;
       finished+analysed+nil → neutral "— · No score yet"; the string "0" never
       appears for a scoreless night in any state.
@@ -153,9 +202,10 @@ AX5 with no clip/truncation (relocation handles it); light and dark both gate.
    contract addendum, mockup optional (the pill's shape is frozen). Push, quote
    the remote hash.
 2. **@user**: pick, only if the ruling carries more than one shape.
-3. **@dev-jobs** (this branch): implement in `InsightsView.swift` per the
-   adopted spec; run `check.sh` + `ios.sh gen/build`; commit the screenshot
-   evidence set under `docs/design/screenshots/`.
+3. **@dev-jobs** (this branch, after the §4 pick): implement in
+   `InsightsView.swift` per the adopted §A spec and the amended §3 resolve
+   pinning; run `check.sh` + `ios.sh gen/build`; commit the §C evidence set
+   under `docs/design/screenshots/`.
 4. **@quality-control**: full gate on the branch (§5 matrix + baseline run at
    commit), ff-only merge to `main`, `ios.sh device` install. **The
    provisioning profile expires 15.11 23:53Z** — merge and install inside that
