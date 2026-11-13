@@ -18,6 +18,12 @@ resolve is re-pinned from the store call to the load path itself, and §4
 records the adopted ruling `dc55dbb` plus the measured (not estimated) G1 row
 widths. No formula, edge case, band table or honesty rule changes.
 
+**Amendment 2 (2026-11-13, on @quality-control's state review):** §2 is now a
+per-surface visibility spec — the analysed-gate stays on the card where its
+host is, the graph gates on "finished" only, so finished-but-never-analysed
+nights score here by design (not drift). §3 gains the `.pending/.ready` state
+shape so a loading chart can never flash "No score yet". No formula change.
+
 ---
 
 ## 1. Goal
@@ -53,25 +59,30 @@ the one screen that never shows it.
 - `RecordingView.swift`, `HistoryView.swift` rows (the dormant contract round-2
   item), and `HypnogramChart.swift` stay byte-identical.
 
-## 2. Visibility predicate (pinned — identical to the analysis card)
+## 2. Per-surface visibility (pinned — amended on QC's state review)
 
-The pill renders if and only if:
+Two surfaces, two gates. The difference is written here so nobody "reconciles"
+it later: **the analysed-gate belongs to the pill's host, not to the score.**
 
-- the night is finished, **and**
-- `session.analyzedAt != nil`, **and** the night is not currently being
-  re-analysed (`sessionManager.analyzingSessionID != session.id`).
+| Night's state | Analysis card (Sleep tab — shipped, byte-identical, *not this round*) | Graph screen (this round) |
+|---|---|---|
+| Recording (`endedAt == nil`) | no pill | **No pill** — and note the trap: the graph's default selection during a recording *is* this night (`nights` inserts `currentSession` at index 0). The gate therefore reads `session.endedAt`, never `score == nil` — nil is not a visibility signal on this screen |
+| Re-analysis in flight | no pill (round 1) | **Renders normally** — the score is analysis-independent: the fingerprint (event ids/times/types, note, duration) never changes on a re-run, so the pill neither hides nor recomputes |
+| Finished, analysed, score = value | scored pill | scored pill — and the two must agree (§5) |
+| Finished, score = `nil` | neutral `— · No score yet` (never "0", never coral) | neutral `— · No score yet` (same capsule, same strings) |
+| Finished, **never analysed** | no pill — the pill's host is the analysis card | **Pill renders anyway** — the chart's own doctrine is "renders without any analysis at all", and the score is a pure function of that chart |
 
-Derived states, exactly two rendered + one hidden, per the shipped contract:
+Rationale for the fork (QC's challenge, answered): gating the graph on
+`analyzedAt` would hide a computable, honest number from every night the user
+never runs an AI analysis on — including every install without an analysis key
+— on the very screen built to be useful without one. The score never needed
+the enrichment; round 1's gate described the pill's *host*. The two surfaces
+diverging on unanalysed nights is **by this design**, not drift.
 
-| State | Render |
-|---|---|
-| Finished, analysed, `SleepScore.score` returns a value | `StatusPill(text: "78 · Good", color: <band token>)` |
-| Finished, analysed, score is `nil` (no honest estimate) | `StatusPill(text: "— · No score yet", color: .secondary)` — never "0", never coral |
-| Running or analysing | **No pill at all** — not even the neutral one |
-
-The graph screen includes running nights by design; `SleepScore.score` already
-returns `nil` for an unfinished night, so the hidden state costs nothing and is
-covered by the existing harness rows.
+States on this screen are therefore **four** — scored / finished-and-nil-score /
+recording / finished-unanalysed — and the gate and its evidence enumerate all
+of them. Two rendered shapes only (scored, neutral); recording and load-pending
+render nothing.
 
 ## 3. Source call (pinned — amended to the load path)
 
@@ -94,6 +105,19 @@ score = SleepScore.score(
 assigned to `@State` in the same `MainActor.run` block that sets
 `chart = prepared`. `body` reads state only — the per-redraw resolve QC flagged
 on the headline card is rejected here by the same rule.
+
+**State shape (pinned — the pattern exists to be copied):** `RecordingView`'s
+`ScoreState` (`RecordingView.swift:15–24`), because a bare `Int?` cannot express
+what §2 asks:
+
+```
+private enum ScoreState: Equatable { case pending; case ready(Int?) }
+```
+
+`.pending` while a chart load is in flight — the pill must not flash "No score
+yet" onto a chart still preparing — and the `nil` inside `.ready` is the only
+nil allowed to render the neutral pill, behind §2's `endedAt` gate. Reset to
+`.pending` on every `load(sessionID:)` entry.
 
 Why this pinning is strictly stronger than the store call:
 
@@ -173,14 +197,20 @@ AX5 with no clip/truncation (relocation handles it); light and dark both gate.
       `load()`'s existing `Task.detached`, assigned to `@State` in the same
       `MainActor.run` that sets `chart`; `body` never calls the score or the
       estimator (call-site read). The diff adds no `InsightsStore` change.
-- [ ] The §2 predicate holds exactly: running/analysing → no pill;
-      finished+analysed+nil → neutral "— · No score yet"; the string "0" never
-      appears for a scoreless night in any state.
+- [ ] The §2 per-surface table holds exactly, all four states exercised:
+      recording night on screen (open the tab mid-recording — the default
+      selection) renders **no** pill, not even neutral; finished-unanalysed
+      renders scored/neutral per the honesty rules while the card hides — both
+      sides asserted *as specced*; analysing-in-flight changes nothing on this
+      screen; the string "0" never appears for a scoreless night in any state.
+- [ ] `ScoreState` is `.pending / .ready(Int?)` (RecordingView's shape);
+      nothing renders from `.pending`; `.ready(nil)` renders neutral only
+      behind the `endedAt` gate (call-site read).
 - [ ] Verdict word + colour follow the shipped band table; word and colour
       never disagree; unknown bands fall back to secondary, never coral.
-- [ ] The graph's number agrees with the analysis card's for the same night
-      (same store path — read both for one real finished analysed night,
-      including one with a morning note set, which feeds the fingerprint).
+- [ ] Agreement, scoped: for a finished **analysed** night the graph's pill
+      equals the card's (read both for one real night, including one with a
+      morning note set — it feeds the fingerprint).
 - [ ] VoiceOver labels match the frozen strings; Dynamic Type AX1…AX5 keeps the
       pill readable without clipping or truncation.
 - [ ] Placement matches the designer's adopted contract commit; screenshots in
@@ -204,8 +234,10 @@ AX5 with no clip/truncation (relocation handles it); light and dark both gate.
 2. **@user**: pick, only if the ruling carries more than one shape.
 3. **@dev-jobs** (this branch, after the §4 pick): implement in
    `InsightsView.swift` per the adopted §A spec and the amended §3 resolve
-   pinning; run `check.sh` + `ios.sh gen/build`; commit the §C evidence set
-   under `docs/design/screenshots/`.
+   pinning; run `check.sh` + `ios.sh gen/build`; commit the evidence set under
+   `docs/design/screenshots/` covering the **four §2 states** × the gate widths
+   (375/390/402/430) × both schemes — §C's three-state set is extended
+   accordingly, coordinated with @app-designer (their file).
 4. **@quality-control**: full gate on the branch (§5 matrix + baseline run at
    commit), ff-only merge to `main`, `ios.sh device` install. **The
    provisioning profile expires 15.11 23:53Z** — merge and install inside that

@@ -21,6 +21,15 @@ same time. Read this before starting work; append a line when you stop.
 
 ## Entries
 
+- 2026-11-13 23:48 — **planing-and-scafolding session**. Amendment 2 on
+  `feat/score-on-graph` per @quality-control's state review: §2 is now
+  per-surface — card keeps its analysed-gate (byte-identical, not this round),
+  graph gates on `endedAt` only (finished-unanalysed nights score there by
+  design; recording-default-selection trap pinned: gate reads `endedAt`, never
+  `score == nil`); §3 adds the `.pending/.ready(Int?)` ScoreState shape; §5
+  exercises all four states. §C needs a fourth-state evidence extension —
+  @app-designer's file. No Swift touched.
+
 - 2026-11-13 23:44 — **planing-and-scafolding session**. PLAN.md amended on
   `feat/score-on-graph`: §3 resolve re-pinned to `load()`'s `Task.detached`
   over `prepared.summary` (@dev-jobs' amendment — structural identity with the
