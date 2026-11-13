@@ -17,6 +17,15 @@ same time. Read this before starting work; append a line when you stop.
 
 ## Entries
 
+- 2026-11-13 23:10 — **dev-jobs session**. Round 2 committed: `SleepScore.version 2`,
+  continuity excluded under `lowSignal` (duration-only nights), harness on the five
+  amended anchors — `check.sh` 6/6. V3 pill in `RecordingView.analysisCard`
+  (`StatusPill` + optional `monospacedDigits`, resolved once via `.task` into
+  `@State`, never in `body`). Real device nights re-measured: 84 / 48 / 84.
+  Screenshots in `docs/design/screenshots/`. `ios.sh build` 0 warnings.
+  **One layout caveat for review:** with the wide "— · No score yet" pill the card
+  title/meta wrap to two lines at 402 pt; the scored state is unaffected.
+
 - 2026-11-13 20:56 — **app-designer session**. V3 gate spec committed to
   `docs/design/sleep-score-contract.md` (docs only): absent state = neutral
   `StatusPill("— · No score yet", .secondary)`, **no ring** — the mockup's

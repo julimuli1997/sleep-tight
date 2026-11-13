@@ -12,6 +12,17 @@ struct RecordingView: View {
     /// next attempt so a stale message cannot outlive the retry that fixed it.
     @State private var analysisError: String?
 
+    /// The score pill's state. `.pending` means "not asked yet" — deliberately
+    /// distinct from `.ready(nil)`, which is a finished night with no honest score and
+    /// renders "— · No score yet". Resolved once per card (`resolveScore`), never
+    /// inside `body`.
+    @State private var scoreState: ScoreState = .pending
+
+    private enum ScoreState: Equatable {
+        case pending
+        case ready(Int?)
+    }
+
     private var isRecording: Bool { sessionManager.isRecording }
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -430,6 +441,13 @@ struct RecordingView: View {
                     Image(systemName: "checkmark.circle.fill")
                         .foregroundStyle(Theme.mint)
                 }
+
+                // V3: the verdict pill lives at the header's trailing edge and only on
+                // a finished, analysed night. A night without a score is a neutral
+                // "— · No score yet" capsule, never a zero and never coral.
+                if hasAnalysis, !isAnalyzing, case .ready(let value) = scoreState {
+                    scorePill(for: value)
+                }
             }
 
             if isAnalyzing {
@@ -454,6 +472,56 @@ struct RecordingView: View {
             }
         }
         .card()
+        .task(id: scoreTaskID(for: session, hasAnalysis: hasAnalysis)) {
+            resolveScore(for: session, hasAnalysis: hasAnalysis)
+        }
+    }
+
+    /// The score pill: number + verdict word, in the band's colour, with the absence
+    /// state sharing the same slot and capsule. The view pairs word and colour — it
+    /// never derives either: `SleepScore` owns the number and the band, so the two can
+    /// never disagree.
+    @ViewBuilder
+    private func scorePill(for score: Int?) -> some View {
+        let band = score.map(SleepScore.band(for:))
+        StatusPill(
+            text: score.map { "\($0) · \(SleepScore.band(for: $0).verdictWord)" } ?? "— · No score yet",
+            color: band.map(color(for:)) ?? .secondary,
+            monospacedDigits: true
+        )
+        .layoutPriority(1)
+        // One element, one sentence — the number and the word read as a verdict, not
+        // as "seven" "eight" "Good".
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(
+            score.map { "Sleep quality: \($0). \(SleepScore.band(for: $0).verdictWord)." }
+                ?? "Sleep quality: no score yet."
+        )
+    }
+
+    /// Verdict colour — the second encoding behind the word, same pattern as the
+    /// hypnogram. Excellent and Good share mint on purpose; absence is secondary,
+    /// because "no data" is not "slept badly".
+    private func color(for band: SleepScore.Band) -> Color {
+        switch band {
+        case .excellent, .good: return Theme.mint
+        case .fair: return Theme.goldInk
+        case .low: return Theme.coral
+        }
+    }
+
+    /// Re-resolves when the card's night changes *or* when it gains/loses its analysis,
+    /// so a night analysed while the card is on screen is not stuck on the "no score"
+    /// state it resolved before the analysis existed.
+    private func scoreTaskID(for session: SleepSession, hasAnalysis: Bool) -> String {
+        "\(session.id.uuidString)-\(hasAnalysis ? "analysed" : "ready")"
+    }
+
+    /// Asked once per card appearance, never from `body`: the first call for a night
+    /// whose chart was never opened runs the phase estimator, and a pill that
+    /// recomputed it on every redraw would stutter the card it sits on.
+    private func resolveScore(for session: SleepSession, hasAnalysis: Bool) {
+        scoreState = .ready(hasAnalysis ? InsightsStore.score(for: session) : nil)
     }
 
     private func analyze(_ session: SleepSession) async {

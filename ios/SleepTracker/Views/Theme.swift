@@ -285,14 +285,29 @@ struct SegmentedToggle: View {
 struct StatusPill: View {
     let text: String
     let color: Color
+    /// Tabular figures for pills that carry a number, so a changing score does not
+    /// shift the capsule's width digit by digit. Off by default: every existing pill
+    /// (History rows) is text-only and must not change.
+    var monospacedDigits: Bool = false
 
     var body: some View {
-        Text(text)
-            .font(.caption2.weight(.semibold))
+        content
             .padding(.horizontal, 9)
             .padding(.vertical, 4)
             .background(Capsule().fill(color.opacity(0.14)))
             .foregroundStyle(color)
+    }
+
+    @ViewBuilder
+    private var content: some View {
+        if monospacedDigits {
+            Text(text)
+                .font(.caption2.weight(.semibold))
+                .monospacedDigit()
+        } else {
+            Text(text)
+                .font(.caption2.weight(.semibold))
+        }
     }
 }
 
