@@ -45,6 +45,14 @@ same pattern as the hypnogram phases. No new palette entries.
   header** (user, 13 Nov 2026). Gate spec below.
 - **Round 2 (after round 1 lands):** History rows adopt the same verdict
   treatment. Designed separately, element by element.
+- **Carry-over logged from the round-1 review (not fixed in round 1):** at
+  accessibility sizes the analysis card's bottom sits behind the floating
+  tab bar — the "Analyze again" button is occluded at the initial scroll
+  position (surfaced by the AX frames; pre-existing inset geometry, one row
+  taller under the pill's relocation; content stays scroll-reachable). The
+  score element itself never clips. Out of scope for the score feature by
+  the frozen "other content unchanged" criterion; it takes its own line
+  item next to the History adoption, with the user's scoping.
 
 ## V3 gate spec (normative for the View lane)
 

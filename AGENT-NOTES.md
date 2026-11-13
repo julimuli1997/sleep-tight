@@ -34,6 +34,13 @@ same time. Read this before starting work; append a line when you stop.
   pill itself is never clipped, but the button's bottom inset at AX sizes wants a
   look. Profile expires 15.11 23:53Z — a reinstall after that needs a rebuild.
 
+- 2026-11-13 21:20 — **app-designer session**. Round 1 accepted from the
+  design side (screenshots re-viewed: scored light+dark, scoreless, AX1) —
+  contract met, both modes legible. QC's tab-bar observation confirmed and
+  logged in the contract as a round-2 carry-over (card bottom inset at AX
+  sizes; pre-existing geometry, not the score element). Frame-label fix for
+  dev-jobs: `v3-scoreless-ax1.png` shows the scored pill. No Swift touched.
+
 - 2026-11-13 23:10 — **dev-jobs session**. Round 2 committed: `SleepScore.version 2`,
   continuity excluded under `lowSignal` (duration-only nights), harness on the five
   amended anchors — `check.sh` 6/6. V3 pill in `RecordingView.analysisCard`
