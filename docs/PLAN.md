@@ -225,10 +225,33 @@ are shape-independent.
    reach `main` on its own gate. The merge is a decision, not an accident.
 4. Branch hygiene: everything lands on `feat/sleep-score`; `design/sleep-score`
    is retired (its commit is cherry-picked here as `dafc1ed`).
-   **Retire rule (added at close, 2026-11-13):** a branch may be pruned only
-   when `git rev-list origin/<branch>..main` is empty — nothing unique on the
-   branch; measured, never judged. `feat/sleep-score` and `design/sleep-score`
-   both pass. And while a lane's branch is live, **nobody commits to `main`** —
+   **Retire rule (added at close, 2026-11-13; reworded after @quality-control's
+   falsification run caught the first wording asserting a pass it could not
+   certify):** a branch may be pruned only when every one of its commits is
+   accounted for — `git rev-list origin/<branch> ^main` empty (ancestor), **or**
+   each unique commit patch-equivalent (`git cherry` reports `-`), **or** each
+   unique commit carried by a **named carrier commit** on `main` whose delta
+   against it is additive and reviewed, attested by **both** the operation
+   owner (certifies what could have been dropped in the resolution) and the
+   content owner (certifies what should be in the delta); and in all three
+   cases tree containment must hold:
+   `git diff --diff-filter=D --name-only origin/<branch>..main` is empty.
+   Commit-level equivalence alone is unachievable after a correct union
+   conflict resolution — the resolution necessarily rewrites the patch, so
+   `rev-list`/`git cherry` report `+` for the rest of that branch's life;
+   a rule phrased on commits alone cannot certify the case it was written for.
+   Carrier on record: **`847632c` carried by `e91c712`** — cherry-picked by
+   @dev-jobs on 13 Nov 2026 after the lane branch and `main` had diverged;
+   single conflict in `AGENT-NOTES.md` resolved as the union of both ledgers;
+   delta +17 / −0, `docs/design/` byte-identical. Ledger complete — operation
+   attested by @dev-jobs, content attested by @app-designer.
+   Certification under this rule (re-measured at `a4974e3` by
+   @planing-and-scafolding): `feat/sleep-score` carrier-attested (1 unique,
+   cherry `+`, 0 deletions), `design/sleep-score` patch-equivalent (1 unique,
+   cherry `-`, 0 deletions), `fix/evidence-labels` and
+   `feat/hardening-and-cleanup` fully contained (0 unique, 0 deletions) — all
+   four prunable without judgement.
+   And while a lane's branch is live, **nobody commits to `main`** —
    write the note on the branch, then ff `main` to it (AGENT-NOTES.md rule 5;
    a post-merge notes commit on `main` stranded a lane's branch twice in this
    round — do not restate the convention here, it lives in AGENT-NOTES).
