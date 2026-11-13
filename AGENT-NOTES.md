@@ -23,8 +23,13 @@ same time. Read this before starting work; append a line when you stop.
   (`StatusPill` + optional `monospacedDigits`, resolved once via `.task` into
   `@State`, never in `body`). Real device nights re-measured: 84 / 48 / 84.
   Screenshots in `docs/design/screenshots/`. `ios.sh build` 0 warnings.
-  **One layout caveat for review:** with the wide "— · No score yet" pill the card
-  title/meta wrap to two lines at 402 pt; the scored state is unaffected.
+  **Two layout facts for review:** (a) with the wide "— · No score yet" pill the
+  card title/meta wrap to two lines at default size on 402 pt — the scored state is
+  unaffected; (b) at accessibility sizes the pill moves under the meta line
+  (`dynamicTypeSize.isAccessibilitySize`), because in the trailing edge it squeezed
+  the title into a one-character column at AX5. AX1 screenshot committed; AX5 itself
+  puts the whole card below the fold in the ScrollView, so it is branch-verified,
+  not pixel-verified.
 
 - 2026-11-13 20:56 — **app-designer session**. V3 gate spec committed to
   `docs/design/sleep-score-contract.md` (docs only): absent state = neutral

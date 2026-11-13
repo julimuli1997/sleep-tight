@@ -26,6 +26,10 @@ struct RecordingView: View {
     private var isRecording: Bool { sessionManager.isRecording }
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// The score pill sits in the header's trailing edge at normal sizes and moves
+    /// under the meta line at accessibility sizes, where it would otherwise squeeze
+    /// the title into a one-character column.
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var stripeMarch: CGFloat = 0
 
     var body: some View {
@@ -417,6 +421,9 @@ struct RecordingView: View {
     private func analysisCard(for session: SleepSession) -> some View {
         let isAnalyzing = sessionManager.analyzingSessionID == session.id
         let hasAnalysis = session.analyzedAt != nil
+        // A score is only ever shown for a finished, analysed night — and not while a
+        // re-analysis is running.
+        let pillVisible = hasAnalysis && !isAnalyzing
 
         return VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 12) {
@@ -433,6 +440,15 @@ struct RecordingView: View {
                     Text("\(session.events.count) \(session.events.count == 1 ? "event" : "events") · \(session.durationLabel)")
                         .font(.caption)
                         .foregroundStyle(.secondary)
+
+                    // At accessibility sizes the pill stops competing with the title for
+                    // width and moves under the meta line instead — otherwise the title
+                    // is squeezed to one character per line, which is what AX5 showed.
+                    if dynamicTypeSize.isAccessibilitySize, pillVisible,
+                       case .ready(let value) = scoreState {
+                        scorePill(for: value)
+                            .padding(.top, 4)
+                    }
                 }
 
                 Spacer()
@@ -445,7 +461,8 @@ struct RecordingView: View {
                 // V3: the verdict pill lives at the header's trailing edge and only on
                 // a finished, analysed night. A night without a score is a neutral
                 // "— · No score yet" capsule, never a zero and never coral.
-                if hasAnalysis, !isAnalyzing, case .ready(let value) = scoreState {
+                if !dynamicTypeSize.isAccessibilitySize, pillVisible,
+                   case .ready(let value) = scoreState {
                     scorePill(for: value)
                 }
             }
