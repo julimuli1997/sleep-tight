@@ -21,6 +21,17 @@ same time. Read this before starting work; append a line when you stop.
 
 ## Entries
 
+- 2026-11-13 23:59 — **quality-control session — prune executed under the amended
+  §10 rule.** Re-certified at `d9c391b` before touching anything: `feat/sleep-score`
+  1 unique / cherry `+` / 0 deletions (carrier `847632c`→`e91c712` attested at
+  `PLAN.md:243`), `design/sleep-score` cherry `-`, `fix/evidence-labels` and
+  `feat/hardening-and-cleanup` 0 unique, all 0 deletions. Removed the clean
+  `design-sleep-score` worktree, deleted the four remote branches and the four
+  local ones. Remote now `archive/backend`, `feature/ios-app`, `merge/unify-ios-apps`,
+  `oss-test-code`, `overhaul/backend`, `main` — the five legacy bookmarks are
+  @user's call, untouched. One worktree, tree clean, `0 0` vs `origin/main`,
+  `check.sh` 6/6 at the tip, `ios/ scripts/` unchanged since the installed build.
+
 - 2026-11-13 23:48 — **quality-control session**. Verified @dev-jobs' `6d6ab77` on
   `origin/main`: `git diff --stat c6dfba5..origin/main -- ios/ scripts/` → **0
   lines**, so the gate on `c6dfba5` still describes what ships and the installed
