@@ -11,7 +11,10 @@ settings:
     SWIFT_VERSION: "5.0"
     TARGETED_DEVICE_FAMILY: "1"
     ENABLE_BITCODE: NO
-    DEVELOPMENT_TEAM: ""
+    # Die Team-ID steht im OU des Zertifikats (nicht in der Klammer des CN).
+    # In project.yml statt nur auf der xcodebuild-Kommandozeile, weil Xcode beim
+    # Oeffnen sonst "Signing requires a development team" meldet.
+    DEVELOPMENT_TEAM: "MGUHXFAC67"
     CODE_SIGN_STYLE: Automatic
 
 targets:
@@ -31,8 +34,8 @@ targets:
       path: SleepTracker/Info.plist
       properties:
         CFBundleDisplayName: Sleep Tight
-        CFBundleShortVersionString: "0.4.0"
-        CFBundleVersion: "8"
+        CFBundleShortVersionString: "0.4.1"
+        CFBundleVersion: "9"
         UILaunchScreen:
           UIColorName: ""
         UIBackgroundModes:

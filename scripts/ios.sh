@@ -123,8 +123,11 @@ profile_team_for() {
 
 project_team() {
     [[ -f "$PROJECT/project.pbxproj" ]] || return 0
-    grep -oE 'DEVELOPMENT_TEAM = [A-Z0-9]+' "$PROJECT/project.pbxproj" \
-        | awk '{print $3}' | sort -u | paste -sd, -
+    # Der Wert steht quoted in der pbxproj (`DEVELOPMENT_TEAM = "MGUHXFAC67";`),
+    # weil ios.sh ihn nach dem Generieren stempelt — ein Muster ohne optionales
+    # Anfuehrungszeichen meldet hier faelschlich "(none)".
+    grep -oE 'DEVELOPMENT_TEAM = "?[A-Z0-9]+"?' "$PROJECT/project.pbxproj" \
+        | sed -E 's/.*= "?([A-Z0-9]+)"?/\1/' | sort -u | paste -sd, -
 }
 
 project_is_stale() {
