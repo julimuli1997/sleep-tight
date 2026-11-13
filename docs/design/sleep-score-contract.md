@@ -132,8 +132,8 @@ Addendum for the score-on-graph round (`docs/PLAN.md` §4 on branch
 `docs/design/score-on-graph-mockup.html` (+ its `.png` — six phone frames:
 G1 / G2 / G3 candidates, G1's inherited narrow fallback, G1's scoreless state,
 G1 dark). The capsule, tokens, strings, predicate and VoiceOver copy are
-**frozen from round 1**; this ruling decides only the slot. Nothing implements
-before the pick in §E.
+**frozen from round 1**; this ruling decides only the slot. §E records the
+adoption.
 
 ### Host rows (`InsightsView.swift` @ `64376ba`)
 
@@ -177,17 +177,30 @@ redesigned card top that needs its own mock round.
 (estimated ≈257 pt), fully specced in §A, so a pick costs nothing. It is not
 the ruling for the reasons above.
 
-### §A Adopted spec, selected by the pick — normative
+### §A The adopted spec — G1, picked by the user (13 Nov 2026) — normative
 
-- **G1 (recommended):** two `ViewThatFits(in: .horizontal)` children —
+- **G1 (adopted):** two `ViewThatFits(in: .horizontal)` children —
   (a) the existing header row **+ pill trailing after the confidence caption**;
   (b) the existing header row unchanged **+ pill on its own line directly
   below, start-aligned** — same capsule, same tokens, same strings. One rule,
   no state-based branch.
-- **G2 (fallback):** same two children with the summary card's header row as
-  host — (a) **+ pill trailing after "of Xh Ym covered"**; (b) pill on its own
-  line below that row.
-- Both: title/meta never wrap; never `lineLimit(1)`; never clips through AX5.
+- **Accepted consequence — the below-meta line is the shipped layout, not a
+  defect.** When `ViewThatFits` moves the pill under the meta, the chart
+  card's header renders on two lines. Width expectations (estimates, settled
+  by the render that gates): the scored pill rides in-row at 402-pt-class
+  standard type and takes the below-meta line at 375/390-pt-class widths; the
+  wide absence pill ("— · No score yet") takes it on **every** supported
+  width. That is the same one-placement rule round 1 shipped on the analysis
+  card (`c6dfba5`, `ViewThatFits` in `RecordingView`) — gate the per-width
+  rendering against this document; the graph screen's frames are new
+  baselines (§C) and no round-1 card frame is a diff target for the graph
+  header.
+- **G2 — recorded alternative, superseded by the pick; not a gate criterion.**
+  Same two children with the summary card's header row as host —
+  (a) **+ pill trailing after "of Xh Ym covered"**; (b) pill on its own line
+  below that row. Kept in prose only for the record.
+- Both `ViewThatFits` children (the adopted rendering): title/meta never
+  wrap; never `lineLimit(1)`; never clips through AX5.
 
 ### §B Frozen, inherited from round 1
 
@@ -216,7 +229,10 @@ App screenshots under `docs/design/screenshots/`, named
 `<slot>-<state>-<scheme>.png`: scored + scoreless + AX1 in **both** schemes,
 plus one 375-pt-class width showing G1's inherited relocation, and the
 same-night agreement check against the analysis-card pill — including a night
-with a morning note set (it feeds the fingerprint).
+with a morning note set (it feeds the fingerprint). The graph frames are this
+screen's **new baselines**; the round-1 card frames (`c6dfba5`) stay the
+analysis card's baseline only — the two-line rendering at relocation widths
+(§A) must not be gated as a regression.
 
 ### §D Carry-over log (named here, untouched by this round's diff)
 
@@ -228,8 +244,10 @@ with a morning note set (it feeds the fingerprint).
    ≈4.2:1 on white — unchanged by *any* candidate slot, so it does not belong
    to this ruling; flagged for the accessibility ledger, not for this diff.
 
-### §E Open item
+### §E Status
 
-The ruling carries G1 (recommended) and G2 (specced fallback) — the plan gives
-the pick to the user when a ruling carries more than one shape. The pick's
-name selects the adopted spec verbatim; no other document changes.
+**G1 adopted.** The user picked G1 (13 Nov 2026, thread). §A carries the
+normative G1 spec, including the accepted-consequence line QC asked for; this
+addendum is complete and the implementation lane may start per plan §6. The
+commit hash to adopt into `docs/PLAN.md` §4 is this document's most recent
+commit on `design/score-on-graph`.
