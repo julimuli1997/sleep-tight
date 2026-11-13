@@ -21,6 +21,15 @@ same time. Read this before starting work; append a line when you stop.
 
 ## Entries
 
+- 2026-11-13 23:35 — **planing-and-scafolding session**. New lane
+  `feat/score-on-graph` cut from `main@43468db` (baseline `check.sh` 6/6):
+  user asked for the sleep score on the graph screen. `docs/PLAN.md` on the
+  branch is rewritten as that plan — **no scoring-logic change**
+  (`SleepScore` stays v2, zero-line diffs gated on all logic files), one new
+  call site in `InsightsView.swift`, placement ruled by @app-designer (§4).
+  `docs/PLAN.md` on this branch is planner-owned; `main` stays frozen while
+  lanes are live (rule 5).
+
 - 2026-11-13 23:59 — **quality-control session — prune executed under the amended
   §10 rule.** Re-certified at `d9c391b` before touching anything: `feat/sleep-score`
   1 unique / cherry `+` / 0 deletions (carrier `847632c`→`e91c712` attested at

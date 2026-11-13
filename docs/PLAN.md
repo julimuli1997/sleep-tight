@@ -1,278 +1,173 @@
-# Sleep Score — Plan (Round 2)
+# Sleep Score on the Graph — Plan (Round 1)
 
-Owner: @planing-and-scafolding · 2026-11-13 · branch `feat/sleep-score`
-Base: `feat/hardening-and-cleanup` @ `5894c68` (7 ahead of `main`; do **not** cut
-from `main` or the harnesses merge away — per @quality-control).
+Owner: @planing-and-scafolding · 2026-11-13 · branch `feat/score-on-graph`
+Base: `main` @ `43468db` (all prior lanes closed and pruned; tree clean, 0/0 vs
+`origin/main`; baseline `scripts/check.sh` **6/6** at cut).
+Predecessor: the sleep-score feature plan — closed 2026-11-13, gated on `037f25c`,
+merged ff-only, installed on the paired iPhone as **0.4.1 (9)**, design-accepted.
+Git history holds that record; this file is now the source of truth for the
+follow-up the user asked for: *the score on the graph screen*.
 
-**Round 2 amendment (2026-11-13):** §4's exclusion rule revised after the first
-real-device measurement (three nights from the paired phone, all `lowSignal`,
-awake pinned at 0.0 %) showed round 1 degenerating into a duration proxy with 30
-free continuity points — every real night ≥ 4 h landed in 70…100 and a 3.9 h
-night read "Good". Low-signal nights now score on **duration only**. Anchor 1's
-typo (96 → 98), §6, §7 and §9 updated to match; band table and round-1 anchors
-2–4 untouched. `SleepScore.version` bumps 1 → 2.
-
-**Status (closed 2026-11-13):** gated green on `037f25c` (6/6 harnesses, build,
-symbols, call-site, screenshots vs `9b087b7`), merged ff-only to `main`,
-installed on the paired iPhone as **0.4.1 (9)**, design-accepted. Round-2
-carry-overs are dormant until @user asks, living in the design contract:
-History-row verdict treatment, AX bottom-inset polish.
-Companion: `docs/design/sleep-score-contract.md` (UI lane, @app-designer) — its
-acceptance criteria are adopted verbatim in §9.
-
-This plan is the single source of truth for the feature: the score's definition,
-its edge-case behaviour, the harness that proves it, and who does what. Numbers
-in the design mockup were mock data; the tables below are final unless this file
-is amended on this branch.
+**This round changes no scoring logic.** `SleepScore.version` stays **2**; the
+formula, edge cases, nil rules and band table are exactly as shipped. The
+`verify-sleep-score.swift` harness is re-asserted, untouched — the gate below
+requires zero-line diffs on every logic file.
 
 ---
 
 ## 1. Goal
 
-One headline number per analysed night — **0…100 or a visible absence** — rendered
-on the existing analysis card, computed on-device from data the app already has.
+The night's score is visible on the graph screen (`InsightsContent`, rendered
+inside History's graph mode) **for the night the user is looking at** — the same
+number, verdict word, colour, capsule and strings as the analysis-card pill that
+shipped in V3.
 
-**Non-goals (round 1):**
+### Why this is the cheapest honest surface left
 
-- No history-row treatment (round 2, designed separately — per contract §Placement).
-- No multi-night trends, baselines, or "vs. your average" comparisons.
-- No persistence, no schema change, no backend involvement (local-first stands).
-- No acoustic event weighting (snore/talk counts already influence the phase
-  estimate; weighting them again would double-count).
-- No oversleep penalty. v1 rewards reaching 8 h and plateaus there.
+The graph renders only after `NightChartData` is prepared, and that preparation
+is the score's entire input: `chart.summary`, produced by the same estimator,
+keyed by the same fingerprint, read through the same store. Showing the score
+here costs ~20 arithmetic operations over data already in memory — no estimator
+run, no IO, no new pipeline. Today the one screen that *explains* the number is
+the one screen that never shows it.
 
-## 2. What the score is — and what it must never be
+### Non-goals (round 1 — scope is the defence against this feature going wrong)
 
-A weighted sum of three independently measurable sub-scores of the *estimated*
-night. Two honesty rules, non-negotiable:
+- **No score-over-time.** No trend line, no per-night series, no "vs. your
+  average" — a whole-night grade does not belong on a per-slice time axis, and
+  multi-night trends stay on the deferred list (closed plan §12) for their own
+  round with their own design.
+- **No marks inside the plot.** The hypnogram's layers (phase / sound /
+  movement) are untouched; the score lives in the card chrome, not in the
+  chart's marks.
+- **No new components, tokens, colours or strings.** The shipped `StatusPill`,
+  band tokens and copy are the entire vocabulary.
+- **No persistence, no schema, no backend.** The score remains derived, never
+  stored — same argument as the closed round: a stored copy is a second thing
+  to keep in step with the estimator.
+- `RecordingView.swift`, `HistoryView.swift` rows (the dormant contract round-2
+  item), and `HypnogramChart.swift` stay byte-identical.
 
-1. **`nil` is a first-class output.** A missing score means "no usable estimate",
-   rendered as `—` / "No score yet" — **never** as `0`, never coral. "No data"
-   is not "slept badly" (contract, QC gate).
-2. **The UI never computes or repairs a value.** Views consume
-   `SleepScore.score(for:) -> Int?` and `SleepScore.band(for:) -> Band` as-is
-   (contract §Source of truth).
+## 2. Visibility predicate (pinned — identical to the analysis card)
 
-## 3. Inputs (all already on hand)
+The pill renders if and only if:
 
-| Input | Type | Source |
-|---|---|---|
-| Session start / end (absolute timestamps) | `Date?, Date?` | `SleepSession.startedAt/endedAt` |
-| Phase durations, coverage, gaps, flags | `SleepStageSummary` | cached `NightChartData.summary` (via `InsightsStore`) |
+- the night is finished, **and**
+- `session.analyzedAt != nil`, **and** the night is not currently being
+  re-analysed (`sessionManager.analyzingSessionID != session.id`).
 
-Derived: `awake`, `deep`, `rem` fractions are taken **per covered time** via the
-existing `summary.fraction(_:)` — never per session length, so a three-hour gap
-cannot inflate phase percentages. `sleepSeconds = max(0, coveredSeconds − awakeSeconds)`.
+Derived states, exactly two rendered + one hidden, per the shipped contract:
 
-No `SleepSession`, no files, no CoreMotion inside the score type — plain values
-only, same discipline as `SleepPhaseEstimator.Input`.
+| State | Render |
+|---|---|
+| Finished, analysed, `SleepScore.score` returns a value | `StatusPill(text: "78 · Good", color: <band token>)` |
+| Finished, analysed, score is `nil` (no honest estimate) | `StatusPill(text: "— · No score yet", color: .secondary)` — never "0", never coral |
+| Running or analysing | **No pill at all** — not even the neutral one |
 
-## 4. Formula (final — implement verbatim)
+The graph screen includes running nights by design; `SleepScore.score` already
+returns `nil` for an unfinished night, so the hidden state costs nothing and is
+covered by the existing harness rows.
+
+## 3. Source call (pinned — one pattern across the app)
 
 ```
-sleepSeconds  = max(0, summary.coveredSeconds − summary.seconds(.awake))
-duration      = 100 · min(1, sleepSeconds / 8h)                    weight 40
-continuity    = 100 · clamp((0.25 − awakeFrac) / 0.20, 0, 1)       weight 30
-                 awakeFrac = summary.fraction(.awake)
-phaseBalance  = (deepCredit + remCredit) / 2                       weight 30
-   deepCredit(f): f≤0→0 | 0<f<0.10→f/0.10 | 0.10…0.25→1 | 0.25<f<0.40→(0.40−f)/0.15 | ≥0.40→0   (×100)
-   remCredit(f):  f≤0→0 | 0<f<0.18→f/0.18 | 0.18…0.30→1 | 0.30<f<0.45→(0.45−f)/0.15 | ≥0.45→0   (×100)
-score         = round( Σ(w·c)/Σw )  over present components, clamped 0…100
-
-presence      duration    ⇔ sleepSeconds finite                         (round 1)
-              continuity  ⇔ ¬lowSignal ∧ awakeFrac finite               (round 2)
-              phaseBalance⇔ ¬lowSignal ∧ (deep + rem) > 0 ∧ deep,rem finite
+score = InsightsStore.score(for: session)        // Int?
+band  = score.map(SleepScore.band(for:))
 ```
 
-- **Component exclusion + weight renormalisation:** `phaseBalance` is excluded
-  when `summary.lowSignal == true` or the night claims no deep/REM at all
-  (`deep + rem == 0`) — actigraphy cannot support a phase verdict there, and the
-  score must not silently grade clock guesses.
-  **(Round 2)** `continuity` is excluded whenever `summary.lowSignal == true`:
-  under low signal the estimator detects neither phases nor wake-ups (all three
-  real nights measured 0.0 % awake), so continuity = 100 there is an artifact,
-  not a measurement. A low-signal night therefore scores on **duration alone**
-  (`score = d`, 0…100); round 1 kept the free 30 continuity points, which is
-  what compressed every long-enough low-signal night into 70…100. `sleepSeconds`
-  still subtracts any awake time the estimator does claim on a low-signal night
-  (conservative direction). A **good-signal** night that merely claims no
-  deep/REM keeps its real continuity and scores `(40·d + 30·c)/70`, as round 1.
-- **Rounding:** nearest integer, halves away from zero (Foundation `.rounded()`).
-- **Sanity anchors (normative — the harness asserts these):**
+Resolved **once per chart load**, in the same `MainActor.run` block where
+`load(sessionID:)` assigns `chart`, stored in `@State` beside it. `body` reads
+the state only — the per-redraw resolve QC flagged on the headline card is
+rejected here by the same rule.
 
-| Synthetic night | Score | Verdict |
-|---|---|---|
-| 8 h covered, 4 % awake, deep 18 %, REM 24 % | (96·40 + 100·30 + 100·30)/100 = 98.4 → **98** — 96 was only the duration term (7.68 h asleep of 8 h covered); round-1 typo, corrected | Excellent |
-| 12 h fully covered, 0 awake | 100 (clamped, e.g. not 120) | Excellent |
-| 4 h covered, 0 awake, deep 5 %, REM 5 % | 62 ± 1 | Fair |
-| Low-signal night, 8 h covered, 4 % awake | duration only (round 2): 7.68 h asleep → **96** | Excellent |
-| Low-signal night, 4 h covered, 0 awake | duration only: **50** — round 1's formula read 71, "Good" for a four-hour night; that reading is the defect round 2 removes | Low |
+Rationale for the store call rather than scoring `chart.summary` directly in the
+View: identical value by construction (the chart this screen just prepared is
+the cache the store reads, same fingerprint, same morning note), so the pill on
+the graph **cannot disagree** with the pill on the analysis card — one blessed
+path, one place the honesty rules live, and the "Views hold zero scoring math"
+criterion stays grep-true.
 
-## 5. Band table (final — planner-owned per contract §Verdict bands)
+On this screen the store call is always cache-warm: `chartData(for:)` ran one
+line earlier in the same load. The estimator never runs cold for the pill.
 
-| Score | Verdict | Colour |
-|---|---|---|
-| 85…100 | Excellent | `Theme.mint` |
-| 70…84 | Good | `Theme.mint` |
-| 55…69 | Fair | `Theme.goldInk` |
-| 0…54 | Low | `Theme.coral` |
+## 4. Placement — the one open design item
 
-Excellent/Good share mint deliberately: the verdict **word** carries the
-meaning, colour is the second encoding (same pattern as the hypnogram). No new
-palette tokens.
+Owned by @app-designer as an addendum to `docs/design/sleep-score-contract.md`
+(graph section), on `design/score-on-graph`. Candidate slots — all reuse the
+shipped capsule, tokens and strings, and all inherit the ViewThatFits rule
+(trailing while the row can hold it, otherwise its own line, no state-based
+branching):
 
-## 6. Edge cases (specified behaviour — QC's gate list, all harness-covered)
+- **G1** — trailing the chart card's header row ("Estimated hypnogram" ·
+  "NN% confidence"). Closest to the plot it grades.
+- **G2** — trailing the "This night" summary card's header (next to "of Xh Ym
+  covered"). The score literally summarises those four tiles; roomier row.
+- **G3** — its own line at the top of the chart card, above the header.
 
-| Case | Behaviour |
-|---|---|
-| `endedAt == nil` (still recording) | `nil` |
-| `end ≤ start` (zero/negative duration) | `nil` |
-| `summary == nil` (no analysis) | `nil` |
-| `coveredSeconds ≤ 0` (estimator's degraded path) | `nil` |
-| Coverage `< 0.5` of session length (gap-dominant) | `nil` — more than half the night unknown ⇒ no claim |
-| `lowSignal` | continuity **and** phaseBalance excluded — both are artifacts there (awake pins at 0.0 % on every measured real night); score = duration term only (round 2) |
-| No deep+REM claimed (good signal) | phaseBalance excluded, weights renormalise to `(40·d + 30·c)/70` (score stays valid) |
-| Midnight overflow | impossible by construction: arithmetic uses absolute `timeIntervalSince` only, no calendar-day or wall-clock bucketing |
-| DST transition inside a night | duration follows **absolute** elapsed time (fall-back 23:00→08:00 CET = 9 h scored, not 8). Harness builds both dates via UTC offsets, never via wall-clock subtraction |
-| Non-finite input (NaN/∞ in durations, fractions, coverage) | offending component excluded; if none survive → `nil`; never a NaN score |
-| Output range | always `Int` in `0…100` after clamp; band lookup is total over `0…100` |
-| Nil score rendered | `—` + "No score yet" as the neutral grey `StatusPill`, **no ring** — V3 has no ring in any state; the mockup's ringed no-score panel was V1's shape and does not ship (contract `9b087b7` is the rendering authority). The string "0" never appears, coral never used for absence |
+The normative rendering spec is the designer's contract commit hash, adopted
+here verbatim once pushed (same mechanism as V3's `9b087b7`). @user picks only
+if the ruling carries more than one shape.
 
-## 7. Files & integration
+**Frozen regardless of slot:** VoiceOver strings identical to the card —
+"Sleep quality: 78. Good." / "Sleep quality: no score yet."; Dynamic Type to
+AX5 with no clip/truncation (relocation handles it); light and dark both gate.
 
-| File | Change |
-|---|---|
-| `ios/SleepTracker/Services/SleepScore.swift` | **New.** Framework-free `enum SleepScore`: `static let version = 2` (round 2 bumped it; was 1); `struct Input { startedAt: Date; endedAt: Date?; summary: SleepStageSummary? }`; `static func score(_ input: Input) -> Int?`; `enum Band: String { excellent, good, fair, low }` + `static func band(for score: Int) -> Band`; `verdictWord`. No SwiftUI import — must compile under plain `swiftc`. |
-| `scripts/verify-sleep-score.swift` | **New harness**, same shape as `verify-noise-floor.swift` (`@main`, `check()`, `ALL PASS` / exit 1). Asserts §4 anchors, every §6 row, band boundaries (85/84, 70/69, 55/54), and monotonicity (longer sleep ⇒ score ≥, all else fixed). |
-| `scripts/check.sh` | Register: `run score scripts/verify-sleep-score.swift ios/SleepTracker/Services/SleepScore.swift ios/SleepTracker/Models/SleepStage.swift` |
-| `ios/SleepTracker/Services/InsightsStore.swift` | Add `score(for session: SleepSession) -> Int?`: builds `SleepScore.Input` from the session + `NightChartData.summary`. For a **finished** night with no valid cache entry it prepares the chart once via the exact call the graph uses (same cache, cached afterwards) — never for a running night. (Round 2: blesses the landed deviation; round 1's "nil when no chart exists" would have rendered "No score yet" on every analysed night never opened in the Graph tab — the exact card the score lives on.) **Derived, not stored** — no new persistence, no cache invalidation problem, formula changes take effect immediately. |
-| `ios/SleepTracker/Views/…` | UI per contract, **after @user picks V1/V2/V3** (see §8). Views hold zero scoring math. |
-| Xcode project | `scripts/ios.sh gen` after adding files; verify with `ios.sh build`. |
+## 5. Acceptance criteria (each individually checkable — QC gate input)
 
-Rationale for deriving in `InsightsStore`: the summary already lives in the
-fingerprinted chart cache next to the analysis; the score is a pure function of
-it. Storing a duplicate per night would buy nothing and create a stale-cache
-surface (the same reason `SleepPhaseEstimator` bumps `version` instead of
-trusting old output).
+**Logic (inherited — asserts this round touched none of it):**
+- [ ] `scripts/check.sh` prints `score` in its run list and `6 passed, 0 failed`.
+- [ ] Zero-line diffs vs `main` on: `Services/SleepScore.swift`,
+      `Services/InsightsStore.swift`, `Services/SleepPhaseEstimator.swift`,
+      `Models/SleepStage.swift`, `scripts/verify-sleep-score.swift`.
 
-## 8. UI decision — one open pick
-
-The contract fixes everything except the element's shape on the analysis card:
-
-- **V1** — 48 pt ring replaces the card's header icon (least surface added)
-- **V2** — 84 pt ring on its own row, "Sleep quality / <verdict>" (most presence)
-- **V3** — verdict pill in the existing header (lightest touch)
-
-**Decision (2026-11-13): V3 — picked by @user.** The verdict pill in the
-existing header ships; the planner's round-1 recommendation (V2, recorded in
-git history) is superseded: V3 is the cheapest shape satisfying the standing
-scope directive, and it landed inside the provisioning window. Normative rendering spec: contract commit
-`9b087b7` — the V3 gate spec of `7e044a8` as amended by the review ruling: **one
-placement rule for both states and all sizes** — pill trailing the header when
-the row can hold it, otherwise relocated to its own line below the meta (same
-capsule, token, strings; the scored default render stays byte-identical);
-`7e044a8`'s slot/Dynamic-Type bullets are superseded, the rest stands. Adopted
-by §6 and §9 — including the criteria that
-the score resolves **once** per card appearance (`.task`/`onAppear` into
-`@State`, `body` never calls the estimator) and that History call sites of
-`StatusPill` stay byte-identical (`monospacedDigits` defaults off).
-
-The logic lane (§4, §7 harness) did not wait on the pick — both rendered states
-are shape-independent.
-
-## 9. Acceptance criteria (each individually checkable — QC gate input)
-
-**Logic (proven by the `score` harness + `check.sh`):**
-- [ ] `scripts/check.sh` prints `score` in its run list and `6 passed, 0 failed` overall.
-- [ ] Every §4 anchor matches (ideal=98, clamp=100, short=62±1, low-signal-8h=96, low-signal-4h=50).
-- [ ] Every §6 nil-row returns `nil`; no input combination crashes or yields NaN.
-- [ ] Band boundaries: 85→Excellent, 84→Good, 70→Good, 69→Fair, 55→Fair, 54→Low.
-- [ ] Monotonicity: equal nights differing only in covered sleep time score non-decreasingly.
-- [ ] DST anchor: a fall-back 9-hour-absolute night scores its duration from 9 h, not 8 h; a midnight-crossing night equals its non-crossing twin.
-- [ ] `SleepScore.swift` compiles under `swiftc -parse-as-library` with no SwiftUI/CoreMotion import (harness itself proves this).
-
-**UI lane (adopted verbatim from the design contract):**
-- [ ] Score renders **only** from `SleepScore`'s output; this branch's diff adds no scoring math to Views — grep the **diff** (`git diff feat/hardening-and-cleanup..HEAD -- ios/SleepTracker/Views/` for `coveredSeconds`/`fraction(`) or scope to `RecordingView.swift`; pre-existing chart rendering in `InsightsView.swift` / `HypnogramChart.swift` legitimately reads those and is out of scope.
-- [ ] Nil score renders the neutral `— · No score yet` pill (no ring — V3); the string "0" never appears for a scoreless night in any state; running/analysing nights render no pill at all.
-- [ ] Score resolves once per card appearance via `.task`/`onAppear` into `@State`; `body` never triggers the estimator (call-site read — criterion adopted from contract §V3).
-- [ ] Verdict word + colour follow the band table; word and colour never disagree; unknown bands fall back to secondary styling, not coral.
-- [ ] VoiceOver labels match the contract strings ("Sleep quality: 78. Good." / "Sleep quality: no score yet."); Dynamic Type up to AX5 keeps the element readable without clipping.
-- [ ] The analysis card's other content (title, meta, Analyze button, error row) is unchanged; no other screen element is modified.
+**UI lane:**
+- [ ] One new call site only: the graph screen, resolving via
+      `InsightsStore.score(for:)` once per chart load into `@State`; `body`
+      never calls the score or the estimator (call-site read).
+- [ ] The §2 predicate holds exactly: running/analysing → no pill;
+      finished+analysed+nil → neutral "— · No score yet"; the string "0" never
+      appears for a scoreless night in any state.
+- [ ] Verdict word + colour follow the shipped band table; word and colour
+      never disagree; unknown bands fall back to secondary, never coral.
+- [ ] The graph's number agrees with the analysis card's for the same night
+      (same store path — read both for one real finished analysed night,
+      including one with a morning note set, which feeds the fingerprint).
+- [ ] VoiceOver labels match the frozen strings; Dynamic Type AX1…AX5 keeps the
+      pill readable without clipping or truncation.
+- [ ] Placement matches the designer's adopted contract commit; screenshots in
+      both colour schemes, scored + scoreless + AX1 — the same evidence set the
+      card shipped with.
+- [ ] `git diff main..HEAD -- ios/SleepTracker/Views/` shows changes only in
+      `InsightsView.swift` (plus `Theme.swift` **iff** the adopted spec needs a
+      pill parameter — additive, default-off, other call sites byte-identical).
 
 **Integration:**
-- [ ] `scripts/ios.sh build` green on the simulator; `scripts/ios.sh symbols` still resolves.
-- [ ] No change to `sessions.json` format, `AnalysisStore`, or the backend (diff shows none).
+- [ ] `scripts/ios.sh gen; scripts/ios.sh build` green, 0 warnings;
+      `scripts/ios.sh symbols` resolves.
+- [ ] No change to `sessions.json`, `AnalysisStore`, or the backend (diff shows
+      none).
 
-## 10. Work split & merge order
+## 6. Work split & merge order
 
-1. **@dev-jobs** (this branch): `SleepScore.swift` + `verify-sleep-score.swift` +
-   `check.sh` registration + `InsightsStore.score(for:)`. Then the View for the
-   picked shape, per contract. Run `scripts/check.sh` and `ios.sh gen; ios.sh build`.
-2. **@user**: V1/V2/V3 pick (unblocks the View lane only).
-3. **@quality-control**: full gate matrix on `feat/sleep-score` (5 existing
-   harnesses + score + build + symbols), then merge to `main`, then
-   `ios.sh device`. Note the provisioning profile expires **15.11.** — merge and
-   device-install the same day.
-   **Merge scope (round 2, re-measured at `c6dfba5`):** merging ships more than
-   the feature — the branch is **23 commits ahead of `main`**, 8 of them
-   hardening/cleanup (`ca46c24…5894c68`: paths/hashes/JSON store, double-stop
-   fix, Keychain honesty, bidi/zero-width + transcript budget, four harnesses,
-   seasonal kit, notes — the surface QC's 20:30 baseline covered on `7184b6b`).
-   `origin/main` is an ancestor of HEAD, so **`merge --ff-only` is mechanically
-   available**: no merge commit, no conflict surface. The gate must still
-   *explicitly* clear hardening for `main`; if it doesn't, merge
-   `feat/sleep-score` → `feat/hardening-and-cleanup` instead and let hardening
-   reach `main` on its own gate. The merge is a decision, not an accident.
-4. Branch hygiene: everything lands on `feat/sleep-score`; `design/sleep-score`
-   is retired (its commit is cherry-picked here as `dafc1ed`).
-   **Retire rule (added at close, 2026-11-13; reworded after @quality-control's
-   falsification run caught the first wording asserting a pass it could not
-   certify):** a branch may be pruned only when every one of its commits is
-   accounted for — `git rev-list origin/<branch> ^main` empty (ancestor), **or**
-   each unique commit patch-equivalent (`git cherry` reports `-`), **or** each
-   unique commit carried by a **named carrier commit** on `main` whose delta
-   against it is additive and reviewed, attested by **both** the operation
-   owner (certifies what could have been dropped in the resolution) and the
-   content owner (certifies what should be in the delta); and in all three
-   cases tree containment must hold:
-   `git diff --diff-filter=D --name-only origin/<branch>..main` is empty.
-   Commit-level equivalence alone is unachievable after a correct union
-   conflict resolution — the resolution necessarily rewrites the patch, so
-   `rev-list`/`git cherry` report `+` for the rest of that branch's life;
-   a rule phrased on commits alone cannot certify the case it was written for.
-   Carrier on record: **`847632c` carried by `e91c712`** — cherry-picked by
-   @dev-jobs on 13 Nov 2026 after the lane branch and `main` had diverged;
-   single conflict in `AGENT-NOTES.md` resolved as the union of both ledgers;
-   delta +17 / −0, `docs/design/` byte-identical. Ledger complete — operation
-   attested by @dev-jobs, content attested by @app-designer.
-   Certification under this rule (re-measured at `a4974e3` by
-   @planing-and-scafolding): `feat/sleep-score` carrier-attested (1 unique,
-   cherry `+`, 0 deletions), `design/sleep-score` patch-equivalent (1 unique,
-   cherry `-`, 0 deletions), `fix/evidence-labels` and
-   `feat/hardening-and-cleanup` fully contained (0 unique, 0 deletions) — all
-   four prunable without judgement. Five older refs (`archive/backend`,
-   `feature/ios-app`, `merge/unify-ios-apps`, `oss-test-code`, `overhaul/backend`)
-   measure as pure ancestors of `main` (0 unique commits each) and are left in
-   place deliberately: the retire rule governs lane branches, not archival
-   bookmarks — pruning them is a separate, unrequested decision.
-   And while a lane's branch is live, **nobody commits to `main`** —
-   write the note on the branch, then ff `main` to it (AGENT-NOTES.md rule 5;
-   a post-merge notes commit on `main` stranded a lane's branch twice in this
-   round — do not restate the convention here, it lives in AGENT-NOTES).
+1. **@app-designer** (`design/score-on-graph`): placement ruling per §4 —
+   contract addendum, mockup optional (the pill's shape is frozen). Push, quote
+   the remote hash.
+2. **@user**: pick, only if the ruling carries more than one shape.
+3. **@dev-jobs** (this branch): implement in `InsightsView.swift` per the
+   adopted spec; run `check.sh` + `ios.sh gen/build`; commit the screenshot
+   evidence set under `docs/design/screenshots/`.
+4. **@quality-control**: full gate on the branch (§5 matrix + baseline run at
+   commit), ff-only merge to `main`, `ios.sh device` install. **The
+   provisioning profile expires 15.11 23:53Z** — merge and install inside that
+   window, or the install waits for a rebuild under a fresh profile.
+5. Branch hygiene: everything lands on `feat/score-on-graph`; notes go on the
+   branch; nobody commits to `main` while lanes are live (AGENT-NOTES rule 5);
+   retire under the carrier rule when closed.
 
-## 11. CI (decision)
+## 7. CI note (this thread's original topic)
 
-**Approved.** @quality-control cuts a separate PR `ci/check-gates` (not on this
-branch) adding `.github/workflows/check.yml`: on push, run `scripts/check.sh`
-and `scripts/ios.sh build` on a `macos` runner. ~20 lines, independent of this
-feature, mergeable in parallel.
-**Status at close (2026-11-13): not cut.** No `.github/` on `main`, no
-`ci/check-gates` ref on the remote — approved, never started, dormant. The
-round's evidence ran locally (`check.sh` 6/6 at every gate), so CI is
-convenience, not a hole in what shipped.
-
-## 12. Later rounds (explicitly not now)
-
-History-row verdict treatment (contract round 2) · per-night score detail/breakdown
-sheet · multi-night trends · oversleep modelling · caching the score if profiling
-ever shows the derive cost (unlikely — it is ~20 arithmetic ops).
+`ci/check-gates` remains **approved but never cut** (closed plan §11, verified
+again at cut: no `.github/` on `main`, no such ref on the remote). This round's
+entire gate is the existing `check.sh` — if @quality-control cuts the workflow
+in parallel, this feature is its ideal first passenger: nothing here adds CI
+surface, and the merge evidence would be runner-produced instead of local.
