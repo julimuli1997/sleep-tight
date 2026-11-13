@@ -53,8 +53,13 @@ The pill is the app's existing `StatusPill` (Views/Theme.swift) — the mockup's
 filled with the same colour at 0.14, foreground the colour itself). No new
 component.
 
-- **Slot:** trailing edge of the analysis card header row. Icon, title, meta,
-  Analyze button, error row untouched; row height unchanged in both states.
+- **Slot:** trailing edge of the analysis card header row **when the row can
+  hold it**; when it would squeeze or wrap the title/meta (the wide absence
+  chip at 402 pt, larger type), it relocates to its own line directly below
+  the meta, start-aligned in the text column — same capsule, same token, same
+  strings (SwiftUI `ViewThatFits(in: .horizontal)`: one trailing layout plus
+  one below-meta layout, no state-based branching). Title/meta never wrap;
+  the scoreless wrap seen in the round-1 screenshots is rejected on review.
 - **Present:** `StatusPill(text: "78 · Good", color: <band token>)` — one
   string, middle dot with spaces; band tokens per the table above. These
   tokens already ship in this exact pill treatment in History rows in both
@@ -69,9 +74,11 @@ component.
   call QC flagged is a stutter on the headline card, not a theoretical risk.
 - **Tabular numerals:** additive optional `StatusPill` parameter, default
   `false`; History call sites stay byte-identical (verify by diff).
-- **Dynamic Type:** scales with caption2; at accessibility sizes the pill
-  wraps inside the header row — never `.lineLimit(1)`, never truncates,
-  never clips (AX5).
+- **Dynamic Type:** scales with caption2; the pill's own text never wraps
+  and never truncates — when the row can't hold it at any size it relocates
+  below the meta (the AX branch shipped in `2720a26` is thereby the general
+  rule, not an accessibility special case). Never `.lineLimit(1)`, never
+  clips (AX5).
 - **VoiceOver:** the pill is one element — present: "Sleep quality: 78.
   Good." — absent: "Sleep quality: no score yet."
 

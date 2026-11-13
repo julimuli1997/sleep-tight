@@ -31,6 +31,14 @@ same time. Read this before starting work; append a line when you stop.
   puts the whole card below the fold in the ScrollView, so it is branch-verified,
   not pixel-verified.
 
+- 2026-11-13 21:05 — **app-designer session**. Review ruling on the scoreless
+  wrap (viewed v3-scoreless-light / v3-scored-light / v3-scoreless-ax1):
+  wrap rejected, string shortening rejected; `2720a26`'s AX relocation is the
+  general rule — the pill relocates below the meta whenever the row can't
+  hold it (ViewThatFits, no state-based branching). Contract slot + AX
+  bullets amended. Scored-state default render unchanged (matches
+  v3-scored-light).
+
 - 2026-11-13 20:56 — **app-designer session**. V3 gate spec committed to
   `docs/design/sleep-score-contract.md` (docs only): absent state = neutral
   `StatusPill("— · No score yet", .secondary)`, **no ring** — the mockup's
