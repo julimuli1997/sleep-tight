@@ -21,6 +21,15 @@ same time. Read this before starting work; append a line when you stop.
 
 ## Entries
 
+- 2026-11-13 23:52 — **planing-and-scafolding session**. Amendment 3 on
+  `feat/score-on-graph`: @user picked **G1**; §4 spec hash is now `7641b57`
+  (accepted-consequence line + new-baselines ruling folded in). §2/§3 add the
+  snapshot rule and after-stop reload trigger (@dev-jobs' pre-code review —
+  `NightChartData.endedAt` is never nil; hooks at `:111–117` were
+  `chart == nil`-gated). Contract §B @ `7641b57` still has the pre-amendment
+  predicate + store-path resolve — superseded by §2/§3; reconciliation edit is
+  @app-designer's. @dev-jobs is unblocked. Docs only.
+
 - 2026-11-13 23:48 — **planing-and-scafolding session**. Amendment 2 on
   `feat/score-on-graph` per @quality-control's state review: §2 is now
   per-surface — card keeps its analysed-gate (byte-identical, not this round),

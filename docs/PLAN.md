@@ -24,6 +24,15 @@ host is, the graph gates on "finished" only, so finished-but-never-analysed
 nights score here by design (not drift). §3 gains the `.pending/.ready` state
 shape so a loading chart can never flash "No score yet". No formula change.
 
+**Amendment 3 (2026-11-13 — the pick + @dev-jobs' pre-code review):** @user
+picked **G1**; the normative spec hash moves `dc55dbb` → **`7641b57`** (carries
+the pick and QC's accepted-consequence line). §2/§3 gain the snapshot rule
+(finished-ness is captured with the resolve — `NightChartData.endedAt` is never
+nil, and a live read mirrors) and the after-stop reload trigger. Contract §B at
+`7641b57` still carries the pre-amendment predicate and store-path resolve —
+both superseded here; §2/§3 win (§B's own text defers: "exactly plan §2"), and
+the one-line reconciliation is pending on `design/score-on-graph`.
+
 ---
 
 ## 1. Goal
@@ -66,7 +75,7 @@ it later: **the analysed-gate belongs to the pill's host, not to the score.**
 
 | Night's state | Analysis card (Sleep tab — shipped, byte-identical, *not this round*) | Graph screen (this round) |
 |---|---|---|
-| Recording (`endedAt == nil`) | no pill | **No pill** — and note the trap: the graph's default selection during a recording *is* this night (`nights` inserts `currentSession` at index 0). The gate therefore reads `session.endedAt`, never `score == nil` — nil is not a visibility signal on this screen |
+| Recording (`endedAt == nil`) | no pill | **No pill** — and note the trap: the graph's default selection during a recording *is* this night (`nights` inserts `currentSession` at index 0). The gate therefore reads the **finished-ness captured at resolve time** (§3's snapshot rule) — never a live field, never `score == nil`: nil is not a visibility signal on this screen |
 | Re-analysis in flight | no pill (round 1) | **Renders normally** — the score is analysis-independent: the fingerprint (event ids/times/types, note, duration) never changes on a re-run, so the pill neither hides nor recomputes |
 | Finished, analysed, score = value | scored pill | scored pill — and the two must agree (§5) |
 | Finished, score = `nil` | neutral `— · No score yet` (never "0", never coral) | neutral `— · No score yet` (same capsule, same strings) |
@@ -78,6 +87,15 @@ never runs an AI analysis on — including every install without an analysis key
 — on the very screen built to be useful without one. The score never needed
 the enrichment; round 1's gate described the pill's *host*. The two surfaces
 diverging on unanalysed nights is **by this design**, not drift.
+
+**Snapshot rule (normative — @dev-jobs' pre-code check):** finished-ness is
+captured **with the resolve**, never read live. `NightChartData.endedAt` is
+never nil — `InsightsStore.swift:118–121` falls back to last-sample/now — so it
+cannot gate; and reading the live `SleepSession.endedAt` in `body` mirrors the
+running resolve: after stop, the field flips non-nil while the state still
+holds the running-night value, a permanent neutral pill on a scored night. The
+state carries the outcome of "was this night finished when resolved", and
+visibility reads that snapshot and only that (§3's mapping).
 
 States on this screen are therefore **four** — scored / finished-and-nil-score /
 recording / finished-unanalysed — and the gate and its evidence enumerate all
@@ -106,18 +124,30 @@ assigned to `@State` in the same `MainActor.run` block that sets
 `chart = prepared`. `body` reads state only — the per-redraw resolve QC flagged
 on the headline card is rejected here by the same rule.
 
-**State shape (pinned — the pattern exists to be copied):** `RecordingView`'s
-`ScoreState` (`RecordingView.swift:15–24`), because a bare `Int?` cannot express
-what §2 asks:
+**State shape (pinned — extended past `RecordingView`'s, per the snapshot
+rule):**
 
 ```
-private enum ScoreState: Equatable { case pending; case ready(Int?) }
+private enum ScoreState: Equatable { case pending; case running; case ready(Int?) }
 ```
 
-`.pending` while a chart load is in flight — the pill must not flash "No score
-yet" onto a chart still preparing — and the `nil` inside `.ready` is the only
-nil allowed to render the neutral pill, behind §2's `endedAt` gate. Reset to
-`.pending` on every `load(sessionID:)` entry.
+Mapping, pinned: entering `load(sessionID:)` — **after** its guard
+(`InsightsView.swift:707–710`), so an unresolved lookup can't blank a rendered
+pill — sets `.pending`. The resolve in `Task.detached` reads the captured
+session: `endedAt == nil` → `.running` (renders nothing — never `.ready(nil)`,
+which would put the neutral pill on a live chart); finished → `.ready(score)`,
+and this `.ready(nil)` is the only nil allowed to render neutral. `body`
+renders only from `.ready`; `.pending` and `.running` render nothing.
+
+**Re-resolve trigger (normative):** the screen's existing reload hooks are
+`chart == nil`-gated (`InsightsView.swift:111–117`), so a night that ends while
+the user is on the Sleep tab must converge on return: in `onAppear` **and** the
+`savedSessions.count` handler, also reload when
+`chart?.sessionID == selected?.id && chart?.endedAt != selected?.endedAt`,
+with `resetWindow: false`. It settles after one reload (a finished night's
+`chart.endedAt` is its `session.endedAt`), and while the night is running both
+sides are `nil`, so the condition never churns a live night. Analysis
+completion needs no trigger: the score carries no analysis state.
 
 Why this pinning is strictly stronger than the store call:
 
@@ -154,14 +184,17 @@ branching):
   covered"). The score literally summarises those four tiles; roomier row.
 - **G3** — its own line at the top of the chart card, above the header.
 
-**Ruling received (2026-11-13):** the addendum *"Score on the graph — placement
-ruling"* in `docs/design/sleep-score-contract.md` on `design/score-on-graph` @
-**`dc55dbb`** (push-verified via `git ls-remote`) is adopted as this section's
-normative rendering spec — §A pins both slots' `ViewThatFits` children, §B the
-frozen inheritance (subject to the §3 contract note above), §C the evidence
-set, §D two carry-overs (AX inset pushdown; light-mode pill ink ≈4.2:1 —
-round-1's shipped treatment, slot-independent, ledger only), §E the open pick.
-Ruling: **G1 recommended**, G3 rejected, G2 fully specced as fallback.
+**Decision (2026-11-13): G1 — picked by @user.** The addendum *"Score on the
+graph — placement ruling"* in `docs/design/sleep-score-contract.md` on
+`design/score-on-graph` @ **`7641b57`** (push-verified via `git ls-remote`;
+supersedes `dc55dbb`, which predates the pick) is the normative rendering spec.
+§A is the adopted G1 spec and carries the accepted consequence as normative
+text: **the pill's below-meta line is the shipped layout** at 375/390-pt for
+scored nights and at **every** supported width for "— · No score yet"; a
+two-line header there is the pick's price, gated as specced layout, **not** a
+regression. §A's title/meta-never-wrap and AX5 no-clip rules remain gate-fail
+conditions. G2 is recorded as superseded and is not a gate criterion; G3 stays
+rejected.
 
 **Measured cost, recorded so the pick isn't taken on an estimate** (@dev-jobs,
 CoreText over the real host-row types, thread 2026-11-13): G1's single-line
@@ -174,10 +207,11 @@ shape the ruling rejected as G3. G2's row fits at every supported width at
 default type (worst case +15 pt margin). No string-level repair exists inside
 the frozen strings.
 
-**The pick — G1 or G2 — is open and is @user's call** (the ruling carries two
-shapes). It selects the §A child verbatim; nothing else in any document
-changes. The pick is one constant in one file, so it is reversible in a later
-round on device evidence either way.
+**Baselines (normative, QC's framing):** the round-1 `c6dfba5` screenshot frames
+remain the **analysis card's** baseline only; the graph screen's frames are
+**new baselines** (contract §C). "Other content unchanged" on this screen means
+the chart card below the header and every other card — the header itself grows
+by the accepted line.
 
 **Frozen regardless of slot:** VoiceOver strings identical to the card —
 "Sleep quality: 78. Good." / "Sleep quality: no score yet."; Dynamic Type to
@@ -203,9 +237,12 @@ AX5 with no clip/truncation (relocation handles it); light and dark both gate.
       renders scored/neutral per the honesty rules while the card hides — both
       sides asserted *as specced*; analysing-in-flight changes nothing on this
       screen; the string "0" never appears for a scoreless night in any state.
-- [ ] `ScoreState` is `.pending / .ready(Int?)` (RecordingView's shape);
-      nothing renders from `.pending`; `.ready(nil)` renders neutral only
-      behind the `endedAt` gate (call-site read).
+- [ ] `ScoreState` is `.pending / .running / .ready(Int?)` per §3; `.pending`
+      and `.running` render nothing; `.ready(nil)` renders neutral and is
+      structurally unreachable for a running night (call-site read).
+- [ ] The navigation path no width matrix can fake: open the graph on the live
+      night, stop the recording from the Sleep tab, return — the §3 trigger
+      reloads exactly once and the pill resolves for the stopped night.
 - [ ] Verdict word + colour follow the shipped band table; word and colour
       never disagree; unknown bands fall back to secondary, never coral.
 - [ ] Agreement, scoped: for a finished **analysed** night the graph's pill
@@ -213,12 +250,13 @@ AX5 with no clip/truncation (relocation handles it); light and dark both gate.
       morning note set — it feeds the fingerprint).
 - [ ] VoiceOver labels match the frozen strings; Dynamic Type AX1…AX5 keeps the
       pill readable without clipping or truncation.
-- [ ] Placement matches the designer's adopted contract commit; screenshots in
-      both colour schemes, scored + scoreless + AX1 — the same evidence set the
-      card shipped with.
+- [ ] Placement matches §A @ `7641b57` (G1, adopted); the below-meta header
+      line at the specced widths/states is asserted **as the shipped layout**,
+      not a regression; evidence = §C's four-state × 375/390/402/430 ×
+      both-schemes set of new baselines.
 - [ ] `git diff main..HEAD -- ios/SleepTracker/Views/` shows changes only in
-      `InsightsView.swift` (plus `Theme.swift` **iff** the adopted spec needs a
-      pill parameter — additive, default-off, other call sites byte-identical).
+      `InsightsView.swift` — the contract at `7641b57` rules no Theme change is
+      needed (`monospacedDigits` already exists, Theme.swift:285–291).
 
 **Integration:**
 - [ ] `scripts/ios.sh gen; scripts/ios.sh build` green, 0 warnings;
@@ -232,9 +270,8 @@ AX5 with no clip/truncation (relocation handles it); light and dark both gate.
    contract addendum, mockup optional (the pill's shape is frozen). Push, quote
    the remote hash.
 2. **@user**: pick, only if the ruling carries more than one shape.
-3. **@dev-jobs** (this branch, after the §4 pick): implement in
-   `InsightsView.swift` per the adopted §A spec and the amended §3 resolve
-   pinning; run `check.sh` + `ios.sh gen/build`; commit the evidence set under
+3. **@dev-jobs** (this branch — unblocked by the G1 pick): implement in
+   `InsightsView.swift` per §A @ `7641b57` and the §3 snapshot/trigger pinning; run `check.sh` + `ios.sh gen/build`; commit the evidence set under
    `docs/design/screenshots/` covering the **four §2 states** × the gate widths
    (375/390/402/430) × both schemes — §C's three-state set is extended
    accordingly, coordinated with @app-designer (their file).
