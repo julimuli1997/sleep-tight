@@ -13,8 +13,22 @@ enum KeychainHelper {
 
     /// `AfterFirstUnlock` so an analysis can run right after the phone wakes up,
     /// before the user has unlocked it for the first time that morning.
-    static func saveProviderKey(_ key: String) {
+    /// Stores the key and reports the OSStatus.
+    ///
+    /// The report is the whole point: this used to delete the old item and add the new
+    /// one without looking at either result, so a failed add (locked device, wrong
+    /// entitlement, keychain unavailable) deleted the user's key and said nothing. The
+    /// settings screen showed "Saved" over an empty Keychain.
+    @discardableResult
+    static func saveProviderKey(_ key: String) -> OSStatus {
         save(key: "providerKey", value: key)
+    }
+
+    /// Human text for a failed save, for the settings screen. `nil` on success.
+    static func describe(_ status: OSStatus) -> String? {
+        guard status != errSecSuccess else { return nil }
+        let detail = SecCopyErrorMessageString(status, nil) as String? ?? "OSStatus \(status)"
+        return "The key could not be stored in the Keychain: \(detail)"
     }
 
     static func loadProviderKey() -> String? {
@@ -27,18 +41,28 @@ enum KeychainHelper {
 
     // MARK: - Private
 
-    private static func save(key: String, value: String) {
-        guard let data = value.data(using: .utf8) else { return }
+    /// Update first, add second.
+    ///
+    /// Delete-then-add was not atomic: a crash (or a killed process) between the two
+    /// steps left no key at all, and the app could not tell that from "the user never
+    /// stored one".
+    private static func save(key: String, value: String) -> OSStatus {
+        guard let data = value.data(using: .utf8) else { return errSecParam }
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
             kSecAttrAccount as String: key,
         ]
-        SecItemDelete(query as CFDictionary)
-        var attrs = query
-        attrs[kSecValueData as String] = data
-        attrs[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlock
-        SecItemAdd(attrs as CFDictionary, nil)
+        let attributes: [String: Any] = [
+            kSecValueData as String: data,
+            kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlock,
+        ]
+        let updated = SecItemUpdate(query as CFDictionary, attributes as CFDictionary)
+        if updated == errSecSuccess { return errSecSuccess }
+        guard updated == errSecItemNotFound else { return updated }
+        var item = query
+        item.merge(attributes) { _, new in new }
+        return SecItemAdd(item as CFDictionary, nil)
     }
 
     private static func load(key: String) -> String? {

@@ -205,7 +205,13 @@ struct AISettingsView: View {
             hasKey: hasStoredKey,
             keyHint: keyHint
         ))
-        if let key { LocalSettings.saveKey(key) }
+        if let key {
+            // A refused Keychain write must not be reported as "Saved".
+            if let failure = KeychainHelper.describe(LocalSettings.saveKey(key)) {
+                errorMessage = failure
+                return
+            }
+        }
 
         let updated = LocalSettings.config()
         hasStoredKey = updated.hasKey

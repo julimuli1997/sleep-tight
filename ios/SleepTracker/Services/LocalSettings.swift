@@ -1,4 +1,5 @@
 import Foundation
+import Security
 
 /// All settings that used to live on the server: provider, model, base URL and the
 /// six data-sharing switches. The key is the only secret and stays in the Keychain.
@@ -84,13 +85,16 @@ enum LocalSettings {
         return (key?.isEmpty ?? true) ? nil : key
     }
 
-    static func saveKey(_ key: String) {
+    /// Stores the key and hands the OSStatus back, so a failed Keychain write is not
+    /// reported to the user as "Saved".
+    @discardableResult
+    static func saveKey(_ key: String) -> OSStatus {
         let trimmed = key.trimmingCharacters(in: .whitespacesAndNewlines)
         if trimmed.isEmpty {
             KeychainHelper.deleteProviderKey()
-        } else {
-            KeychainHelper.saveProviderKey(trimmed)
+            return errSecSuccess
         }
+        return KeychainHelper.saveProviderKey(trimmed)
     }
 
     /// Sharing switches. Defaults match the retired server's policy: everything on,
@@ -113,22 +117,17 @@ enum LocalSettings {
     static func storageSummary() -> (clips: Int, clipBytes: Int64, analysisCount: Int) {
         var clips = 0
         var bytes: Int64 = 0
-        if let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first {
-            let clipDirectory = base.appendingPathComponent("SleepTracker/Clips", isDirectory: true)
-            if let files = try? FileManager.default.contentsOfDirectory(
-                at: clipDirectory,
-                includingPropertiesForKeys: [.fileSizeKey]
-            ) {
-                for file in files where file.pathExtension == "m4a" {
-                    clips += 1
-                    bytes += Int64((try? file.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0)
-                }
+        if let files = try? FileManager.default.contentsOfDirectory(
+            at: AppPaths.clips,
+            includingPropertiesForKeys: [.fileSizeKey]
+        ) {
+            for file in files where file.pathExtension == "m4a" {
+                clips += 1
+                bytes += Int64((try? file.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0)
             }
-            let analysisDirectory = base.appendingPathComponent("SleepTracker/Analysis", isDirectory: true)
-            let analyses = (try? FileManager.default.contentsOfDirectory(atPath: analysisDirectory.path))?.count ?? 0
-            return (clips, bytes, analyses)
         }
-        return (0, 0, 0)
+        let analyses = (try? FileManager.default.contentsOfDirectory(atPath: AppPaths.analysis.path))?.count ?? 0
+        return (clips, bytes, analyses)
     }
 
     private static func lastFour(_ key: String) -> String {
