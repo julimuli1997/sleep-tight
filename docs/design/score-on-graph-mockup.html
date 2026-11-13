@@ -1,0 +1,598 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sleep Tight — sleep score · placement on the graph</title>
+<style>
+  /* ── Lab backdrop ─────────────────────────────────────────── */
+  html, body { margin: 0; padding: 0; }
+  body {
+    background: #101018;
+    font-family: ui-rounded, -apple-system, "SF Pro Text", "Segoe UI", sans-serif;
+    color: #cfcce6;
+    padding: 28px 24px 36px;
+    -webkit-font-smoothing: antialiased;
+  }
+  .lab { max-width: 860px; margin: 0 auto; }
+  .lab h1 {
+    margin: 0 0 4px; font-size: 13px; font-weight: 700;
+    letter-spacing: 1.6px; text-transform: uppercase; color: #a49cf7;
+  }
+  .lab p.sub { margin: 0 0 24px; font-size: 12.5px; color: #77739a; line-height: 1.5; }
+  .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 26px 22px; }
+  .cell .tag {
+    font-size: 11px; font-weight: 600; letter-spacing: 1.2px;
+    text-transform: uppercase; color: #8f8ab8; margin: 0 0 8px 2px;
+  }
+  .cell .tag b { color: #c1c2ef; }
+  .cell .tag .star { color: #f2d398; }
+
+  /* ── Screens (light / dark: Theme.swift tokens verbatim) ──── */
+  .screen {
+    position: relative; width: 366px; max-width: 100%; box-sizing: border-box;
+    height: 598px; overflow: hidden; border-radius: 34px;
+    padding: 14px 16px 20px;
+    background:
+      radial-gradient(circle at 10% 0%,  rgba(139,111,250,.16), transparent 44%),
+      radial-gradient(circle at 92% 100%, rgba(90,74,225,.10), transparent 46%),
+      linear-gradient(180deg, rgb(250,249,255), rgb(243,241,254) 52%, rgb(236,233,254));
+    box-shadow: 0 24px 60px rgba(0,0,0,.55);
+  }
+  .screen.dark {
+    background:
+      radial-gradient(circle at 10% 0%,  rgba(139,111,250,.34), transparent 44%),
+      radial-gradient(circle at 96% 100%, rgba(160,140,255,.28), transparent 46%),
+      linear-gradient(180deg, #0b0d26, #17143e 52%, #301e63);
+  }
+  .screen.narrow { width: 330px; }
+  .navtitle { text-align: center; font-size: 17px; font-weight: 600; color: #000; padding-bottom: 10px; }
+  .dark .navtitle { color: rgba(255,255,255,.95); }
+
+  /* ── Night switcher ───────────────────────────────────────── */
+  .switcher { display: flex; align-items: center; gap: 12px; }
+  .chev {
+    flex: none; width: 36px; height: 36px; border-radius: 999px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 15px; font-weight: 600; color: rgba(60,60,67,.4);
+    background: #fff; box-shadow: 0 3px 7px rgba(0,0,0,.07);
+    outline: 1px solid rgba(0,0,0,.06); outline-offset: -1px;
+  }
+  .dark .chev { color: rgba(255,255,255,.75); background: rgba(255,255,255,.055); box-shadow: 0 10px 20px rgba(0,0,0,.4); outline: 1px solid rgba(255,255,255,.10); }
+  .switcher .when { flex: 1; text-align: center; }
+  .switcher .when .d1 { font-size: 17px; font-weight: 600; color: #000; }
+  .switcher .when .d2 { font-size: 12px; color: rgba(60,60,67,.6); margin-top: 2px; }
+  .dark .switcher .when .d1 { color: rgba(255,255,255,.95); }
+  .dark .switcher .when .d2 { color: rgba(255,255,255,.55); }
+
+  /* ── Cards ────────────────────────────────────────────────── */
+  .card {
+    border-radius: 24px; background: #fff; margin-top: 14px; box-sizing: border-box;
+    box-shadow: 0 10px 24px rgba(0,0,0,.07);
+    outline: 1px solid rgba(0,0,0,.06); outline-offset: -1px;
+  }
+  .card.p16 { padding: 16px; } .card.p20 { padding: 20px; }
+  .dark .card { background: rgba(255,255,255,.055); box-shadow: 0 10px 20px rgba(0,0,0,.4); outline: 1px solid rgba(255,255,255,.10); }
+
+  /* Chart-card header row (InsightsView.swift:241-248, firstTextBaseline) */
+  .crow { display: flex; align-items: baseline; gap: 8px; }
+  .crow .ttl { font-size: 15px; font-weight: 600; color: #000; white-space: nowrap; display: flex; align-items: center; gap: 5px; }
+  .dark .crow .ttl { color: rgba(255,255,255,.95); }
+  .crow .meta { margin-left: auto; font-size: 11px; color: rgba(60,60,67,.6); white-space: nowrap; }
+  .dark .crow .meta { color: rgba(255,255,255,.55); }
+
+  /* Summary-card header row (InsightsView.swift:463-471) */
+  .srow { display: flex; align-items: center; gap: 8px; }
+  .srow .over { font-size: 11px; font-weight: 600; letter-spacing: .8px; text-transform: uppercase; color: rgba(60,60,67,.6); white-space: nowrap; }
+  .dark .srow .over { color: rgba(255,255,255,.55); }
+  .srow .meta { margin-left: auto; font-size: 11px; color: rgba(60,60,67,.6); white-space: nowrap; }
+  .dark .srow .meta { color: rgba(255,255,255,.55); }
+
+  /* ── The frozen pill (Theme.StatusPill, caption2 semibold 9/4, fill 0.14) ── */
+  .pill {
+    flex: none; font-size: 11px; font-weight: 600; padding: 4px 9px;
+    border-radius: 999px; white-space: nowrap; font-variant-numeric: tabular-nums;
+    background: rgba(29,140,116,.14); color: #1d8c74;
+  }
+  .dark .pill { background: rgba(106,216,194,.14); color: #6ad8c2; }
+  .pill.neutral { background: rgba(60,60,67,.10); color: rgba(60,60,67,.6); }
+  .dark .pill.neutral { background: rgba(255,255,255,.10); color: rgba(255,255,255,.6); }
+  .below-meta { margin: 0 0 10px; }
+
+  /* ── Chart body ───────────────────────────────────────────── */
+  .chart { margin-top: 10px; }
+  .ribbon { margin-top: 8px; }
+  .zoom { display: flex; align-items: center; gap: 8px; margin-top: 12px; }
+  .zchip {
+    font-size: 11px; padding: 5px 10px; border-radius: 999px;
+    background: rgba(0,0,0,.035); color: rgba(60,60,67,.6);
+  }
+  .dark .zchip { background: rgba(255,255,255,.07); color: rgba(255,255,255,.6); }
+  .zchip.on {
+    background: linear-gradient(135deg, #5a4ae1, #8b6ffa);
+    color: #fff; font-weight: 600;
+  }
+  .ztoggle { margin-left: auto; width: 30px; height: 26px; border-radius: 999px;
+    background: rgba(0,0,0,.035); display: flex; align-items: center; justify-content: center; }
+  .dark .ztoggle { background: rgba(255,255,255,.07); }
+  .legend-row { display: flex; align-items: center; gap: 12px; margin-top: 12px; }
+  .legend-row .li { display: flex; align-items: center; gap: 4px; font-size: 11px; color: rgba(60,60,67,.6); }
+  .dark .legend-row .li { color: rgba(255,255,255,.55); }
+  .legend-row .sw { width: 10px; height: 10px; border-radius: 2px; }
+  .caption2 { margin-top: 6px; font-size: 11px; line-height: 1.4; color: rgba(60,60,67,.3);
+    display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .dark .caption2 { color: rgba(255,255,255,.45); }
+
+  /* ── Summary tiles/rows ───────────────────────────────────── */
+  .tiles { display: flex; gap: 8px; margin-top: 12px; }
+  .tile {
+    flex: 1; padding: 9px; border-radius: 12px;
+    outline: 1px solid rgba(0,0,0,.06); outline-offset: -1px; box-sizing: border-box;
+  }
+  .dark .tile { outline-color: rgba(255,255,255,.10); }
+  .tile .k { font-size: 11px; color: rgba(60,60,67,.6); }
+  .dark .tile .k { color: rgba(255,255,255,.55); }
+  .tile .v { margin-top: 3px; font-size: 20px; font-weight: 600; }
+  .v-deep { color: #5a4ae1; } .v-rem { color: #8b6ffa; } .v-light { color: #c28b2d; } .v-awake { color: #d6493e; }
+  .dark .v-deep { color: #a08cff; } .dark .v-light { color: #f2d398; } .dark .v-awake { color: #f27a6d; }
+  .counts { display: flex; gap: 14px; margin-top: 13px; font-size: 12px; color: rgba(60,60,67,.6); }
+  .dark .counts { color: rgba(255,255,255,.55); }
+  .counts span { display: flex; align-items: center; gap: 5px; }
+
+  .lab .footnote { margin-top: 20px; font-size: 11.5px; color: #615d85; line-height: 1.55; }
+  .lab .footnote b { color: #9a95c6; }
+</style>
+</head>
+<body>
+<div class="lab">
+  <h1>Sleep Tight — Sleep Score · placement on the graph</h1>
+  <p class="sub">design lane · 13 Nov 2026 · one decision: <b>where the verdict pill sits</b> in History's graph mode. The capsule, tokens, strings and states are frozen from round 1 — only the slot is on the table. Nothing else on the screen changes.</p>
+
+  <div class="grid">
+
+    <!-- ───────────────────── G1 · RECOMMENDATION ───────────────────── -->
+    <div class="cell">
+      <p class="tag"><b>G1</b> — chart card's header row <span class="star">★ recommendation</span></p>
+      <div class="screen">
+        <div class="navtitle">History</div>
+        <div class="switcher">
+          <div class="chev">&lsaquo;</div>
+          <div class="when"><div class="d1">Thursday, Nov 12</div><div class="d2">7h 12m · 3 events</div></div>
+          <div class="chev" style="opacity:.55">&rsaquo;</div>
+        </div>
+
+        <div class="card p16">
+          <div class="crow">
+            <div class="ttl"><svg width="15" height="11" viewBox="0 0 15 11" fill="none" stroke="#000" stroke-width="1.3" stroke-linecap="round"><polyline points="1,5 3.5,9 6,3 8.5,8 11,2 14,6"/></svg>Estimated hypnogram</div>
+            <div class="meta">72% confidence</div>
+            <span class="pill">78 · Good</span>
+          </div>
+          <div class="chart"><svg width="332" height="86" viewBox="0 0 332 86">
+            <rect x="2" y="62" width="34" height="11" rx="3" fill="#5A4AE1" opacity=".9"/>
+            <rect x="40" y="62" width="24" height="11" rx="3" fill="#5A4AE1" opacity=".85"/>
+            <rect x="82" y="62" width="26" height="11" rx="3" fill="#5A4AE1" opacity=".7"/>
+            <rect x="134" y="62" width="22" height="11" rx="3" fill="#5A4AE1" opacity=".65"/>
+            <rect x="200" y="62" width="32" height="11" rx="3" fill="#5A4AE1" opacity=".5"/>
+            <rect x="36" y="44" width="42" height="11" rx="3" fill="#8B6FFA" opacity=".8"/>
+            <rect x="82" y="44" width="48" height="11" rx="3" fill="#8B6FFA" opacity=".6"/>
+            <rect x="176" y="44" width="22" height="11" rx="3" fill="#8B6FFA" opacity=".6"/>
+            <rect x="236" y="44" width="26" height="11" rx="3" fill="#8B6FFA" opacity=".7"/>
+            <rect x="298" y="44" width="32" height="11" rx="3" fill="#8B6FFA" opacity=".85"/>
+            <rect x="82" y="26" width="72" height="11" rx="3" fill="#C28B2D" opacity=".9"/>
+            <rect x="176" y="26" width="56" height="11" rx="3" fill="#C28B2D" opacity=".8"/>
+            <rect x="264" y="26" width="32" height="11" rx="3" fill="#C28B2D" opacity=".8"/>
+            <rect x="266" y="8" width="14" height="11" rx="3" fill="#D6493E" opacity=".9"/>
+            <rect x="294" y="8" width="22" height="11" rx="3" fill="#D6493E" opacity=".9"/>
+            <line x1="0" y1="79" x2="332" y2="79" stroke="rgba(0,0,0,.06)"/>
+            <rect x="46" y="73" width="2" height="5" rx="1" fill="rgba(0,0,0,.2)"/>
+            <rect x="120" y="73" width="2" height="5" rx="1" fill="rgba(0,0,0,.2)"/>
+            <rect x="205" y="73" width="2" height="5" rx="1" fill="rgba(0,0,0,.2)"/>
+            <rect x="268" y="73" width="2" height="5" rx="1" fill="rgba(0,0,0,.2)"/>
+            <rect x="298" y="73" width="2" height="5" rx="1" fill="rgba(0,0,0,.2)"/>
+          </svg></div>
+          <div class="ribbon"><svg width="332" height="18" viewBox="0 0 332 18">
+            <rect x="0" y="2" width="332" height="14" rx="7" fill="rgba(0,0,0,.035)"/>
+            <rect x="40" y="1" width="168" height="16" rx="8" fill="rgba(90,74,225,.10)"/>
+            <rect x="40" y="1" width="168" height="16" rx="8" fill="none" stroke="#5A4AE1" stroke-width="1.2"/>
+            <rect x="52" y="6" width="2" height="6" rx="1" fill="rgba(0,0,0,.22)"/>
+            <rect x="88" y="6" width="2" height="6" rx="1" fill="rgba(0,0,0,.22)"/>
+            <rect x="126" y="6" width="2" height="6" rx="1" fill="rgba(0,0,0,.22)"/>
+            <rect x="170" y="5" width="2" height="8" rx="1" fill="rgba(214,73,62,.55)"/>
+            <rect x="188" y="6" width="2" height="6" rx="1" fill="rgba(0,0,0,.22)"/>
+          </svg></div>
+          <div class="zoom">
+            <span class="zchip on">Night</span><span class="zchip">1 h</span><span class="zchip">30 m</span><span class="zchip">10 m</span>
+            <span class="ztoggle"><svg width="13" height="8" viewBox="0 0 13 8" fill="none" stroke="#d6493e" stroke-width="1.2" stroke-linecap="round"><line x1="1" y1="1" x2="1" y2="7"/><line x1="4" y1="3" x2="4" y2="7"/><line x1="7" y1="1" x2="7" y2="7"/><line x1="10" y1="4" x2="10" y2="7"/></svg></span>
+          </div>
+          <div class="legend-row">
+            <span class="li"><span class="sw" style="background:#5A4AE1"></span>Deep</span>
+            <span class="li"><span class="sw" style="background:#8B6FFA"></span>REM</span>
+            <span class="li"><span class="sw" style="background:#C28B2D"></span>Light</span>
+            <span class="li"><span class="sw" style="background:#D6493E"></span>Awake</span>
+          </div>
+          <div class="caption2">Phases are estimated from movement, not measured. The fill's opacity is the confidence; deep and REM can never be as certain as awake or light, because both look still.</div>
+        </div>
+
+        <div class="card p20">
+          <div class="srow"><span class="over">This night</span><span class="meta">of 7h 12m covered</span></div>
+          <div class="tiles">
+            <div class="tile" style="background:linear-gradient(rgba(90,74,225,.07),rgba(90,74,225,.07)),rgba(0,0,0,.035)"><div class="k">Deep</div><div class="v v-deep">24%</div></div>
+            <div class="tile" style="background:linear-gradient(rgba(139,111,250,.07),rgba(139,111,250,.07)),rgba(0,0,0,.035)"><div class="k">REM</div><div class="v v-rem">22%</div></div>
+            <div class="tile" style="background:linear-gradient(rgba(194,139,45,.07),rgba(194,139,45,.07)),rgba(0,0,0,.035)"><div class="k">Light</div><div class="v v-light">40%</div></div>
+            <div class="tile" style="background:linear-gradient(rgba(214,73,62,.07),rgba(214,73,62,.07)),rgba(0,0,0,.035)"><div class="k">Awake</div><div class="v v-awake">14%</div></div>
+          </div>
+          <div class="counts">
+            <span><svg width="13" height="8" viewBox="0 0 13 8" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"><line x1="1" y1="1" x2="1" y2="7"/><line x1="4" y1="3" x2="4" y2="7"/><line x1="7" y1="1" x2="7" y2="7"/><line x1="10" y1="4" x2="10" y2="7"/></svg>13 movement bursts</span>
+            <span><svg width="12" height="10" viewBox="0 0 12 10" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"><path d="M1 3.5 L3.5 3.5 L6.5 1 L6.5 9 L3.5 6.5 L1 6.5 Z"/><path d="M8.5 3 C9.5 4.5 9.5 5.5 8.5 7"/><path d="M10 1.8 C11.5 3.6 11.5 6.4 10 8.2"/></svg>7 sounds</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ───────────────────────── G2 ───────────────────────── -->
+    <div class="cell">
+      <p class="tag"><b>G2</b> — the "This night" summary card's header</p>
+      <div class="screen">
+        <div class="navtitle">History</div>
+        <div class="switcher">
+          <div class="chev">&lsaquo;</div>
+          <div class="when"><div class="d1">Thursday, Nov 12</div><div class="d2">7h 12m · 3 events</div></div>
+          <div class="chev" style="opacity:.55">&rsaquo;</div>
+        </div>
+
+        <div class="card p16">
+          <div class="crow">
+            <div class="ttl"><svg width="15" height="11" viewBox="0 0 15 11" fill="none" stroke="#000" stroke-width="1.3" stroke-linecap="round"><polyline points="1,5 3.5,9 6,3 8.5,8 11,2 14,6"/></svg>Estimated hypnogram</div>
+            <div class="meta">72% confidence</div>
+          </div>
+          <div class="chart"><svg width="332" height="86" viewBox="0 0 332 86">
+            <rect x="2" y="62" width="34" height="11" rx="3" fill="#5A4AE1" opacity=".9"/>
+            <rect x="40" y="62" width="24" height="11" rx="3" fill="#5A4AE1" opacity=".85"/>
+            <rect x="82" y="62" width="26" height="11" rx="3" fill="#5A4AE1" opacity=".7"/>
+            <rect x="134" y="62" width="22" height="11" rx="3" fill="#5A4AE1" opacity=".65"/>
+            <rect x="200" y="62" width="32" height="11" rx="3" fill="#5A4AE1" opacity=".5"/>
+            <rect x="36" y="44" width="42" height="11" rx="3" fill="#8B6FFA" opacity=".8"/>
+            <rect x="82" y="44" width="48" height="11" rx="3" fill="#8B6FFA" opacity=".6"/>
+            <rect x="176" y="44" width="22" height="11" rx="3" fill="#8B6FFA" opacity=".6"/>
+            <rect x="236" y="44" width="26" height="11" rx="3" fill="#8B6FFA" opacity=".7"/>
+            <rect x="298" y="44" width="32" height="11" rx="3" fill="#8B6FFA" opacity=".85"/>
+            <rect x="82" y="26" width="72" height="11" rx="3" fill="#C28B2D" opacity=".9"/>
+            <rect x="176" y="26" width="56" height="11" rx="3" fill="#C28B2D" opacity=".8"/>
+            <rect x="264" y="26" width="32" height="11" rx="3" fill="#C28B2D" opacity=".8"/>
+            <rect x="266" y="8" width="14" height="11" rx="3" fill="#D6493E" opacity=".9"/>
+            <rect x="294" y="8" width="22" height="11" rx="3" fill="#D6493E" opacity=".9"/>
+            <line x1="0" y1="79" x2="332" y2="79" stroke="rgba(0,0,0,.06)"/>
+            <rect x="46" y="73" width="2" height="5" rx="1" fill="rgba(0,0,0,.2)"/>
+            <rect x="120" y="73" width="2" height="5" rx="1" fill="rgba(0,0,0,.2)"/>
+            <rect x="205" y="73" width="2" height="5" rx="1" fill="rgba(0,0,0,.2)"/>
+            <rect x="268" y="73" width="2" height="5" rx="1" fill="rgba(0,0,0,.2)"/>
+            <rect x="298" y="73" width="2" height="5" rx="1" fill="rgba(0,0,0,.2)"/>
+          </svg></div>
+          <div class="ribbon"><svg width="332" height="18" viewBox="0 0 332 18">
+            <rect x="0" y="2" width="332" height="14" rx="7" fill="rgba(0,0,0,.035)"/>
+            <rect x="40" y="1" width="168" height="16" rx="8" fill="rgba(90,74,225,.10)"/>
+            <rect x="40" y="1" width="168" height="16" rx="8" fill="none" stroke="#5A4AE1" stroke-width="1.2"/>
+            <rect x="52" y="6" width="2" height="6" rx="1" fill="rgba(0,0,0,.22)"/>
+            <rect x="88" y="6" width="2" height="6" rx="1" fill="rgba(0,0,0,.22)"/>
+            <rect x="126" y="6" width="2" height="6" rx="1" fill="rgba(0,0,0,.22)"/>
+            <rect x="170" y="5" width="2" height="8" rx="1" fill="rgba(214,73,62,.55)"/>
+            <rect x="188" y="6" width="2" height="6" rx="1" fill="rgba(0,0,0,.22)"/>
+          </svg></div>
+          <div class="zoom">
+            <span class="zchip on">Night</span><span class="zchip">1 h</span><span class="zchip">30 m</span><span class="zchip">10 m</span>
+            <span class="ztoggle"><svg width="13" height="8" viewBox="0 0 13 8" fill="none" stroke="#d6493e" stroke-width="1.2" stroke-linecap="round"><line x1="1" y1="1" x2="1" y2="7"/><line x1="4" y1="3" x2="4" y2="7"/><line x1="7" y1="1" x2="7" y2="7"/><line x1="10" y1="4" x2="10" y2="7"/></svg></span>
+          </div>
+          <div class="legend-row">
+            <span class="li"><span class="sw" style="background:#5A4AE1"></span>Deep</span>
+            <span class="li"><span class="sw" style="background:#8B6FFA"></span>REM</span>
+            <span class="li"><span class="sw" style="background:#C28B2D"></span>Light</span>
+            <span class="li"><span class="sw" style="background:#D6493E"></span>Awake</span>
+          </div>
+          <div class="caption2">Phases are estimated from movement, not measured. The fill's opacity is the confidence; deep and REM can never be as certain as awake or light, because both look still.</div>
+        </div>
+
+        <div class="card p20">
+          <div class="srow"><span class="over">This night</span><span class="meta">of 7h 12m covered</span><span class="pill">78 · Good</span></div>
+          <div class="tiles">
+            <div class="tile" style="background:linear-gradient(rgba(90,74,225,.07),rgba(90,74,225,.07)),rgba(0,0,0,.035)"><div class="k">Deep</div><div class="v v-deep">24%</div></div>
+            <div class="tile" style="background:linear-gradient(rgba(139,111,250,.07),rgba(139,111,250,.07)),rgba(0,0,0,.035)"><div class="k">REM</div><div class="v v-rem">22%</div></div>
+            <div class="tile" style="background:linear-gradient(rgba(194,139,45,.07),rgba(194,139,45,.07)),rgba(0,0,0,.035)"><div class="k">Light</div><div class="v v-light">40%</div></div>
+            <div class="tile" style="background:linear-gradient(rgba(214,73,62,.07),rgba(214,73,62,.07)),rgba(0,0,0,.035)"><div class="k">Awake</div><div class="v v-awake">14%</div></div>
+          </div>
+          <div class="counts">
+            <span><svg width="13" height="8" viewBox="0 0 13 8" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"><line x1="1" y1="1" x2="1" y2="7"/><line x1="4" y1="3" x2="4" y2="7"/><line x1="7" y1="1" x2="7" y2="7"/><line x1="10" y1="4" x2="10" y2="7"/></svg>13 movement bursts</span>
+            <span><svg width="12" height="10" viewBox="0 0 12 10" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"><path d="M1 3.5 L3.5 3.5 L6.5 1 L6.5 9 L3.5 6.5 L1 6.5 Z"/><path d="M8.5 3 C9.5 4.5 9.5 5.5 8.5 7"/><path d="M10 1.8 C11.5 3.6 11.5 6.4 10 8.2"/></svg>7 sounds</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ───────────────────────── G3 ───────────────────────── -->
+    <div class="cell">
+      <p class="tag"><b>G3</b> — its own line above the header</p>
+      <div class="screen">
+        <div class="navtitle">History</div>
+        <div class="switcher">
+          <div class="chev">&lsaquo;</div>
+          <div class="when"><div class="d1">Thursday, Nov 12</div><div class="d2">7h 12m · 3 events</div></div>
+          <div class="chev" style="opacity:.55">&rsaquo;</div>
+        </div>
+
+        <div class="card p16">
+          <div class="below-meta"><span class="pill">78 · Good</span></div>
+          <div class="crow">
+            <div class="ttl"><svg width="15" height="11" viewBox="0 0 15 11" fill="none" stroke="#000" stroke-width="1.3" stroke-linecap="round"><polyline points="1,5 3.5,9 6,3 8.5,8 11,2 14,6"/></svg>Estimated hypnogram</div>
+            <div class="meta">72% confidence</div>
+          </div>
+          <div class="chart"><svg width="332" height="86" viewBox="0 0 332 86">
+            <rect x="2" y="62" width="34" height="11" rx="3" fill="#5A4AE1" opacity=".9"/>
+            <rect x="40" y="62" width="24" height="11" rx="3" fill="#5A4AE1" opacity=".85"/>
+            <rect x="82" y="62" width="26" height="11" rx="3" fill="#5A4AE1" opacity=".7"/>
+            <rect x="134" y="62" width="22" height="11" rx="3" fill="#5A4AE1" opacity=".65"/>
+            <rect x="200" y="62" width="32" height="11" rx="3" fill="#5A4AE1" opacity=".5"/>
+            <rect x="36" y="44" width="42" height="11" rx="3" fill="#8B6FFA" opacity=".8"/>
+            <rect x="82" y="44" width="48" height="11" rx="3" fill="#8B6FFA" opacity=".6"/>
+            <rect x="176" y="44" width="22" height="11" rx="3" fill="#8B6FFA" opacity=".6"/>
+            <rect x="236" y="44" width="26" height="11" rx="3" fill="#8B6FFA" opacity=".7"/>
+            <rect x="298" y="44" width="32" height="11" rx="3" fill="#8B6FFA" opacity=".85"/>
+            <rect x="82" y="26" width="72" height="11" rx="3" fill="#C28B2D" opacity=".9"/>
+            <rect x="176" y="26" width="56" height="11" rx="3" fill="#C28B2D" opacity=".8"/>
+            <rect x="264" y="26" width="32" height="11" rx="3" fill="#C28B2D" opacity=".8"/>
+            <rect x="266" y="8" width="14" height="11" rx="3" fill="#D6493E" opacity=".9"/>
+            <rect x="294" y="8" width="22" height="11" rx="3" fill="#D6493E" opacity=".9"/>
+            <line x1="0" y1="79" x2="332" y2="79" stroke="rgba(0,0,0,.06)"/>
+            <rect x="46" y="73" width="2" height="5" rx="1" fill="rgba(0,0,0,.2)"/>
+            <rect x="120" y="73" width="2" height="5" rx="1" fill="rgba(0,0,0,.2)"/>
+            <rect x="205" y="73" width="2" height="5" rx="1" fill="rgba(0,0,0,.2)"/>
+            <rect x="268" y="73" width="2" height="5" rx="1" fill="rgba(0,0,0,.2)"/>
+            <rect x="298" y="73" width="2" height="5" rx="1" fill="rgba(0,0,0,.2)"/>
+          </svg></div>
+          <div class="ribbon"><svg width="332" height="18" viewBox="0 0 332 18">
+            <rect x="0" y="2" width="332" height="14" rx="7" fill="rgba(0,0,0,.035)"/>
+            <rect x="40" y="1" width="168" height="16" rx="8" fill="rgba(90,74,225,.10)"/>
+            <rect x="40" y="1" width="168" height="16" rx="8" fill="none" stroke="#5A4AE1" stroke-width="1.2"/>
+            <rect x="52" y="6" width="2" height="6" rx="1" fill="rgba(0,0,0,.22)"/>
+            <rect x="88" y="6" width="2" height="6" rx="1" fill="rgba(0,0,0,.22)"/>
+            <rect x="126" y="6" width="2" height="6" rx="1" fill="rgba(0,0,0,.22)"/>
+            <rect x="170" y="5" width="2" height="8" rx="1" fill="rgba(214,73,62,.55)"/>
+            <rect x="188" y="6" width="2" height="6" rx="1" fill="rgba(0,0,0,.22)"/>
+          </svg></div>
+          <div class="zoom">
+            <span class="zchip on">Night</span><span class="zchip">1 h</span><span class="zchip">30 m</span><span class="zchip">10 m</span>
+            <span class="ztoggle"><svg width="13" height="8" viewBox="0 0 13 8" fill="none" stroke="#d6493e" stroke-width="1.2" stroke-linecap="round"><line x1="1" y1="1" x2="1" y2="7"/><line x1="4" y1="3" x2="4" y2="7"/><line x1="7" y1="1" x2="7" y2="7"/><line x1="10" y1="4" x2="10" y2="7"/></svg></span>
+          </div>
+          <div class="legend-row">
+            <span class="li"><span class="sw" style="background:#5A4AE1"></span>Deep</span>
+            <span class="li"><span class="sw" style="background:#8B6FFA"></span>REM</span>
+            <span class="li"><span class="sw" style="background:#C28B2D"></span>Light</span>
+            <span class="li"><span class="sw" style="background:#D6493E"></span>Awake</span>
+          </div>
+          <div class="caption2">Phases are estimated from movement, not measured. The fill's opacity is the confidence; deep and REM can never be as certain as awake or light, because both look still.</div>
+        </div>
+
+        <div class="card p20">
+          <div class="srow"><span class="over">This night</span><span class="meta">of 7h 12m covered</span></div>
+          <div class="tiles">
+            <div class="tile" style="background:linear-gradient(rgba(90,74,225,.07),rgba(90,74,225,.07)),rgba(0,0,0,.035)"><div class="k">Deep</div><div class="v v-deep">24%</div></div>
+            <div class="tile" style="background:linear-gradient(rgba(139,111,250,.07),rgba(139,111,250,.07)),rgba(0,0,0,.035)"><div class="k">REM</div><div class="v v-rem">22%</div></div>
+            <div class="tile" style="background:linear-gradient(rgba(194,139,45,.07),rgba(194,139,45,.07)),rgba(0,0,0,.035)"><div class="k">Light</div><div class="v v-light">40%</div></div>
+            <div class="tile" style="background:linear-gradient(rgba(214,73,62,.07),rgba(214,73,62,.07)),rgba(0,0,0,.035)"><div class="k">Awake</div><div class="v v-awake">14%</div></div>
+          </div>
+          <div class="counts">
+            <span><svg width="13" height="8" viewBox="0 0 13 8" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"><line x1="1" y1="1" x2="1" y2="7"/><line x1="4" y1="3" x2="4" y2="7"/><line x1="7" y1="1" x2="7" y2="7"/><line x1="10" y1="4" x2="10" y2="7"/></svg>13 movement bursts</span>
+            <span><svg width="12" height="10" viewBox="0 0 12 10" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"><path d="M1 3.5 L3.5 3.5 L6.5 1 L6.5 9 L3.5 6.5 L1 6.5 Z"/><path d="M8.5 3 C9.5 4.5 9.5 5.5 8.5 7"/><path d="M10 1.8 C11.5 3.6 11.5 6.4 10 8.2"/></svg>7 sounds</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ───────────── G1 · inherited narrow fallback ───────────── -->
+    <div class="cell">
+      <p class="tag"><b>G1 · narrow</b> — the inherited fallback when the row can't hold it</p>
+      <div class="screen narrow">
+        <div class="navtitle">History</div>
+        <div class="switcher">
+          <div class="chev">&lsaquo;</div>
+          <div class="when"><div class="d1">Thursday, Nov 12</div><div class="d2">7h 12m · 3 events</div></div>
+          <div class="chev" style="opacity:.55">&rsaquo;</div>
+        </div>
+
+        <div class="card p16">
+          <div class="crow">
+            <div class="ttl"><svg width="15" height="11" viewBox="0 0 15 11" fill="none" stroke="#000" stroke-width="1.3" stroke-linecap="round"><polyline points="1,5 3.5,9 6,3 8.5,8 11,2 14,6"/></svg>Estimated hypnogram</div>
+            <div class="meta">72% confidence</div>
+          </div>
+          <div class="below-meta" style="margin-top:2px"><span class="pill">78 · Good</span></div>
+          <div class="chart"><svg width="296" height="86" viewBox="0 0 296 86">
+            <rect x="2" y="62" width="34" height="11" rx="3" fill="#5A4AE1" opacity=".9"/>
+            <rect x="40" y="62" width="24" height="11" rx="3" fill="#5A4AE1" opacity=".85"/>
+            <rect x="82" y="62" width="26" height="11" rx="3" fill="#5A4AE1" opacity=".7"/>
+            <rect x="134" y="62" width="22" height="11" rx="3" fill="#5A4AE1" opacity=".65"/>
+            <rect x="200" y="62" width="32" height="11" rx="3" fill="#5A4AE1" opacity=".5"/>
+            <rect x="36" y="44" width="42" height="11" rx="3" fill="#8B6FFA" opacity=".8"/>
+            <rect x="82" y="44" width="48" height="11" rx="3" fill="#8B6FFA" opacity=".6"/>
+            <rect x="176" y="44" width="22" height="11" rx="3" fill="#8B6FFA" opacity=".6"/>
+            <rect x="236" y="44" width="26" height="11" rx="3" fill="#8B6FFA" opacity=".7"/>
+            <rect x="268" y="44" width="26" height="11" rx="3" fill="#8B6FFA" opacity=".85"/>
+            <rect x="82" y="26" width="72" height="11" rx="3" fill="#C28B2D" opacity=".9"/>
+            <rect x="176" y="26" width="56" height="11" rx="3" fill="#C28B2D" opacity=".8"/>
+            <rect x="240" y="26" width="32" height="11" rx="3" fill="#C28B2D" opacity=".8"/>
+            <rect x="240" y="8" width="14" height="11" rx="3" fill="#D6493E" opacity=".9"/>
+            <rect x="266" y="8" width="22" height="11" rx="3" fill="#D6493E" opacity=".9"/>
+            <line x1="0" y1="79" x2="296" y2="79" stroke="rgba(0,0,0,.06)"/>
+            <rect x="46" y="73" width="2" height="5" rx="1" fill="rgba(0,0,0,.2)"/>
+            <rect x="120" y="73" width="2" height="5" rx="1" fill="rgba(0,0,0,.2)"/>
+            <rect x="205" y="73" width="2" height="5" rx="1" fill="rgba(0,0,0,.2)"/>
+            <rect x="248" y="73" width="2" height="5" rx="1" fill="rgba(0,0,0,.2)"/>
+          </svg></div>
+        </div>
+
+        <div class="card p20">
+          <div class="srow"><span class="over">This night</span><span class="meta">of 7h 12m covered</span></div>
+          <div class="tiles">
+            <div class="tile" style="background:linear-gradient(rgba(90,74,225,.07),rgba(90,74,225,.07)),rgba(0,0,0,.035)"><div class="k">Deep</div><div class="v v-deep">24%</div></div>
+            <div class="tile" style="background:linear-gradient(rgba(139,111,250,.07),rgba(139,111,250,.07)),rgba(0,0,0,.035)"><div class="k">REM</div><div class="v v-rem">22%</div></div>
+            <div class="tile" style="background:linear-gradient(rgba(194,139,45,.07),rgba(194,139,45,.07)),rgba(0,0,0,.035)"><div class="k">Light</div><div class="v v-light">40%</div></div>
+            <div class="tile" style="background:linear-gradient(rgba(214,73,62,.07),rgba(214,73,62,.07)),rgba(0,0,0,.035)"><div class="k">Awake</div><div class="v v-awake">14%</div></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ───────────── G1 · scoreless night (absent state) ───────────── -->
+    <div class="cell">
+      <p class="tag"><b>G1 · absent state</b> — "no score yet", drawn in G1's slot</p>
+      <div class="screen">
+        <div class="navtitle">History</div>
+        <div class="switcher">
+          <div class="chev">&lsaquo;</div>
+          <div class="when"><div class="d1">Tuesday, Nov 10</div><div class="d2">5h 48m · 1 event</div></div>
+          <div class="chev" style="opacity:1">&rsaquo;</div>
+        </div>
+
+        <div class="card p16">
+          <div class="crow">
+            <div class="ttl"><svg width="15" height="11" viewBox="0 0 15 11" fill="none" stroke="#000" stroke-width="1.3" stroke-linecap="round"><polyline points="1,5 3.5,9 6,3 8.5,8 11,2 14,6"/></svg>Estimated hypnogram</div>
+            <div class="meta">58% confidence</div>
+            <span class="pill neutral">— · No score yet</span>
+          </div>
+          <div class="chart"><svg width="332" height="86" viewBox="0 0 332 86">
+            <rect x="2" y="62" width="34" height="11" rx="3" fill="#5A4AE1" opacity=".8"/>
+            <rect x="40" y="62" width="24" height="11" rx="3" fill="#5A4AE1" opacity=".7"/>
+            <rect x="82" y="62" width="26" height="11" rx="3" fill="#5A4AE1" opacity=".6"/>
+            <rect x="134" y="62" width="22" height="11" rx="3" fill="#5A4AE1" opacity=".55"/>
+            <rect x="200" y="62" width="32" height="11" rx="3" fill="#5A4AE1" opacity=".45"/>
+            <rect x="36" y="44" width="42" height="11" rx="3" fill="#8B6FFA" opacity=".7"/>
+            <rect x="82" y="44" width="48" height="11" rx="3" fill="#8B6FFA" opacity=".5"/>
+            <rect x="176" y="44" width="22" height="11" rx="3" fill="#8B6FFA" opacity=".5"/>
+            <rect x="236" y="44" width="26" height="11" rx="3" fill="#8B6FFA" opacity=".6"/>
+            <rect x="298" y="44" width="32" height="11" rx="3" fill="#8B6FFA" opacity=".75"/>
+            <rect x="82" y="26" width="72" height="11" rx="3" fill="#C28B2D" opacity=".8"/>
+            <rect x="176" y="26" width="56" height="11" rx="3" fill="#C28B2D" opacity=".7"/>
+            <rect x="264" y="26" width="32" height="11" rx="3" fill="#C28B2D" opacity=".7"/>
+            <rect x="266" y="8" width="14" height="11" rx="3" fill="#D6493E" opacity=".8"/>
+            <rect x="294" y="8" width="22" height="11" rx="3" fill="#D6493E" opacity=".8"/>
+            <line x1="0" y1="79" x2="332" y2="79" stroke="rgba(0,0,0,.06)"/>
+            <rect x="46" y="73" width="2" height="5" rx="1" fill="rgba(0,0,0,.2)"/>
+            <rect x="120" y="73" width="2" height="5" rx="1" fill="rgba(0,0,0,.2)"/>
+            <rect x="205" y="73" width="2" height="5" rx="1" fill="rgba(0,0,0,.2)"/>
+            <rect x="268" y="73" width="2" height="5" rx="1" fill="rgba(0,0,0,.2)"/>
+          </svg></div>
+          <div class="ribbon"><svg width="332" height="18" viewBox="0 0 332 18">
+            <rect x="0" y="2" width="332" height="14" rx="7" fill="rgba(0,0,0,.035)"/>
+            <rect x="40" y="1" width="168" height="16" rx="8" fill="rgba(90,74,225,.10)"/>
+            <rect x="40" y="1" width="168" height="16" rx="8" fill="none" stroke="#5A4AE1" stroke-width="1.2"/>
+            <rect x="52" y="6" width="2" height="6" rx="1" fill="rgba(0,0,0,.22)"/>
+            <rect x="88" y="6" width="2" height="6" rx="1" fill="rgba(0,0,0,.22)"/>
+          </svg></div>
+          <div class="zoom">
+            <span class="zchip on">Night</span><span class="zchip">1 h</span><span class="zchip">30 m</span><span class="zchip">10 m</span>
+            <span class="ztoggle"><svg width="13" height="8" viewBox="0 0 13 8" fill="none" stroke="#d6493e" stroke-width="1.2" stroke-linecap="round"><line x1="1" y1="1" x2="1" y2="7"/><line x1="4" y1="3" x2="4" y2="7"/><line x1="7" y1="1" x2="7" y2="7"/><line x1="10" y1="4" x2="10" y2="7"/></svg></span>
+          </div>
+          <div class="legend-row">
+            <span class="li"><span class="sw" style="background:#5A4AE1"></span>Deep</span>
+            <span class="li"><span class="sw" style="background:#8B6FFA"></span>REM</span>
+            <span class="li"><span class="sw" style="background:#C28B2D"></span>Light</span>
+            <span class="li"><span class="sw" style="background:#D6493E"></span>Awake</span>
+          </div>
+        </div>
+
+        <div class="card p20">
+          <div class="srow"><span class="over">This night</span><span class="meta">of 5h 48m covered</span></div>
+          <div class="tiles">
+            <div class="tile" style="background:linear-gradient(rgba(90,74,225,.07),rgba(90,74,225,.07)),rgba(0,0,0,.035)"><div class="k">Deep</div><div class="v v-deep">19%</div></div>
+            <div class="tile" style="background:linear-gradient(rgba(139,111,250,.07),rgba(139,111,250,.07)),rgba(0,0,0,.035)"><div class="k">REM</div><div class="v v-rem">18%</div></div>
+            <div class="tile" style="background:linear-gradient(rgba(194,139,45,.07),rgba(194,139,45,.07)),rgba(0,0,0,.035)"><div class="k">Light</div><div class="v v-light">47%</div></div>
+            <div class="tile" style="background:linear-gradient(rgba(214,73,62,.07),rgba(214,73,62,.07)),rgba(0,0,0,.035)"><div class="k">Awake</div><div class="v v-awake">16%</div></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ───────────── G1 · dark scheme ───────────── -->
+    <div class="cell">
+      <p class="tag"><b>G1 · dark</b> — same slot, night scheme</p>
+      <div class="screen dark">
+        <div class="navtitle">History</div>
+        <div class="switcher">
+          <div class="chev">&lsaquo;</div>
+          <div class="when"><div class="d1">Thursday, Nov 12</div><div class="d2">7h 12m · 3 events</div></div>
+          <div class="chev" style="opacity:.55">&rsaquo;</div>
+        </div>
+
+        <div class="card p16">
+          <div class="crow">
+            <div class="ttl"><svg width="15" height="11" viewBox="0 0 15 11" fill="none" stroke="#fff" stroke-width="1.3" stroke-linecap="round"><polyline points="1,5 3.5,9 6,3 8.5,8 11,2 14,6"/></svg>Estimated hypnogram</div>
+            <div class="meta">72% confidence</div>
+            <span class="pill">78 · Good</span>
+          </div>
+          <div class="chart"><svg width="332" height="86" viewBox="0 0 332 86">
+            <rect x="2" y="62" width="34" height="11" rx="3" fill="#A08CFF" opacity=".9"/>
+            <rect x="40" y="62" width="24" height="11" rx="3" fill="#A08CFF" opacity=".85"/>
+            <rect x="82" y="62" width="26" height="11" rx="3" fill="#A08CFF" opacity=".7"/>
+            <rect x="134" y="62" width="22" height="11" rx="3" fill="#A08CFF" opacity=".65"/>
+            <rect x="200" y="62" width="32" height="11" rx="3" fill="#A08CFF" opacity=".5"/>
+            <rect x="36" y="44" width="42" height="11" rx="3" fill="#8B6FFA" opacity=".8"/>
+            <rect x="82" y="44" width="48" height="11" rx="3" fill="#8B6FFA" opacity=".6"/>
+            <rect x="176" y="44" width="22" height="11" rx="3" fill="#8B6FFA" opacity=".6"/>
+            <rect x="236" y="44" width="26" height="11" rx="3" fill="#8B6FFA" opacity=".7"/>
+            <rect x="298" y="44" width="32" height="11" rx="3" fill="#8B6FFA" opacity=".85"/>
+            <rect x="82" y="26" width="72" height="11" rx="3" fill="#F2D398" opacity=".9"/>
+            <rect x="176" y="26" width="56" height="11" rx="3" fill="#F2D398" opacity=".8"/>
+            <rect x="264" y="26" width="32" height="11" rx="3" fill="#F2D398" opacity=".8"/>
+            <rect x="266" y="8" width="14" height="11" rx="3" fill="#F27A6D" opacity=".9"/>
+            <rect x="294" y="8" width="22" height="11" rx="3" fill="#F27A6D" opacity=".9"/>
+            <line x1="0" y1="79" x2="332" y2="79" stroke="rgba(255,255,255,.10)"/>
+            <rect x="46" y="73" width="2" height="5" rx="1" fill="rgba(255,255,255,.28)"/>
+            <rect x="120" y="73" width="2" height="5" rx="1" fill="rgba(255,255,255,.28)"/>
+            <rect x="205" y="73" width="2" height="5" rx="1" fill="rgba(255,255,255,.28)"/>
+            <rect x="268" y="73" width="2" height="5" rx="1" fill="rgba(255,255,255,.28)"/>
+            <rect x="298" y="73" width="2" height="5" rx="1" fill="rgba(255,255,255,.28)"/>
+          </svg></div>
+          <div class="ribbon"><svg width="332" height="18" viewBox="0 0 332 18">
+            <rect x="0" y="2" width="332" height="14" rx="7" fill="rgba(255,255,255,.07)"/>
+            <rect x="40" y="1" width="168" height="16" rx="8" fill="rgba(160,140,255,.14)"/>
+            <rect x="40" y="1" width="168" height="16" rx="8" fill="none" stroke="#A08CFF" stroke-width="1.2"/>
+            <rect x="52" y="6" width="2" height="6" rx="1" fill="rgba(255,255,255,.3)"/>
+            <rect x="88" y="6" width="2" height="6" rx="1" fill="rgba(255,255,255,.3)"/>
+            <rect x="126" y="6" width="2" height="6" rx="1" fill="rgba(255,255,255,.3)"/>
+            <rect x="170" y="5" width="2" height="8" rx="1" fill="rgba(242,122,109,.7)"/>
+            <rect x="188" y="6" width="2" height="6" rx="1" fill="rgba(255,255,255,.3)"/>
+          </svg></div>
+          <div class="zoom">
+            <span class="zchip on">Night</span><span class="zchip">1 h</span><span class="zchip">30 m</span><span class="zchip">10 m</span>
+            <span class="ztoggle"><svg width="13" height="8" viewBox="0 0 13 8" fill="none" stroke="#f27a6d" stroke-width="1.2" stroke-linecap="round"><line x1="1" y1="1" x2="1" y2="7"/><line x1="4" y1="3" x2="4" y2="7"/><line x1="7" y1="1" x2="7" y2="7"/><line x1="10" y1="4" x2="10" y2="7"/></svg></span>
+          </div>
+          <div class="legend-row">
+            <span class="li"><span class="sw" style="background:#A08CFF"></span>Deep</span>
+            <span class="li"><span class="sw" style="background:#8B6FFA"></span>REM</span>
+            <span class="li"><span class="sw" style="background:#F2D398"></span>Light</span>
+            <span class="li"><span class="sw" style="background:#F27A6D"></span>Awake</span>
+          </div>
+          <div class="caption2">Phases are estimated from movement, not measured. The fill's opacity is the confidence; deep and REM can never be as certain as awake or light, because both look still.</div>
+        </div>
+
+        <div class="card p20">
+          <div class="srow"><span class="over">This night</span><span class="meta">of 7h 12m covered</span></div>
+          <div class="tiles">
+            <div class="tile" style="background:linear-gradient(rgba(160,140,255,.10),rgba(160,140,255,.10)),rgba(255,255,255,.07)"><div class="k">Deep</div><div class="v v-deep">24%</div></div>
+            <div class="tile" style="background:linear-gradient(rgba(139,111,250,.10),rgba(139,111,250,.10)),rgba(255,255,255,.07)"><div class="k">REM</div><div class="v v-rem">22%</div></div>
+            <div class="tile" style="background:linear-gradient(rgba(242,211,152,.10),rgba(242,211,152,.10)),rgba(255,255,255,.07)"><div class="k">Light</div><div class="v v-light">40%</div></div>
+            <div class="tile" style="background:linear-gradient(rgba(242,122,109,.10),rgba(242,122,109,.10)),rgba(255,255,255,.07)"><div class="k">Awake</div><div class="v v-awake">14%</div></div>
+          </div>
+          <div class="counts">
+            <span><svg width="13" height="8" viewBox="0 0 13 8" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"><line x1="1" y1="1" x2="1" y2="7"/><line x1="4" y1="3" x2="4" y2="7"/><line x1="7" y1="1" x2="7" y2="7"/><line x1="10" y1="4" x2="10" y2="7"/></svg>13 movement bursts</span>
+            <span><svg width="12" height="10" viewBox="0 0 12 10" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"><path d="M1 3.5 L3.5 3.5 L6.5 1 L6.5 9 L3.5 6.5 L1 6.5 Z"/><path d="M8.5 3 C9.5 4.5 9.5 5.5 8.5 7"/><path d="M10 1.8 C11.5 3.6 11.5 6.4 10 8.2"/></svg>7 sounds</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+  <div class="footnote">
+    <b>Tokens</b> are Theme.swift verbatim in both schemes (surface, hairline, radius 24, phase family deep-indigo / REM-violet / light-gold / awake-coral; verdict pill = StatusPill as shipped round 1). <b>Mock numbers</b>: 78 · Good and 72% confidence are unrelated quantities shown together on purpose — the score is not the confidence. The one empty-trailing-slot edge case is the summary header's meta: "of Xh Ym covered" hides on a zero-coverage night, while the chart header's confidence is always printed for any charted night. <b>Inherited rules</b> (frozen): ViewThatFits relocation below the meta, start-aligned, when the row can't hold the pill — no state-based branching; running/analysing → no pill at all; scoreless → neutral pill, never "0", never coral; one resolve per chart load; VoiceOver "Sleep quality: 78. Good." / "…no score yet." <b>Known carry-over, not fixed in this diff</b>: the AX-size relocation adds a row inside the chart card on the tallest card of the screen — the floating tab bar inset geometry logged at round 1 inherits that push.
+  </div>
+</div>
+</body>
+</html>
