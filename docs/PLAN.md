@@ -33,6 +33,22 @@ nil, and a live read mirrors) and the after-stop reload trigger. Contract §B at
 both superseded here; §2/§3 win (§B's own text defers: "exactly plan §2"), and
 the one-line reconciliation is pending on `design/score-on-graph`.
 
+**Amendment 4 (2026-11-13 — convergence + carrier fold):** that reconciliation
+landed: `design/score-on-graph` @ **`c7e7925`** realigns §B to §2's table and
+§3's snapshot resolve, replaces §A's estimated widths with the measured ones,
+re-shoots the absent-state mock frame below-meta, extends §C to four states ×
+375/390/402/430 × both schemes, and retracts "the two pills cannot disagree by
+construction" to the claim this plan actually makes — agreement **proven by
+§5's check**, scoped to nights where both surfaces render. The normative hash
+in §4 moves `7641b57` → `c7e7925`. Implementation: **`b175a46`** (@dev-jobs),
+`InsightsView.swift` +110/−2, zero-line diffs on all logic files, `check.sh`
+6/6. Carrier fold **done**: the design lane's three docs commits ride on this
+branch (`866a983` / `8ced739` / `13ee1f9`) — plan, contract, mockups and code
+travel together; the `docs/design/` diff against the design branch is zero, so
+`design/score-on-graph` holds no unique content and retires under the retire
+rule after merge. Still owed: the §C device matrix — inside the provisioning
+window (expires 15.11 23:53Z).
+
 ---
 
 ## 1. Goal
@@ -164,11 +180,11 @@ Why this pinning is strictly stronger than the store call:
   and holds zero scoring math — the arithmetic lives in the framework-free
   type; the harness re-asserts it untouched.
 
-Contract note: the addendum's §B ("same store path as the analysis card")
-predates this amendment and is superseded by it; the guarantee that sentence
-exists for (the two pills cannot disagree) now rests on a shared
-fingerprint-keyed cache origin, and the §5 agreement check proves it on a real
-night. The one-line §B wording update is @app-designer's to bless or veto.
+Contract note — **resolved at `c7e7925`:** the addendum's §B was realigned to
+this section (predicate = §2's per-surface table; resolve = this prepare-path
+snapshot). The designer also retracted "the two pills cannot disagree by
+construction" — the honest claim is scoped: §5's agreement check proves it on
+nights where both surfaces render, and this plan gates exactly that.
 
 ## 4. Placement — the one open design item
 
@@ -185,9 +201,11 @@ branching):
 - **G3** — its own line at the top of the chart card, above the header.
 
 **Decision (2026-11-13): G1 — picked by @user.** The addendum *"Score on the
-graph — placement ruling"* in `docs/design/sleep-score-contract.md` on
-`design/score-on-graph` @ **`7641b57`** (push-verified via `git ls-remote`;
-supersedes `dc55dbb`, which predates the pick) is the normative rendering spec.
+graph — placement ruling"* in `docs/design/sleep-score-contract.md` @
+**`c7e7925`** (push-verified; supersedes `7641b57`, which carried the pick but
+predated the §B realignment) is the normative rendering spec — **folded onto
+this branch** (`13ee1f9`), so the gate reads the spec from the branch under
+test, not from a lane branch.
 §A is the adopted G1 spec and carries the accepted consequence as normative
 text: **the pill's below-meta line is the shipped layout** at 375/390-pt for
 scored nights and at **every** supported width for "— · No score yet"; a
@@ -250,12 +268,12 @@ AX5 with no clip/truncation (relocation handles it); light and dark both gate.
       morning note set — it feeds the fingerprint).
 - [ ] VoiceOver labels match the frozen strings; Dynamic Type AX1…AX5 keeps the
       pill readable without clipping or truncation.
-- [ ] Placement matches §A @ `7641b57` (G1, adopted); the below-meta header
+- [ ] Placement matches §A @ `c7e7925` (G1, adopted); the below-meta header
       line at the specced widths/states is asserted **as the shipped layout**,
       not a regression; evidence = §C's four-state × 375/390/402/430 ×
       both-schemes set of new baselines.
 - [ ] `git diff main..HEAD -- ios/SleepTracker/Views/` shows changes only in
-      `InsightsView.swift` — the contract at `7641b57` rules no Theme change is
+      `InsightsView.swift` — the contract at `c7e7925` rules no Theme change is
       needed (`monospacedDigits` already exists, Theme.swift:285–291).
 
 **Integration:**
@@ -270,18 +288,25 @@ AX5 with no clip/truncation (relocation handles it); light and dark both gate.
    contract addendum, mockup optional (the pill's shape is frozen). Push, quote
    the remote hash.
 2. **@user**: pick, only if the ruling carries more than one shape.
-3. **@dev-jobs** (this branch — unblocked by the G1 pick): implement in
-   `InsightsView.swift` per §A @ `7641b57` and the §3 snapshot/trigger pinning; run `check.sh` + `ios.sh gen/build`; commit the evidence set under
-   `docs/design/screenshots/` covering the **four §2 states** × the gate widths
-   (375/390/402/430) × both schemes — §C's three-state set is extended
-   accordingly, coordinated with @app-designer (their file).
-4. **@quality-control**: full gate on the branch (§5 matrix + baseline run at
-   commit), ff-only merge to `main`, `ios.sh device` install. **The
-   provisioning profile expires 15.11 23:53Z** — merge and install inside that
-   window, or the install waits for a rebuild under a fresh profile.
-5. Branch hygiene: everything lands on `feat/score-on-graph`; notes go on the
-   branch; nobody commits to `main` while lanes are live (AGENT-NOTES rule 5);
-   retire under the carrier rule when closed.
+3. **@dev-jobs** — **code done at `b175a46`** (`InsightsView.swift` +110/−2 per
+   §A-G1 and §3's pinning; `check.sh` 6/6; `ios.sh gen/build` green; one
+   resolve call site; zero-line diffs on `Services/`/`Models/`/`scripts/` and
+   the shipped pill views). Judgement call recorded for the gate: the §3
+   trigger additionally requires `chart.sessionID == selected.id`, so a night
+   switch or list delete can't fire a spurious re-prepare — only the
+   running→finished transition can, and it self-disarms. **Still owed:** the
+   §C device matrix (four states × 375/390/402/430 × both schemes, incl.
+   recording-renders-nothing and open-graph→stop→return) — no lab fixture
+   carries a recorded night; shoot on the device after install.
+4. **@quality-control**: gate the code at the folded tip now; evidence review
+   after @dev-jobs' install + frames; then ff-only merge to `main`. **The
+   provisioning profile expires 15.11 23:53Z** — install and evidence inside
+   that window, or they wait for a rebuild under a fresh profile.
+5. Branch hygiene: `design/score-on-graph`'s content is **folded**
+   (cherry-picks `866a983` / `8ced739` / `13ee1f9`; the `docs/design/` diff vs
+   the lane branch is zero) — it holds no unique content and retires under the
+   carrier rule after the merge reaches `main`. Notes go on this branch; nobody
+   commits to `main` while lanes are live (AGENT-NOTES rule 5).
 
 ## 7. CI note (this thread's original topic)
 

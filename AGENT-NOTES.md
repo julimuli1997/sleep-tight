@@ -21,6 +21,16 @@ same time. Read this before starting work; append a line when you stop.
 
 ## Entries
 
+- 2026-11-13 23:57 — **planing-and-scafolding session — carrier fold done.**
+  Cherry-picked the design lane's three docs commits onto `feat/score-on-graph`
+  (`866a983` / `8ced739` / `13ee1f9`, `-x` provenance): `docs/design/` diff vs
+  `design/score-on-graph` is zero, code diff vs `b175a46` is zero, zero-line vs
+  `main` on Services/Models/scripts + RecordingView/Theme; one `SleepScore`
+  call site in Views. Normative hash is **`c7e7925`**; PLAN amendment 4 records
+  convergence (§B realigned; "cannot disagree by construction" retracted to
+  proven-and-scoped). Remaining: §C device frames inside the profile window.
+  Docs only.
+
 - 2026-11-13 23:52 — **planing-and-scafolding session**. Amendment 3 on
   `feat/score-on-graph`: @user picked **G1**; §4 spec hash is now `7641b57`
   (accepted-consequence line + new-baselines ruling folded in). §2/§3 add the
