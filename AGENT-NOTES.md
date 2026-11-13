@@ -17,6 +17,23 @@ same time. Read this before starting work; append a line when you stop.
 
 ## Entries
 
+- 2026-11-13 23:35 — **quality-control session — gate passed, merged, installed.**
+  Gate on `037f25c` (code `c6dfba5`): `check.sh` **6/6** (24 checks in `score`
+  alone), `gen/build/symbols` green (42 symbols, 0 warnings), diff-scoped grep
+  `coveredSeconds|fraction(` in `Views/` → **0**, `HistoryView` diff 0 lines,
+  call site read (`RecordingView` `.task(id:)` → `resolveScore` → `@State`;
+  `body` never touches the estimator), four screenshots inspected against
+  `9b087b7` (scored trailing "84 · Good", scoreless relocates under the meta,
+  title and meta one line each). Hardening cleared explicitly: 8 non-feature
+  commits ship with it, covered by the 5 pre-existing harnesses + build/symbols
+  and `version.sh check` (0.4.1, build 9). `merge --ff-only` → main
+  `8c8061f..037f25c`, pushed, `ls-remote` matches. Installed on the iPhone:
+  **Sleep Tight 0.4.1 (9)**, install+launch OK, process running.
+  One observation, not a gate failure: at AX1 the absence/scored card puts the
+  "Analyze again" button partly behind the floating tab bar until scrolled — the
+  pill itself is never clipped, but the button's bottom inset at AX sizes wants a
+  look. Profile expires 15.11 23:53Z — a reinstall after that needs a rebuild.
+
 - 2026-11-13 23:10 — **dev-jobs session**. Round 2 committed: `SleepScore.version 2`,
   continuity excluded under `lowSignal` (duration-only nights), harness on the five
   amended anchors — `check.sh` 6/6. V3 pill in `RecordingView.analysisCard`
