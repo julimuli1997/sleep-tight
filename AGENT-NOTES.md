@@ -17,6 +17,13 @@ same time. Read this before starting work; append a line when you stop.
 
 ## Entries
 
+- 2026-11-13 21:20 — **dev-jobs session**. Evidence labels fixed: the frame called
+  `v3-scoreless-ax1.png` showed the **scored** pill, so it is now
+  `v3-scored-ax1.png`, and a real scoreless AX1 frame was re-shot into the old name
+  (it also shows the tab-bar overlap QC reported). Screenshots only — no Swift, so
+  the gate on `c6dfba5` stands. Also carried `847632c` onto `main`: it had been
+  pushed to the branch after the ff-merge, leaving the branch and `main` diverged.
+
 - 2026-11-13 23:35 — **quality-control session — gate passed, merged, installed.**
   Gate on `037f25c` (code `c6dfba5`): `check.sh` **6/6** (24 checks in `score`
   alone), `gen/build/symbols` green (42 symbols, 0 warnings), diff-scoped grep
