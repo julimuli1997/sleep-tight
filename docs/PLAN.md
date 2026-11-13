@@ -130,7 +130,7 @@ palette tokens.
 | DST transition inside a night | duration follows **absolute** elapsed time (fall-back 23:00→08:00 CET = 9 h scored, not 8). Harness builds both dates via UTC offsets, never via wall-clock subtraction |
 | Non-finite input (NaN/∞ in durations, fractions, coverage) | offending component excluded; if none survive → `nil`; never a NaN score |
 | Output range | always `Int` in `0…100` after clamp; band lookup is total over `0…100` |
-| Nil score rendered | `—` + "No score yet" as the neutral grey `StatusPill`, **no ring** — V3 has no ring in any state; the mockup's ringed no-score panel was V1's shape and does not ship (contract `7e044a8` is the rendering authority). The string "0" never appears, coral never used for absence |
+| Nil score rendered | `—` + "No score yet" as the neutral grey `StatusPill`, **no ring** — V3 has no ring in any state; the mockup's ringed no-score panel was V1's shape and does not ship (contract `9b087b7` is the rendering authority). The string "0" never appears, coral never used for absence |
 
 ## 7. Files & integration
 
@@ -161,7 +161,12 @@ The contract fixes everything except the element's shape on the analysis card:
 existing header ships; the planner's round-1 recommendation (V2, recorded in
 git history) is superseded: V3 is the cheapest shape satisfying the standing
 scope directive, and it landed inside the provisioning window. Normative rendering spec: contract commit
-`7e044a8` ("V3 gate spec"), adopted by §6 and §9 — including the criteria that
+`9b087b7` — the V3 gate spec of `7e044a8` as amended by the review ruling: **one
+placement rule for both states and all sizes** — pill trailing the header when
+the row can hold it, otherwise relocated to its own line below the meta (same
+capsule, token, strings; the scored default render stays byte-identical);
+`7e044a8`'s slot/Dynamic-Type bullets are superseded, the rest stands. Adopted
+by §6 and §9 — including the criteria that
 the score resolves **once** per card appearance (`.task`/`onAppear` into
 `@State`, `body` never calls the estimator) and that History call sites of
 `StatusPill` stay byte-identical (`monospacedDigits` defaults off).
@@ -202,10 +207,14 @@ are shape-independent.
    harnesses + score + build + symbols), then merge to `main`, then
    `ios.sh device`. Note the provisioning profile expires **15.11.** — merge and
    device-install the same day.
-   **Merge scope (round 2, verified 2026-11-13):** `feat/sleep-score` is 20
-   commits ahead of `main` — the 7 from `feat/hardening-and-cleanup` ship with
-   it. The gate must explicitly clear hardening for `main` (QC's 5/5 + build +
-   symbols baseline on `7184b6b` suggests it stands); if it doesn't, merge
+   **Merge scope (round 2, re-measured at `c6dfba5`):** merging ships more than
+   the feature — the branch is **23 commits ahead of `main`**, 8 of them
+   hardening/cleanup (`ca46c24…5894c68`: paths/hashes/JSON store, double-stop
+   fix, Keychain honesty, bidi/zero-width + transcript budget, four harnesses,
+   seasonal kit, notes — the surface QC's 20:30 baseline covered on `7184b6b`).
+   `origin/main` is an ancestor of HEAD, so **`merge --ff-only` is mechanically
+   available**: no merge commit, no conflict surface. The gate must still
+   *explicitly* clear hardening for `main`; if it doesn't, merge
    `feat/sleep-score` → `feat/hardening-and-cleanup` instead and let hardening
    reach `main` on its own gate. The merge is a decision, not an accident.
 4. Branch hygiene: everything lands on `feat/sleep-score`; `design/sleep-score`
