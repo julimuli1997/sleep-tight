@@ -29,6 +29,13 @@ same time. Read this before starting work; append a line when you stop.
   mockup HTML/PNG + contract, no Swift touched). Waiting on the user's
   V1/V2/V3 pick and PLAN.md before implementing Views. Nothing else in this
   tree is mine.
+- 2026-11-13 20:42 — **quality-control session**. Baseline gate on
+  `feat/sleep-score` @ 2fed70e (docs only): `check.sh` 5/5, `ios.sh build` +
+  `symbols` green, doctor OK (profile expires 15.11 23:53Z; iPhone paired, tunnel
+  `disconnected`). No `SleepScore.swift` / `verify-sleep-score.swift` exists yet,
+  so nothing to gate, merge or install. **PLAN §4 anchor 1 is wrong:** 8 h
+  covered / 4 % awake / deep 18 % / REM 24 % scores **98**, not 96 — 96 is only
+  the duration component, phase balance is 100. Anchors 2–4 check out.
 - 2026-11-13 20:15 — **app-designer session**. December 24th seasonal kit is
   done: `SeasonalKit.swift`, gate `Season.isChristmasEve` (Dec 24 only; the
   DEBUG arg `-christmas` forces it). Screenshot harness removed from
