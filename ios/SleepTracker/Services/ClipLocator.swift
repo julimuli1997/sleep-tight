@@ -15,14 +15,12 @@ import Foundation
 /// an app update, which is exactly what a reinstall during development is.
 enum ClipLocator {
     static func clipsDirectory() -> URL {
-        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-        return base.appendingPathComponent("SleepTracker/Clips", isDirectory: true)
+        AppPaths.clips
     }
 
     /// Clips recorded before they moved into Application Support.
     private static func legacyDirectory() -> URL {
-        FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("SleepSessions")
+        AppPaths.sessions
     }
 
     /// The existing file for this stored URL, or nil when the audio is gone (it is kept

@@ -26,9 +26,7 @@ final class AudioClipStore {
     private let rootOverride: URL?
 
     private var root: URL {
-        if let rootOverride { return rootOverride }
-        let base = fileManager.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-        return base.appendingPathComponent("SleepTracker", isDirectory: true)
+        rootOverride ?? AppPaths.root
     }
 
     var clipsDirectory: URL { root.appendingPathComponent("Clips", isDirectory: true) }

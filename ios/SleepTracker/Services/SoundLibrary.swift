@@ -126,9 +126,7 @@ final class SoundLibrary: ObservableObject {
     // MARK: - Location
 
     var directory: URL {
-        if let rootOverride { return rootOverride }
-        let base = fileManager.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-        return base.appendingPathComponent("SleepTracker/Sounds", isDirectory: true)
+        rootOverride ?? AppPaths.sounds
     }
 
     func url(for sound: SleepSound) -> URL {

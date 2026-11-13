@@ -108,51 +108,32 @@ enum InsightsStore {
             canonical += "\(event.id.uuidString)\(event.occurredAt.timeIntervalSince1970)\(event.eventType);"
         }
         canonical += "|\(selfReport?.rawValue ?? "-")"
-        return hash(canonical)
-    }
-
-    private static func hash(_ text: String) -> String {
-        var value: UInt64 = 0xcbf2_9ce4_8422_2325      // FNV-1a, 64 bit
-        for byte in text.utf8 {
-            value ^= UInt64(byte)
-            value = value &* 0x0000_0100_0000_01b3
-        }
-        return String(value, radix: 16)
+        return StableHash.fnv1a(canonical)
     }
 
     // MARK: - Cache files
 
-    static func directory() -> URL? {
-        guard let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first else {
-            return nil
-        }
-        let url = base.appendingPathComponent("SleepTracker/Insights", isDirectory: true)
-        try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
-        return url
+    static func directory() -> URL {
+        AppPaths.ensure(AppPaths.insights)
     }
 
-    static func url(for sessionID: UUID) -> URL? {
-        directory()?.appendingPathComponent("\(sessionID.uuidString).json")
+    static func url(for sessionID: UUID) -> URL {
+        directory().appendingPathComponent("\(sessionID.uuidString).json")
     }
 
     static func load(for sessionID: UUID) -> NightChartData? {
-        guard let url = url(for: sessionID),
-              let data = try? Data(contentsOf: url) else { return nil }
-        return try? JSONDecoder().decode(NightChartData.self, from: data)
+        JSONFileStore.load(NightChartData.self, from: url(for: sessionID))
     }
 
     @discardableResult
     static func save(_ data: NightChartData) -> Bool {
-        guard let url = url(for: data.sessionID),
-              let encoded = try? JSONEncoder().encode(data) else { return false }
-        return (try? encoded.write(to: url, options: .atomic)) != nil
+        JSONFileStore.save(data, to: url(for: data.sessionID))
     }
 
     /// Called when a night is deleted. The cache is derived data, but a deleted night
     /// must not leave a readable chart of itself behind.
     static func delete(for sessionID: UUID) {
-        guard let url = url(for: sessionID) else { return }
-        try? FileManager.default.removeItem(at: url)
+        JSONFileStore.delete(at: url(for: sessionID))
         var taught = taughtSessions()
         taught.removeAll { $0 == sessionID.uuidString }
         UserDefaults.standard.set(taught, forKey: taughtKey)
