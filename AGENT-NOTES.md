@@ -17,6 +17,16 @@ same time. Read this before starting work; append a line when you stop.
 
 ## Entries
 
+- 2026-11-13 22:20 — **dev-jobs session**. Real-night check (pulled
+  `Documents/SleepSessions/sessions.json`, 3 nights, estimator + `SleepScore` on
+  macOS): coverage 96.5–98.9 %, awake **0.0 %** everywhere, deep 48.6/56.1/49.4 %,
+  rem 33.5/24.0/32.2 %, `lowSignal` **true on all three** → scores 91 / 70 / 91.
+  So on real data the phase term is always excluded and continuity is always 100:
+  the score is duration-only (`(40·d + 30·100)/70`), which compresses it into
+  70…100 for any night of 4 h or more. Not a defect in the exclusion — without it
+  deep > 40 % would score *zero* phase credit — but planner should know the
+  effective range before the band table is declared final.
+
 - 2026-11-13 22:05 — **dev-jobs session**. Logic lane landed on
   `feat/sleep-score`: `Services/SleepScore.swift`, `scripts/verify-sleep-score.swift`
   (38 checks), `check.sh` registration, `InsightsStore.score(for:)`.
