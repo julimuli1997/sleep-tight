@@ -19,8 +19,11 @@ final class ProviderClient {
 
     enum ProviderError: LocalizedError {
         case missingKey
+        case missingModel
         case badURL(String)
         case http(status: Int, detail: String)
+        /// The request never reached a provider: no network, DNS, TLS, timeout.
+        case transport(String)
         case emptyReply
         /// The provider stopped because it ran out of output budget. A reasoning
         /// model spends tokens before it writes a single word of the answer, so
@@ -32,10 +35,14 @@ final class ProviderClient {
             switch self {
             case .missingKey:
                 return "No API key is stored for this provider."
+            case .missingModel:
+                return "No model is set for this provider. Open Settings → AI Model and pick one."
             case .badURL(let url):
                 return "The provider URL is not valid: \(url)"
             case let .http(status, detail):
                 return "The provider answered \(status). \(detail)"
+            case .transport(let detail):
+                return "The provider could not be reached: \(detail)"
             case .emptyReply:
                 return "The provider returned an empty answer."
             case .truncated:
@@ -71,6 +78,39 @@ final class ProviderClient {
         provider.lowercased() == "anthropic"
     }
 
+    /// Statuses worth one immediate retry: the provider had a moment, not a problem
+    /// with the request. Without this a single 429 threw away an analysis whose tokens
+    /// had already been spent, and the user's only recourse was to ask again.
+    private static let retryableStatuses: Set<Int> = [429, 500, 502, 503, 504]
+    private static let retryDelay: Double = 1.0
+
+    /// One request with one retry on a transient failure.
+    private func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
+        var retries = 0
+        while true {
+            let data: Data
+            let response: URLResponse
+            do {
+                (data, response) = try await session.data(for: request)
+            } catch {
+                // Deliberately no URL or header in the message: the Authorization header
+                // must never reach a log, and a thrown error ends up in UI text.
+                providerLog.error("provider request failed: \(error.localizedDescription, privacy: .public)")
+                throw ProviderError.transport(error.localizedDescription)
+            }
+            guard let http = response as? HTTPURLResponse else { throw ProviderError.emptyReply }
+            if (200..<300).contains(http.statusCode) { return (data, http) }
+            let detail = String(data: data.prefix(300), encoding: .utf8) ?? ""
+            guard Self.retryableStatuses.contains(http.statusCode), retries < 1 else {
+                providerLog.error("provider answered \(http.statusCode, privacy: .public)")
+                throw ProviderError.http(status: http.statusCode, detail: detail)
+            }
+            retries += 1
+            providerLog.notice("provider answered \(http.statusCode, privacy: .public) — retrying once")
+            try await Task.sleep(nanoseconds: UInt64(Self.retryDelay * 1_000_000_000))
+        }
+    }
+
     /// One completion. `jsonMode` asks for a JSON object; the analysis needs it, the
     /// connection test does not.
     func complete(
@@ -87,7 +127,7 @@ final class ProviderClient {
             throw ProviderError.badURL(config.baseURL)
         }
         guard let model = config.model.nilIfBlank else {
-            throw ProviderError.badURL("model is empty")
+            throw ProviderError.missingModel
         }
 
         var request = URLRequest(url: url)
@@ -124,23 +164,8 @@ final class ProviderClient {
         request.httpBody = try JSONSerialization.data(withJSONObject: body)
 
         let started = Date()
-        let (data, response): (Data, URLResponse)
-        do {
-            (data, response) = try await session.data(for: request)
-        } catch {
-            // Deliberately no URL or header in the message: the Authorization header
-            // must never reach a log, and a thrown error ends up in UI text.
-            providerLog.error("provider request failed: \(error.localizedDescription, privacy: .public)")
-            throw ProviderError.http(status: -1, detail: error.localizedDescription)
-        }
+        let (data, _) = try await send(request)
         let elapsed = Int(Date().timeIntervalSince(started) * 1000)
-
-        guard let http = response as? HTTPURLResponse else { throw ProviderError.emptyReply }
-        guard (200..<300).contains(http.statusCode) else {
-            let detail = String(data: data.prefix(300), encoding: .utf8) ?? ""
-            providerLog.error("provider answered \(http.statusCode, privacy: .public)")
-            throw ProviderError.http(status: http.statusCode, detail: detail)
-        }
 
         let text = try extractText(from: data, provider: config.provider)
         providerLog.notice("provider replied in \(elapsed, privacy: .public) ms, \(text.count, privacy: .public) chars")

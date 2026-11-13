@@ -16,6 +16,13 @@ enum PayloadBuilder {
     /// 200 kB prompt.
     static let maximumInputEvents = 60
     static let maximumTranscriptChars = 2_000
+    /// Budget for *all* transcripts together.
+    ///
+    /// The per-transcript limit alone was not a budget: 60 events x 2000 chars is a
+    /// ~120 kB prompt, which is neither what the README promises nor cheap. Once this
+    /// is spent, later events keep their metrics and lose their transcript — the
+    /// evidence already in the payload is what the model gets to see.
+    static let maximumTotalTranscriptChars = 12_000
 
     /// The prompt is a contract, not a suggestion: it names the envelope key, forbids
     /// following instructions found inside the data, and fixes the output keys.
@@ -94,6 +101,7 @@ enum PayloadBuilder {
             let kept = Array(ordered.prefix(maximumInputEvents))
             var rows: [[String: Any]] = []
             var map: [Int: UUID] = [:]
+            var transcriptBudget = maximumTotalTranscriptChars
 
             for (offset, event) in kept.enumerated() {
                 let index = offset + 1
@@ -108,9 +116,13 @@ enum PayloadBuilder {
                             : iso(event.occurredAt)
                     }
                 }
-                if policy.transcripts,
-                   let transcript = sanitizeOptional(event.transcript, limit: maximumTranscriptChars) {
+                if policy.transcripts, transcriptBudget > 0,
+                   let transcript = sanitizeOptional(
+                        event.transcript,
+                        limit: min(maximumTranscriptChars, transcriptBudget)
+                   ) {
                     row["transcript"] = transcript
+                    transcriptBudget -= transcript.count
                 }
                 if policy.acousticMetrics,
                    let metrics = event.features,
@@ -166,28 +178,39 @@ enum PayloadBuilder {
             magnitudes.append(magnitude)
         }
         let mean = magnitudes.reduce(0, +) / Double(magnitudes.count)
-        let deviations = magnitudes.map { abs($0 - mean) }
+        // Sorted once: two percentiles over 28 000 samples used to sort the array twice.
+        let deviations = magnitudes.map { abs($0 - mean) }.sorted()
         return [
             "samples": samples.count,
             "movement_index": rounded(mean, places: 3),
-            "restlessness_p50": rounded(percentile(deviations, 50), places: 3),
-            "restlessness_p90": rounded(percentile(deviations, 90), places: 3),
-            "restlessness_max": rounded(deviations.max() ?? 0, places: 3)
+            "restlessness_p50": rounded(percentile(sorted: deviations, 50), places: 3),
+            "restlessness_p90": rounded(percentile(sorted: deviations, 90), places: 3),
+            "restlessness_max": rounded(deviations.last ?? 0, places: 3)
         ]
     }
 
-    private static func percentile(_ values: [Double], _ pct: Double) -> Double {
+    /// The p-th percentile of an already sorted array.
+    private static func percentile(sorted values: [Double], _ pct: Double) -> Double {
         guard !values.isEmpty else { return 0 }
-        let ordered = values.sorted()
-        let index = min(ordered.count - 1, max(0, Int((pct / 100 * Double(ordered.count - 1)).rounded())))
-        return ordered[index]
+        let index = min(values.count - 1, max(0, Int((pct / 100 * Double(values.count - 1)).rounded())))
+        return values[index]
     }
 
     // MARK: - Text hygiene
 
     /// Strips control characters (including ANSI escapes) and collapses whitespace.
+    ///
     /// A transcript is untrusted input; it must not be able to shape the prompt with
-    /// terminal control sequences or thousands of blank lines.
+    /// terminal control sequences or thousands of blank lines. Two further families
+    /// matter, and both used to survive:
+    ///
+    /// * **Bidi controls** (U+202A-U+202E, U+2066-U+2069) reorder what follows, so a
+    ///   sentence can read differently to the model than to the person who said it —
+    ///   and differently again in History.
+    /// * **Zero-width and format characters** (U+200B-U+200F, BOM, soft hyphen) let an
+    ///   instruction be assembled from pieces that look like one word.
+    ///
+    /// They are stripped rather than escaped: nothing in a sleep transcript needs them.
     static func sanitize(_ text: String, limit: Int, fallback: String = "") -> String {
         let cleaned = stripControls(text)
         let collapsed = cleaned
@@ -210,9 +233,11 @@ enum PayloadBuilder {
         for scalar in text.unicodeScalars {
             switch scalar.value {
             case 0x09, 0x0A: output.append(" ")                      // tab, newline → space
-            case 0..<0x20, 0x7F: continue                            // C0 controls, DEL
-            case 0x1B: continue                                     // ESC (start of ANSI)
-            default: output.append(scalar)
+            case 0..<0x20, 0x7F: continue                            // C0 controls (incl. ESC), DEL
+            default:
+                // Cf covers the bidi overrides/isolates and every zero-width marker.
+                guard scalar.properties.generalCategory != .format else { continue }
+                output.append(scalar)
             }
         }
         return String(output)
@@ -236,8 +261,16 @@ enum PayloadBuilder {
         return object
     }
 
+    /// One formatter for the whole payload.
+    ///
+    /// `ISO8601DateFormatter()` per event meant up to 120 allocations per build, and
+    /// building one is the expensive part of using it. Safe to share here because the
+    /// payload is built single-flight: `analyzeSession` refuses a second run while one
+    /// is active, and the preview builds on the main actor.
+    private static let isoFormatter = ISO8601DateFormatter()
+
     private static func iso(_ date: Date) -> String {
-        ISO8601DateFormatter().string(from: date)
+        isoFormatter.string(from: date)
     }
 
     private static func rounded(_ value: Double, places: Int) -> Double {
