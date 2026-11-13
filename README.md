@@ -241,13 +241,16 @@ git checkout main && git merge --ff-only feat/<thema> && git push origin main
 ```
 
 Die Version steht in `VERSION` und wandert per `scripts/version.sh` in die App; Regel und
-Befehle: `docs/versioning.md`. Prüfungen ohne Simulator:
+Befehle: `docs/versioning.md`. Prüfungen ohne Simulator — die Logik-Harnesse für
+Event-Ökonomie, Noise-Floor, Payload-Whitelist, Reply-Validator und Retention:
 
 ```bash
-swiftc -parse-as-library -O -o /tmp/verify-retention \
-  scripts/verify-sound-retention.swift ios/SleepTracker/Services/AudioClipStore.swift \
-  ios/SleepTracker/Services/ClipLocator.swift ios/SleepTracker/Models/SleepSession.swift \
-  ios/SleepTracker/Services/AudioFeatures.swift && /tmp/verify-retention
+scripts/check.sh             # alle Harnesse, ein Kommando
+scripts/check.sh payload     # nur die, deren Name passt
 ```
+
+`check.sh` kompiliert jedes Harness mit `swiftc` und lässt es laufen; der Exit-Code ist nur
+dann 0, wenn jedes `ALL PASS` druckt. `scripts/ios.sh build` beweist, dass die App baut —
+das hier beweist, dass die Arithmetik noch das tut, was der README behauptet.
 
 Was wo läuft und warum kein Server mehr: `docs/local-first.md`.

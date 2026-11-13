@@ -1,0 +1,81 @@
+#!/usr/bin/env bash
+# Runs every logic harness that does not need a simulator.
+#
+# `scripts/ios.sh build` proves the app compiles. This proves the parts whose arithmetic
+# *is* the feature still do what the README says: the event economy, the noise floor, the
+# egress whitelist and the reply validator. All four are deliberately framework-free, so
+# they compile with plain swiftc and run in a second.
+#
+#     scripts/check.sh              # all of them
+#     scripts/check.sh economy      # just the ones whose name matches
+#
+# Exit code is 0 only when every harness prints ALL PASS.
+set -uo pipefail
+
+cd "$(dirname "${BASH_SOURCE[0]}")/.." || exit 1
+
+OUT="${TMPDIR:-/tmp}/sleep-tight-checks"
+mkdir -p "$OUT"
+passed=0
+failed=0
+filter="${1:-}"
+
+run() {
+    local name="$1"
+    shift
+    if [[ -n "$filter" && "$name" != *"$filter"* ]]; then
+        return
+    fi
+    printf '==> %s\n' "$name"
+    if ! swiftc -parse-as-library -O -o "$OUT/$name" "$@" >"$OUT/$name.log" 2>&1; then
+        printf '    COMPILE FAILED — log: %s\n' "$OUT/$name.log"
+        sed -n '1,25p' "$OUT/$name.log"
+        failed=$((failed + 1))
+        return
+    fi
+    if "$OUT/$name"; then
+        passed=$((passed + 1))
+    else
+        failed=$((failed + 1))
+    fi
+    printf '\n'
+}
+
+run economy \
+    scripts/verify-event-economy.swift \
+    ios/SleepTracker/Services/EventEconomy.swift
+
+run noise-floor \
+    scripts/verify-noise-floor.swift \
+    ios/SleepTracker/Services/NoiseFloorEstimator.swift
+
+run payload \
+    scripts/verify-payload-sanitize.swift \
+    ios/SleepTracker/Services/PayloadBuilder.swift \
+    ios/SleepTracker/Services/LLMSettings.swift \
+    ios/SleepTracker/Services/AudioFeatures.swift \
+    ios/SleepTracker/Models/SleepSession.swift
+
+run analysis-parse \
+    scripts/verify-analysis-parse.swift \
+    ios/SleepTracker/Services/AnalysisEngine.swift \
+    ios/SleepTracker/Services/ProviderClient.swift \
+    ios/SleepTracker/Services/PayloadBuilder.swift \
+    ios/SleepTracker/Services/LLMSettings.swift \
+    ios/SleepTracker/Services/AudioFeatures.swift \
+    ios/SleepTracker/Services/ClipLocator.swift \
+    ios/SleepTracker/Services/AppPaths.swift \
+    ios/SleepTracker/Models/SleepSession.swift
+
+# The retention harness owns its own root directory (it must not touch the real clip
+# library), which is why it takes five files and a @MainActor main.
+run retention \
+    scripts/verify-sound-retention.swift \
+    ios/SleepTracker/Services/AudioClipStore.swift \
+    ios/SleepTracker/Services/ClipLocator.swift \
+    ios/SleepTracker/Services/AppPaths.swift \
+    ios/SleepTracker/Models/SleepSession.swift \
+    ios/SleepTracker/Services/AudioFeatures.swift
+
+printf '%s harness(es) passed, %s failed\n' "$passed" "$failed"
+[[ "$failed" -eq 0 ]]

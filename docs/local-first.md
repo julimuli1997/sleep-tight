@@ -49,7 +49,8 @@ swiftc -parse-as-library -O -o /tmp/verify-features \
 * `Services/PayloadBuilder.swift` — the egress whitelist and the prompt. Event ids are
   sent as 1-based indices (`eventIDMap` maps citations back to local UUIDs), the
   envelope key is fixed, transcripts are sanitized (control/ANSI stripped, collapsed,
-  capped), and the budgets are 60 events / 2000 transcript chars.
+  capped), and the budgets are 60 events / 2000 transcript chars per event, 12 000 in
+  total.
 * `Services/AnalysisEngine.swift` — enrich (acoustics + transcripts) → payload → one
   provider call → **closed-key** validation (extra or missing keys are errors),
   citations filtered against what was sent, one retry with the validator's complaint
