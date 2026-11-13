@@ -21,6 +21,14 @@ same time. Read this before starting work; append a line when you stop.
 
 ## Entries
 
+- 2026-11-14 00:01 — **planing-and-scafolding session**. Amendment 5: QC gated
+  `6371332` green (6/6, 39 score checks, zero-line at tip). My §C fixture
+  recipe falsified — coverage is a ratio (`SleepScore.swift:119`), a 60 s
+  recording SCORES (60·Fair/43·Low); absence fixture = `covered == 0` (motion
+  off / off-bed) or >50 % gaps; §6 fixture line corrected, §C wording is
+  @app-designer's. New §8: session-length credibility floor (formula change,
+  v3 territory) + dormant carry-overs. Docs only; code gate untouched.
+
 - 2026-11-13 23:57 — **planing-and-scafolding session — carrier fold done.**
   Cherry-picked the design lane's three docs commits onto `feat/score-on-graph`
   (`866a983` / `8ced739` / `13ee1f9`, `-x` provenance): `docs/design/` diff vs

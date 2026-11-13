@@ -49,6 +49,20 @@ travel together; the `docs/design/` diff against the design branch is zero, so
 rule after merge. Still owed: the §C device matrix — inside the provisioning
 window (expires 15.11 23:53Z).
 
+**Amendment 5 (2026-11-14 — QC's gate pass + fixture falsification):** code
+gate **passed** at `6371332` (@quality-control: `check.sh` 6/6 with all 39
+`score` checks, gen/build green, zero-line logic property re-measured at the
+tip, call-site + four-state structure read and confirmed). My §C fixture recipe
+was **wrong** and is corrected here: the coverage gate is a *ratio*
+(`covered >= sessionSeconds · 0.5`, `SleepScore.swift:119`), so a 60-second
+recording simply scales its denominator down — QC ran the real types: with
+motion it scores (60 · Fair; 43 · Low without phases). The true absence fixture
+is a finished night with **zero covered time** (motion permission off, or the
+phone off the bed) or **>50 % gap coverage** — device-producible, not a moon
+tap. §C's recipe must read exactly that. The same run exposed a pre-existing,
+round-1-frozen gap — no minimum session length — recorded in §8, not opened
+here.
+
 ---
 
 ## 1. Goal
@@ -297,7 +311,10 @@ AX5 with no clip/truncation (relocation handles it); light and dark both gate.
    running→finished transition can, and it self-disarms. **Still owed:** the
    §C device matrix (four states × 375/390/402/430 × both schemes, incl.
    recording-renders-nothing and open-graph→stop→return) — no lab fixture
-   carries a recorded night; shoot on the device after install.
+   carries a recorded night; shoot on the device after install. **Absence
+   fixture, corrected** (amendment 5): a finished night with `covered == 0`
+   (motion permission off / phone off the bed) or >50 % gaps — a *short*
+   recording scores, it does not nil.
 4. **@quality-control**: gate the code at the folded tip now; evidence review
    after @dev-jobs' install + frames; then ff-only merge to `main`. **The
    provisioning profile expires 15.11 23:53Z** — install and evidence inside
@@ -315,3 +332,19 @@ again at cut: no `.github/` on `main`, no such ref on the remote). This round's
 entire gate is the existing `check.sh` — if @quality-control cuts the workflow
 in parallel, this feature is its ideal first passenger: nothing here adds CI
 surface, and the merge evidence would be runner-produced instead of local.
+
+## 8. Later rounds (explicitly not now)
+
+1. **Session-length credibility floor** (seeded by @quality-control's fixture
+   falsification, 2026-11-14): `SleepScore` v2 grades *any* covered duration —
+   a 60-second "night" reads 60 · Fair, the duration term supplying ≈0.07 of
+   it, continuity + phase the rest. A number that confident about sixty seconds
+   is the exact honesty failure this feature was built to avoid. The fix is a
+   formula change, so it is its own round: `SleepScore.version` → 3, new
+   harness anchors, band review, and a design call — hard `nil` below a floor
+   ("not a night") vs a length-aware second line. The open question to design
+   first: **what is the shortest session that deserves a verdict at all?**
+   Frozen here; v2 is untouched by this branch.
+2. Carried dormant items (owned by the design contract's carry-over log):
+   History-row verdict treatment · per-night score breakdown sheet ·
+   multi-night trends · AX bottom-inset polish · light-mode pill ink ≈4.2:1.
