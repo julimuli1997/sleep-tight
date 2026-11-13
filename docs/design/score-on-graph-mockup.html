@@ -152,7 +152,7 @@
 
     <!-- ───────────────────── G1 · RECOMMENDATION ───────────────────── -->
     <div class="cell">
-      <p class="tag"><b>G1</b> — chart card's header row <span class="star">★ recommendation</span></p>
+      <p class="tag"><b>G1</b> — chart card's header row <span class="star">★ adopted (user, 13 Nov 2026)</span></p>
       <div class="screen">
         <div class="navtitle">History</div>
         <div class="switcher">
@@ -441,7 +441,7 @@
 
     <!-- ───────────── G1 · scoreless night (absent state) ───────────── -->
     <div class="cell">
-      <p class="tag"><b>G1 · absent state</b> — "no score yet", drawn in G1's slot</p>
+      <p class="tag"><b>G1 · absent state</b> — below-meta on every supported width (measured: 369.0 pt &gt; max column)</p>
       <div class="screen">
         <div class="navtitle">History</div>
         <div class="switcher">
@@ -454,8 +454,8 @@
           <div class="crow">
             <div class="ttl"><svg width="15" height="11" viewBox="0 0 15 11" fill="none" stroke="#000" stroke-width="1.3" stroke-linecap="round"><polyline points="1,5 3.5,9 6,3 8.5,8 11,2 14,6"/></svg>Estimated hypnogram</div>
             <div class="meta">58% confidence</div>
-            <span class="pill neutral">— · No score yet</span>
           </div>
+          <div class="below-meta" style="margin-top:2px"><span class="pill neutral">— · No score yet</span></div>
           <div class="chart"><svg width="332" height="86" viewBox="0 0 332 86">
             <rect x="2" y="62" width="34" height="11" rx="3" fill="#5A4AE1" opacity=".8"/>
             <rect x="40" y="62" width="24" height="11" rx="3" fill="#5A4AE1" opacity=".7"/>
@@ -591,7 +591,7 @@
   </div>
 
   <div class="footnote">
-    <b>Tokens</b> are Theme.swift verbatim in both schemes (surface, hairline, radius 24, phase family deep-indigo / REM-violet / light-gold / awake-coral; verdict pill = StatusPill as shipped round 1). <b>Mock numbers</b>: 78 · Good and 72% confidence are unrelated quantities shown together on purpose — the score is not the confidence. The one empty-trailing-slot edge case is the summary header's meta: "of Xh Ym covered" hides on a zero-coverage night, while the chart header's confidence is always printed for any charted night. <b>Inherited rules</b> (frozen): ViewThatFits relocation below the meta, start-aligned, when the row can't hold the pill — no state-based branching; running/analysing → no pill at all; scoreless → neutral pill, never "0", never coral; one resolve per chart load; VoiceOver "Sleep quality: 78. Good." / "…no score yet." <b>Known carry-over, not fixed in this diff</b>: the AX-size relocation adds a row inside the chart card on the tallest card of the screen — the floating tab bar inset geometry logged at round 1 inherits that push.
+    <b>Tokens</b> are Theme.swift verbatim in both schemes (surface, hairline, radius 24, phase family deep-indigo / REM-violet / light-gold / awake-coral; verdict pill = StatusPill as shipped round 1). <b>Mock numbers</b>: 78 · Good and 72% confidence are unrelated quantities shown together on purpose — the score is not the confidence. The one empty-trailing-slot edge case is the summary header's meta: "of Xh Ym covered" hides on a zero-coverage night, while the chart header's confidence is always printed for any charted night. <b>Inherited rules</b> (frozen): ViewThatFits relocation below the meta, start-aligned, when the row can't hold the pill — no state-based branching; recording → no pill at all (re-analysis in flight changes nothing — the score is analysis-independent); scoreless → neutral pill, never "0", never coral; one resolve per chart load; VoiceOver "Sleep quality: 78. Good." / "…no score yet." <b>Known carry-over, not fixed in this diff</b>: the AX-size relocation adds a row inside the chart card on the tallest card of the screen — the floating tab bar inset geometry logged at round 1 inherits that push.
   </div>
 </div>
 </body>

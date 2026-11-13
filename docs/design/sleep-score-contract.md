@@ -131,9 +131,10 @@ Addendum for the score-on-graph round (`docs/PLAN.md` §4 on branch
 `feat/score-on-graph`, cut at `64376ba`). Companion artifact:
 `docs/design/score-on-graph-mockup.html` (+ its `.png` — six phone frames:
 G1 / G2 / G3 candidates, G1's inherited narrow fallback, G1's scoreless state,
-G1 dark). The capsule, tokens, strings, predicate and VoiceOver copy are
-**frozen from round 1**; this ruling decides only the slot. §E records the
-adoption.
+G1 dark). The capsule, tokens, strings and VoiceOver copy are
+**frozen from round 1**; the visibility predicate and resolve path are plan
+§2/§3 as amended (`a094a8d`), adopted in §B; the slot ruling is §A. §E records
+the adoption.
 
 ### Host rows (`InsightsView.swift` @ `64376ba`)
 
@@ -186,11 +187,12 @@ the ruling for the reasons above.
   no state-based branch.
 - **Accepted consequence — the below-meta line is the shipped layout, not a
   defect.** When `ViewThatFits` moves the pill under the meta, the chart
-  card's header renders on two lines. Width expectations (estimates, settled
-  by the render that gates): the scored pill rides in-row at 402-pt-class
-  standard type and takes the below-meta line at 375/390-pt-class widths; the
-  wide absence pill ("— · No score yet") takes it on **every** supported
-  width. That is the same one-placement rule round 1 shipped on the analysis
+  card's header renders on two lines. Measured on the host-row types
+  (CoreText, plan §4): the in-row child needs 333.4 pt scored / 369.0 pt
+  scoreless against card columns of 311–366 pt — so the scored pill rides
+  in-row only on the 402-pt phone and takes the below-meta line at 375/390-pt
+  widths; the wide absence pill ("— · No score yet") takes it on **every**
+  supported width. That is the same one-placement rule round 1 shipped on the analysis
   card (`c6dfba5`, `ViewThatFits` in `RecordingView`) — gate the per-width
   rendering against this document; the graph screen's frames are new
   baselines (§C) and no round-1 card frame is a diff target for the graph
@@ -202,7 +204,7 @@ the ruling for the reasons above.
 - Both `ViewThatFits` children (the adopted rendering): title/meta never
   wrap; never `lineLimit(1)`; never clips through AX5.
 
-### §B Frozen, inherited from round 1
+### §B Vocabulary frozen, mechanics amended (plan §2/§3 @ `a094a8d` — adopted)
 
 - The shipped `StatusPill`, **`monospacedDigits: true`** — the parameter
   already exists (Theme.swift:285–291); **no Theme change is needed this
@@ -210,29 +212,61 @@ the ruling for the reasons above.
 - Strings: `"78 · Good"` / `"— · No score yet"`, band tokens per this
   contract's verdict table; unknown band → secondary, never coral; "0" never
   appears for a scoreless night.
-- Predicate on this screen, exactly plan §2: pill renders iff the night is
-  finished, `session.analyzedAt != nil`, and
-  `sessionManager.analyzingSessionID != session.id`; running/analysing →
-  nothing (not even the neutral pill).
-- Resolve rule: the pill's *visibility* reads only cheap predicate booleans in
-  `body`; the score *value* is resolved once per change of its inputs —
-  at chart load (the same `MainActor.run` block beside
-  `chart = prepared`) and when `stored` is reloaded for the selected night —
-  never in the render path. Same store path as the analysis card, so the two
-  pills cannot disagree.
+- Visibility — **plan §2's per-surface table, adopted: two rendered shapes,
+  and nothing renders outside them.** The pill renders only from a `.ready`
+  resolve — scored, or the neutral chip, per the score's value. `.pending`
+  and `.running` render nothing: the graph's default selection during a
+  recording *is* the live night, so a recording renders no pill at all, not
+  even neutral — and **nil is never a visibility signal on this surface**.
+  Re-analysis in flight changes nothing here (the score is
+  analysis-independent; the fingerprint never changes on a re-run). A
+  finished-but-never-analysed night **renders its pill** — scored, or the
+  neutral chip on a nil score — while the analysis card keeps its round-1
+  analysed gate: the surfaces diverge on unanalysed nights **by this design**,
+  not by drift. On this surface the divergence is the honest rendering — the
+  score is a pure function of the chart the screen just prepared, the
+  surface's own provenance line carries "estimated from movement", and the
+  frozen pill strings never claim an analysis ran.
+- Resolve — **plan §3's prepare-path pinning, adopted** (supersedes this
+  addendum's original store-call bullet): the value is computed from the
+  chart just prepared — `SleepScore.Input(…, summary: prepared.summary)` —
+  inside `load()`'s existing `Task.detached`, assigned to `@State` in the same
+  `MainActor.run` that sets `chart`; the state shape is §3's
+  `pending / running / ready(Int?)` with finished-ness captured **with** the
+  resolve. The two UI rules those pins exist to protect: visibility reads the
+  snapshot only — never a live `session.endedAt` (non-nil for live charts,
+  and it flips non-nil on stop beside a still-running resolve — the mirror
+  trap) and never a re-evaluation in `body`; the diff adds no `InsightsStore`
+  change and the estimator is never callable on this screen's resolve path.
+- Agreement, stated honestly (this sentence replaces the addendum's "same
+  store path" guarantee): the graph's number and the analysis card's are now
+  two computations over the same fingerprint-keyed summary — equal by value
+  when the fingerprint matches, **not one shared call** — so "the two pills
+  cannot disagree" is neither claimed nor assumed here; it is **proven by
+  plan §5's agreement check on a real night** (with one morning note set),
+  and scoped to nights where both surfaces render (finished *and* analysed).
+  On unanalysed nights the card renders nothing: that is §2's asserted
+  design.
 - VoiceOver: "Sleep quality: 78. Good." / "Sleep quality: no score yet." The
   pill is one element and non-interactive.
 
-### §C Evidence set (QC gate input)
+### §C Evidence set (QC gate input — four states × gate widths × both schemes)
 
 App screenshots under `docs/design/screenshots/`, named
-`<slot>-<state>-<scheme>.png`: scored + scoreless + AX1 in **both** schemes,
-plus one 375-pt-class width showing G1's inherited relocation, and the
-same-night agreement check against the analysis-card pill — including a night
-with a morning note set (it feeds the fingerprint). The graph frames are this
-screen's **new baselines**; the round-1 card frames (`c6dfba5`) stay the
-analysis card's baseline only — the two-line rendering at relocation widths
-(§A) must not be gated as a regression.
+`<slot>-<state>-<scheme>-<width>.png`: the **four states** of amended plan §2
+— scored; finished-and-nil (the neutral chip); finished-but-never-analysed
+(the divergence frame: the pill renders while the card shows none);
+recording (nothing renders — the snapshot rule, and the default selection
+mid-recording is the live night) — at the gate widths **375 / 390 / 402 /
+430**, **both** schemes, plus AX1, plus the same-night agreement check
+against the analysis-card pill (scoped to finished *and* analysed nights,
+including one with a morning note set — it feeds the fingerprint). The
+navigation criterion plan §5 pins — open the graph on the live night, stop
+from the Sleep tab, return, one reload, resolved pill — is evidenced
+alongside the recording frame. The graph frames are this screen's **new
+baselines**; the round-1 card frames (`c6dfba5`) stay the analysis card's
+baseline only — the two-line rendering at relocation widths (§A, since
+measured) must not be gated as a regression.
 
 ### §D Carry-over log (named here, untouched by this round's diff)
 
@@ -246,8 +280,15 @@ analysis card's baseline only — the two-line rendering at relocation widths
 
 ### §E Status
 
-**G1 adopted.** The user picked G1 (13 Nov 2026, thread). §A carries the
-normative G1 spec, including the accepted-consequence line QC asked for; this
-addendum is complete and the implementation lane may start per plan §6. The
-commit hash to adopt into `docs/PLAN.md` §4 is this document's most recent
-commit on `design/score-on-graph`.
+**G1 adopted.** The user picked G1 (13 Nov 2026, thread); §A is the normative
+spec, QC's accepted consequence included. **Amended 13 Nov 2026, post-
+`a094a8d`** (plan §3's contract note asked for this blessing): §B adopted
+plan §2's per-surface table and §3's prepare-path snapshot resolve — the
+finished-only gate, the unanalysed divergence recorded as design, `.ready`-
+only rendering, and the agreement guarantee downgraded from construction to
+§5's proof; §A now carries the measured widths; §C carries the four-state
+evidence set. The addendum lives on `design/score-on-graph` until the round's
+carrier fold, which must bring this file **and** the companion mockup
+(`-mockup.html`, `-mockup.png` — the absent-state frame re-shot below-meta
+under the measured §4 widths). The hash for `docs/PLAN.md` §4 is this
+document's most recent commit on `design/score-on-graph`.
