@@ -250,7 +250,11 @@ are shape-independent.
    cherry `+`, 0 deletions), `design/sleep-score` patch-equivalent (1 unique,
    cherry `-`, 0 deletions), `fix/evidence-labels` and
    `feat/hardening-and-cleanup` fully contained (0 unique, 0 deletions) — all
-   four prunable without judgement.
+   four prunable without judgement. Five older refs (`archive/backend`,
+   `feature/ios-app`, `merge/unify-ios-apps`, `oss-test-code`, `overhaul/backend`)
+   measure as pure ancestors of `main` (0 unique commits each) and are left in
+   place deliberately: the retire rule governs lane branches, not archival
+   bookmarks — pruning them is a separate, unrequested decision.
    And while a lane's branch is live, **nobody commits to `main`** —
    write the note on the branch, then ff `main` to it (AGENT-NOTES.md rule 5;
    a post-merge notes commit on `main` stranded a lane's branch twice in this
@@ -262,6 +266,10 @@ are shape-independent.
 branch) adding `.github/workflows/check.yml`: on push, run `scripts/check.sh`
 and `scripts/ios.sh build` on a `macos` runner. ~20 lines, independent of this
 feature, mergeable in parallel.
+**Status at close (2026-11-13): not cut.** No `.github/` on `main`, no
+`ci/check-gates` ref on the remote — approved, never started, dormant. The
+round's evidence ran locally (`check.sh` 6/6 at every gate), so CI is
+convenience, not a hole in what shipped.
 
 ## 12. Later rounds (explicitly not now)
 
