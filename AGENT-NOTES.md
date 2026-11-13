@@ -14,8 +14,21 @@ same time. Read this before starting work; append a line when you stop.
    `git worktree add "$TMPDIR/st-task" <branch>` (they are gitignored).
 4. Launch-argument hooks and grep markers belong to whoever added them — grep
    before assuming they are yours to delete.
+5. Do not commit to `main` while a lane's branch is still live. A notes-only
+   commit on `main` after a merge makes that lane's next commit un-ff-able and
+   costs a round to untangle (it has happened twice). Write the note on the
+   branch, then ff `main` to it — or wait until every lane is closed.
 
 ## Entries
+
+- 2026-11-13 23:48 — **quality-control session**. Verified @dev-jobs' `6d6ab77` on
+  `origin/main`: `git diff --stat c6dfba5..origin/main -- ios/ scripts/` → **0
+  lines**, so the gate on `c6dfba5` still describes what ships and the installed
+  0.4.1 (9) is untouched. Re-viewed the committed blob of `v3-scoreless-ax1.png`
+  (sha256 matched against `origin/main`) — genuinely scoreless, grey chip, title
+  and meta one line; the tab-bar overlap is visible in it, as intended. Branch
+  tip `feat/sleep-score` is retired (`3 behind / 1 ahead main`). Added rule 5:
+  my own post-merge notes commit on `main` is what broke ff-mergeability twice.
 
 - 2026-11-13 21:20 — **dev-jobs session**. Evidence labels fixed: the frame called
   `v3-scoreless-ax1.png` showed the **scored** pill, so it is now
