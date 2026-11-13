@@ -95,6 +95,8 @@ struct VerifySleepScore {
     // MARK: - Main
 
     static func main() {
+        check("score version is 2 (round-2 presence table)", SleepScore.version == 2,
+              "got \(SleepScore.version)")
         anchors()
         nilRows()
         weightsAndExclusions()
@@ -138,11 +140,33 @@ struct VerifySleepScore {
             62
         )
 
-        // Anchor 4 — low signal drops the phase term and renormalises to /70.
+        // Anchor 4 — low signal drops continuity *and* the phase term (round 2), so
+        // the night scores on duration alone: 8 h covered, 4 % awake = 7.68 h asleep
+        // → 96. Round 1 kept 30 free continuity points here and read 98.
         checkScore(
-            "anchor 4: low-signal night, 8 h, 4 % awake → 98",
+            "anchor 4: low-signal night, 8 h, 4 % awake → 96 (duration only)",
             night(sessionHours: 8, awake: 0.04, deep: 0.18, rem: 0.24, lowSignal: true),
-            98
+            96
+        )
+
+        // Anchor 5 — the round-1 defect this rules out: four hours under low signal
+        // is 50 / Low. The old formula gave it (40·50 + 30·100)/70 = 71, "Good", for a
+        // night half the length of the target.
+        checkScore(
+            "anchor 5: low-signal night, 4 h, no awake → 50, Low",
+            night(sessionHours: 4, awake: 0, deep: 0, rem: 0, lowSignal: true),
+            50
+        )
+        check("anchor 5 bands Low",
+              SleepScore.score(night(sessionHours: 4, awake: 0, deep: 0, rem: 0, lowSignal: true))
+                .map(SleepScore.band(for:)) == .low)
+
+        // The pair that makes the rule visible: same four hours, same (absent) phases,
+        // good signal → continuity is a real measurement and still counts → 71 / Good.
+        checkScore(
+            "good-signal 4 h without phases keeps its continuity → 71, Good",
+            night(sessionHours: 4, awake: 0, deep: 0, rem: 0),
+            71
         )
 
         // A night that claims no deep and no REM at all is excluded the same way:

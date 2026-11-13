@@ -17,6 +17,11 @@ import Foundation
 /// - **Only absolute time.** Arithmetic goes through `timeIntervalSince`; there
 ///   is no calendar, no wall-clock bucketing, no midnight special case. A DST
 ///   fall-back night is scored on the nine hours it really contained.
+/// - **Missing data never scores.** A low-signal night (almost no movement at all)
+///   is scored on duration alone: the estimator detects neither phases nor
+///   wake-ups there, so a 0 % awake reading is an absence, not a perfect night.
+///   Round 1 handed such nights 30 free continuity points, which is what pushed
+///   every long-enough real night into the "Excellent" band.
 /// - **The UI never computes or repairs a value.** Views consume
 ///   `SleepScore.score(_:)` and `SleepScore.band(for:)` as-is.
 ///
@@ -29,7 +34,10 @@ enum SleepScore {
     /// score is derived on demand), so this is documentation for the harness and
     /// for whoever compares two builds — like `SleepPhaseEstimator.version`, but
     /// without a cache to invalidate.
-    static let version = 1
+    ///
+    /// - 1: duration, continuity and phase balance over every finished night.
+    /// - 2: continuity is excluded on low-signal nights (duration alone).
+    static let version = 2
 
     /// What the formula is allowed to see: plain values, no session, no files.
     struct Input {
@@ -122,8 +130,14 @@ enum SleepScore {
         }
 
         // 2. Continuity — how little of the estimated night was awake.
+        //
+        //    Excluded on a low-signal night (round 2). With almost no movement the
+        //    estimator detects neither phases nor wake-ups — every real night so far
+        //    read 0.0 % awake — so a perfect continuity score there would be an
+        //    artifact of missing data, not a good night. Duration still subtracts any
+        //    awake seconds the estimator does claim.
         let awakeFraction = summary.fraction(.awake)
-        if awakeFraction.isFinite {
+        if !summary.lowSignal, awakeFraction.isFinite {
             let credit = clamp(
                 (awakeZeroAt - awakeFraction) / (awakeZeroAt - awakeTolerated),
                 0, 1
