@@ -14,7 +14,24 @@ struct RecordingView: View {
 
     private var isRecording: Bool { sessionManager.isRecording }
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var stripeMarch: CGFloat = 0
+
     var body: some View {
+        ZStack {
+            navigation
+
+            // December 24th: the drift settles on the top bar, above the glass.
+            if Season.isChristmasEve {
+                SnowCap()
+                    .frame(maxHeight: .infinity, alignment: .top)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+            }
+        }
+    }
+
+    private var navigation: some View {
         NavigationStack {
             ZStack {
                 AppBackground()
@@ -332,12 +349,30 @@ struct RecordingView: View {
                 Capsule()
                     .fill(Color.primary.opacity(0.08))
 
-                Capsule()
-                    .fill(Theme.level)
-                    .mask(alignment: .leading) {
-                        Rectangle().frame(width: max(10, geo.size.width * normalized))
+                Group {
+                    if Season.isChristmasEve {
+                        // candy cane: white stripes marched over coral
+                        ZStack {
+                            Capsule().fill(Color(red: 0.937, green: 0.545, blue: 0.502))
+                            Capsule()
+                                .fill(Color.white)
+                                .mask(CandyStripes(spacing: 7))
+                                .offset(x: stripeMarch)
+                                .onAppear {
+                                    guard !reduceMotion else { return }
+                                    withAnimation(.linear(duration: 1.1).repeatForever(autoreverses: false)) {
+                                        stripeMarch = 14
+                                    }
+                                }
+                        }
+                    } else {
+                        Capsule().fill(Theme.level)
                     }
-                    .animation(.linear(duration: 0.18), value: normalized)
+                }
+                .mask(alignment: .leading) {
+                    Rectangle().frame(width: max(10, geo.size.width * normalized))
+                }
+                .animation(.linear(duration: 0.18), value: normalized)
             }
         }
         .frame(height: 10)

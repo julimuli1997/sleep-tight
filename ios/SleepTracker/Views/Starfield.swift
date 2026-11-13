@@ -22,6 +22,10 @@ struct Starfield: View {
         scheme == .dark ? Color(red: 1.0, green: 0.988, blue: 0.953) : Theme.indigo
     }
 
+    private var crossColor: Color {
+        scheme == .dark ? Color(red: 0.87, green: 0.89, blue: 1.0) : Color(red: 0.79, green: 0.81, blue: 0.95)
+    }
+
     var body: some View {
         TimelineView(.animation(minimumInterval: isActive ? 1.0 / 14.0 : 1.0)) { context in
             Canvas(opaque: false, rendersAsynchronously: true) { ctx, size in
@@ -50,6 +54,33 @@ struct Starfield: View {
                                                    width: r * 2, height: r * 2)),
                             with: .color(color)
                         )
+                    }
+                }
+
+                if Season.isChristmasEve {
+                    let band = size.height * 0.60
+                    for seed in snowSeeds {
+                        let fall = now / seed.period + seed.phase
+                        let frac = fall.truncatingRemainder(dividingBy: 1.0)
+                        let y = size.height * 0.05 + CGFloat(frac) * band
+                        // Gentle side-to-side sway, same as the mock.
+                        let x = CGFloat(seed.x) * size.width
+                            + CGFloat(sin(now * seed.swaySpeed + seed.phase)) * seed.sway
+                        // Fade where a flake is born or wraps.
+                        let headroom = min(frac * band, (1 - frac) * band)
+                        let alpha = seed.opacity * min(1, headroom / 10)
+
+                        let r = seed.size
+                        ctx.fill(
+                            Path(ellipseIn: CGRect(x: x - r, y: y - r, width: r * 2, height: r * 2)),
+                            with: .color(Color.white.opacity(alpha))
+                        )
+                        var cross = Path()
+                        cross.addLines([CGPoint(x: x - r * 1.4, y: y), CGPoint(x: x + r * 1.4, y: y),
+                                        CGPoint(x: x, y: y - r * 1.4), CGPoint(x: x, y: y + r * 1.4),
+                                        CGPoint(x: x - r, y: y - r), CGPoint(x: x + r, y: y + r),
+                                        CGPoint(x: x - r, y: y + r), CGPoint(x: x + r, y: y - r)])
+                        ctx.stroke(cross, with: .color(crossColor.opacity(alpha)), lineWidth: 0.8)
                     }
                 }
             }
@@ -150,6 +181,31 @@ struct Starfield: View {
         return stars
     }()
 }
+
+// MARK: - Snow
+
+private struct SnowSeed {
+    let x: Double
+    let size: CGFloat
+    let period: Double
+    let phase: Double
+    let sway: CGFloat
+    let swaySpeed: Double
+    let opacity: Double
+}
+
+private let snowSeeds: [SnowSeed] = {
+    var rng = SplitMix64(state: 0xC0FE_5EED_51EE_2026)
+    return (0..<7).map { _ in
+        SnowSeed(x: Double.random(in: 0.10...0.90, using: &rng),
+                 size: CGFloat.random(in: 1.7...3.2, using: &rng),
+                 period: Double.random(in: 5.5...8.5, using: &rng),
+                 phase: Double.random(in: 0...1, using: &rng),
+                 sway: CGFloat.random(in: 3...7, using: &rng),
+                 swaySpeed: Double.random(in: 0.5...1.1, using: &rng),
+                 opacity: Double.random(in: 0.70...0.95, using: &rng))
+    }
+}()
 
 // MARK: - Deterministic randomness
 

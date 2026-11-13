@@ -31,6 +31,7 @@ enum AppTab: Hashable {
 struct MainTabView: View {
     @State private var selection: AppTab
     @EnvironmentObject private var insightsRouter: InsightsRouter
+    @EnvironmentObject private var sessionManager: SleepSessionManager
     init() {
         // Diagnostic only, inert without the flag: `-ui.tab sounds` opens that tab at
         // launch. A simulator here is headless (no Simulator.app to click), so the only
@@ -46,19 +47,31 @@ struct MainTabView: View {
     }
 
     var body: some View {
-        TabView(selection: $selection) {
-            RecordingView()
-                .tabItem { Label("Sleep", systemImage: "moon.fill") }
-                .tag(AppTab.sleep)
-            HistoryView()
-                .tabItem { Label("History", systemImage: "clock.arrow.circlepath") }
-                .tag(AppTab.history)
-            SoundsView()
-                .tabItem { Label("Sounds", systemImage: "ear.and.waveform") }
-                .tag(AppTab.sounds)
-            SettingsView()
-                .tabItem { Label("Settings", systemImage: "gearshape.fill") }
-                .tag(AppTab.settings)
+        ZStack(alignment: .bottom) {
+            TabView(selection: $selection) {
+                RecordingView()
+                    .tabItem { Label("Sleep", systemImage: "moon.fill") }
+                    .toolbar(.hidden, for: .tabBar)
+                    .tag(AppTab.sleep)
+                HistoryView()
+                    .tabItem { Label("History", systemImage: "clock.arrow.circlepath") }
+                    .toolbar(.hidden, for: .tabBar)
+                    .tag(AppTab.history)
+                SoundsView()
+                    .tabItem { Label("Sounds", systemImage: "ear.and.waveform") }
+                    .toolbar(.hidden, for: .tabBar)
+                    .tag(AppTab.sounds)
+                SettingsView()
+                    .tabItem { Label("Settings", systemImage: "gearshape.fill") }
+                    .toolbar(.hidden, for: .tabBar)
+                    .tag(AppTab.settings)
+            }
+            // Room for the pill, so the last row of a Form or list is readable.
+            .safeAreaInset(edge: .bottom, spacing: 0) { Color.clear.frame(height: 64) }
+
+            MoonPillBar(selection: $selection, isArmed: sessionManager.armedPlan != nil)
+                .padding(.horizontal, 18)
+                .padding(.bottom, 8)
         }
         .tint(Theme.indigo)
         // A finding chip asks for the graph; History owns both views, so it decides what

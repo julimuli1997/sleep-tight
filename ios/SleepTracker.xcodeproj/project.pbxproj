@@ -25,6 +25,7 @@
 		2B663E999332E16F359177CB /* SoundsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D7CD76956E7DC9E09CF1091C /* SoundsView.swift */; };
 		3FEE04E7CB973D9B7A1B959C /* AppVersion.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0EEA54993D961B7C39D29CC6 /* AppVersion.swift */; };
 		404C9BDC06E4EC93EF66BCB1 /* LLMSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9BE54D854A291BEE8D43CEE7 /* LLMSettings.swift */; };
+		44B4569A09832D41F2F7E2E1 /* SeasonalKit.swift in Sources */ = {isa = PBXBuildFile; fileRef = 26DD3BFCF85404508E9C9D1D /* SeasonalKit.swift */; };
 		4967D232D6BB8D2653AB79AA /* SleepStage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7D5A6EEE4BB1CC2AEE16E8E1 /* SleepStage.swift */; };
 		55B97F2152BF0B251420B8A5 /* rain.m4a in Resources */ = {isa = PBXBuildFile; fileRef = C798F70D1477294511A2F4C3 /* rain.m4a */; };
 		5E65FF84CC0F2F32F5AAD755 /* waves.m4a in Resources */ = {isa = PBXBuildFile; fileRef = A92CBD1DB13CD6CAC0ACB582 /* waves.m4a */; };
@@ -77,6 +78,7 @@
 		1E2BF634CC48BBFD5B26087E /* ScheduleSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScheduleSheet.swift; sourceTree = "<group>"; };
 		259B6303A7A65489353DE97A /* SleepSessionManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SleepSessionManager.swift; sourceTree = "<group>"; };
 		25FBE736681AC8BAFF25B66E /* AudioClipStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AudioClipStore.swift; sourceTree = "<group>"; };
+		26DD3BFCF85404508E9C9D1D /* SeasonalKit.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SeasonalKit.swift; sourceTree = "<group>"; };
 		33502BC68AF9FB2C946EA0A7 /* MotionTracker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MotionTracker.swift; sourceTree = "<group>"; };
 		38F7B8CC3218F065893AC6A6 /* MorningNoteStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MorningNoteStore.swift; sourceTree = "<group>"; };
 		3DF1963E124CE8A5FBD94C9D /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
@@ -206,6 +208,7 @@
 				7FC5F0B7CC65F6848B7AF5D3 /* PrivacyView.swift */,
 				142AFA1ACC003CC57E51FCA2 /* RecordingView.swift */,
 				1E2BF634CC48BBFD5B26087E /* ScheduleSheet.swift */,
+				26DD3BFCF85404508E9C9D1D /* SeasonalKit.swift */,
 				09D57EB69FD9B0EA326AA387 /* SettingsView.swift */,
 				D7CD76956E7DC9E09CF1091C /* SoundsView.swift */,
 				DA71CD32D273926BB915D523 /* Starfield.swift */,
@@ -363,6 +366,7 @@
 				6B2AAF29D44AB7AA05B11E7A /* ProviderClient.swift in Sources */,
 				D6E453652DA2B7EEF6E64998 /* RecordingView.swift in Sources */,
 				E64788B5C84BBD95FCF0F797 /* ScheduleSheet.swift in Sources */,
+				44B4569A09832D41F2F7E2E1 /* SeasonalKit.swift in Sources */,
 				E8D122BFB9B2146E6975A0B2 /* SettingsView.swift in Sources */,
 				9FC5BDD17D30BD166E4CBC45 /* SleepPhaseEstimator.swift in Sources */,
 				938E685BBFF7E5DF995A8703 /* SleepSession.swift in Sources */,

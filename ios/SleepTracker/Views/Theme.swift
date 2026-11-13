@@ -333,6 +333,15 @@ struct MoonButton: View {
                     .shadow(color: halo.opacity(0.45), radius: 28, y: 8)
                     .scaleEffect(1 + 0.045 * level)
                     .offset(x: -4, y: -2)
+
+                // December 24th: a sprig dangles from the horn thread and all.
+                if Season.isChristmasEve {
+                    MistleToeSprig()
+                        .frame(width: 44, height: 64)
+                        .offset(x: -39, y: -44)
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                }
             }
             .frame(width: 310, height: 300)
             .contentShape(Circle())
@@ -367,13 +376,14 @@ struct SectionLabel: View {
     }
 }
 
-// MARK: - Night window button
+// MARK: - Tab bar
 
-/// The star in the toolbar: "tonight is booked".
+/// The star chip in the toolbar: opens the Night window sheet.
 ///
 /// Unarmed it is a quiet chip that belongs to the same surface family as the
 /// cards. Armed it fills with the moon's gold and glows, because that is the
 /// state the user has to be able to read at a glance from across the room.
+/// (The pill bar carries the same state as its badge.)
 struct NightWindowButton: View {
     let isArmed: Bool
     let action: () -> Void
@@ -398,6 +408,9 @@ struct NightWindowButton: View {
             .frame(width: 34, height: 34)
             .shadow(color: isArmed ? Theme.gold.opacity(0.45) : Theme.shadow(scheme),
                     radius: isArmed ? 10 : 4, y: 2)
+            .overlay(alignment: .top) {
+                if Season.isChristmasEve { ChipSnow() }
+            }
             // 34 pt visual, 44 pt touch target — the glass capsule used to pad it.
             .frame(width: 44, height: 44)
             .contentShape(Rectangle())
@@ -406,5 +419,142 @@ struct NightWindowButton: View {
         .animation(.spring(response: 0.35, dampingFraction: 0.68), value: isArmed)
         .accessibilityLabel(isArmed ? "Night window, armed" : "Night window")
         .accessibilityHint("Choose when recording starts tonight")
+    }
+}
+
+extension AppTab {
+    var pillTitle: String {
+        switch self {
+        case .sleep: return "Sleep"
+        case .history: return "History"
+        case .sounds: return "Sounds"
+        case .settings: return "Settings"
+        }
+    }
+
+    func pillIcon(active: Bool) -> String {
+        switch self {
+        case .sleep: return active ? "moon.fill" : "moon"
+        case .history: return "clock.arrow.circlepath"
+        case .sounds: return "ear.and.waveform"
+        case .settings: return active ? "gearshape.fill" : "gearshape"
+        }
+    }
+}
+
+private let pillTabs: [AppTab] = [.sleep, .history, .sounds, .settings]
+
+/// The night's own tab bar — replacement of the stock Liquid Glass pill.
+///
+/// Still TabView underneath (`.toolbar(.hidden, for: .tabBar)`), so every tab
+/// keeps its state and InsightsRouter still reaches History. The active slot
+/// slides between the four tabs; when a night
+/// is armed a small gold star appears on the pill, and while a keyboard is up the
+/// whole bar slides out of the way, exactly like the system bar did.
+struct MoonPillBar: View {
+    @Binding var selection: AppTab
+    var isArmed: Bool
+
+    @Namespace private var highlight
+    @State private var keyboardVisible = false
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        ZStack(alignment: .topTrailing) {
+            capsule
+
+            if isArmed {
+                armedBadge
+                    .transition(.scale.combined(with: .opacity))
+            }
+        }
+        // Same disappearance the system bar has: a focused text field wins.
+        .ignoresSafeArea(.keyboard, edges: .bottom)
+        .offset(y: keyboardVisible ? 120 : 0)
+        .opacity(keyboardVisible ? 0 : 1)
+        .animation(.spring(response: 0.35, dampingFraction: 0.85), value: keyboardVisible)
+        .animation(.spring(response: 0.4, dampingFraction: 0.75), value: isArmed)
+        // InsightsRouter also sets the selection; every change slides, however it comes.
+        .animation(.spring(response: 0.38, dampingFraction: 0.8), value: selection)
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
+            keyboardVisible = true
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
+            keyboardVisible = false
+        }
+        .accessibilityElement(children: .contain)
+    }
+
+    private var idleTint: Color {
+        scheme == .dark ? Color(red: 0.612, green: 0.573, blue: 0.784)
+                        : Color(red: 0.478, green: 0.447, blue: 0.620)
+    }
+
+    private var capsule: some View {
+        HStack(spacing: 4) {
+            ForEach(pillTabs, id: \.self) { slot($0) }
+        }
+        .padding(5)
+        .background {
+            Capsule()
+                .fill(.ultraThinMaterial)
+                .overlay {
+                    Capsule().fill(scheme == .dark
+                        ? Color(red: 0.094, green: 0.078, blue: 0.204).opacity(0.55)
+                        : Color.white.opacity(0.45))
+                }
+        }
+        .overlay {
+            Capsule().strokeBorder(scheme == .dark ? Theme.violet.opacity(0.22) : Color.black.opacity(0.05),
+                                   lineWidth: 1)
+        }
+        .shadow(color: scheme == .dark ? Color.black.opacity(0.5) : Color.black.opacity(0.10),
+                radius: scheme == .dark ? 24 : 18, y: 12)
+    }
+
+    private func slot(_ tab: AppTab) -> some View {
+        let isActive = selection == tab
+        return Button {
+            withAnimation(.spring(response: 0.38, dampingFraction: 0.8)) { selection = tab }
+        } label: {
+            VStack(spacing: 3) {
+                Image(systemName: tab.pillIcon(active: isActive))
+                    .font(.system(size: 17, weight: .medium))
+                    .contentTransition(.symbolEffect(.replace))
+                Text(tab.pillTitle)
+                    .font(.system(size: 9.5, weight: .semibold, design: .rounded))
+                    .tracking(0.3)
+            }
+            .frame(maxWidth: .infinity)
+            .frame(height: 44)
+            .foregroundStyle(isActive ? Theme.cream : idleTint)
+            .background {
+                if isActive {
+                    RoundedRectangle(cornerRadius: 19, style: .continuous)
+                        .fill(Theme.accent)
+                        .shadow(color: Theme.indigo.opacity(0.45), radius: 10, y: 5)
+                        .matchedGeometryEffect(id: "activeSlot", in: highlight)
+                }
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(tab.pillTitle)
+        .accessibilityAddTraits(isActive ? [.isSelected] : [])
+    }
+
+    /// The armed state lives on the bar: this is the first thing you glance at
+    /// before putting the phone down.
+    private var armedBadge: some View {
+        ZStack {
+            RoundedRectangle(cornerRadius: 7, style: .continuous)
+                .fill(Theme.goldGradient)
+            Image(systemName: "star.fill")
+                .font(.system(size: 11, weight: .bold))
+                .foregroundStyle(Theme.onGold)
+        }
+        .frame(width: 22, height: 22)
+        .shadow(color: Theme.gold.opacity(0.5), radius: 8, y: 2)
+        .offset(x: 5, y: -6)
     }
 }
