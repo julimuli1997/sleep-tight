@@ -40,6 +40,21 @@ struct InsightsContent: View {
     /// without the flag.
     @State private var probeApplied = false
 
+    /// The score pill's state. `.pending` is "a chart load is in flight", `.running` is
+    /// "the night this chart was prepared from had no end yet", and `.ready(nil)` is a
+    /// finished night with nothing honest to report. Finished-ness is read from this
+    /// snapshot and never from the live session: the chart's own `endedAt` falls back to
+    /// the last motion sample (never nil, so it cannot gate anything), and a live read of
+    /// `session.endedAt` turns into a date the moment recording stops — one render after
+    /// this state was resolved from a night that was still running.
+    @State private var scoreState: ScoreState = .pending
+
+    private enum ScoreState: Equatable {
+        case pending
+        case running
+        case ready(Int?)
+    }
+
     @StateObject private var playback = ClipPlaybackController()
 
     @Environment(\.colorScheme) private var scheme
@@ -60,6 +75,16 @@ struct InsightsContent: View {
     private var selected: SleepSession? {
         guard let selectedSessionID else { return nights.first }
         return nights.first { $0.id == selectedSessionID } ?? nights.first
+    }
+
+    /// True while the chart on screen was prepared from a night that has since been
+    /// stopped. Nothing else re-prepares it: a running night resolves to `.running`, so
+    /// the pill cannot appear until this reload happens, and the reload turns the state
+    /// into `.ready`, which makes the condition false again — one reload, no loop.
+    private var waitingForEnd: Bool {
+        guard case .running = scoreState else { return false }
+        guard let chart, let selected, chart.sessionID == selected.id else { return false }
+        return selected.endedAt != nil
     }
 
     private var nightStart: Date { chart?.startedAt ?? selected?.startedAt ?? Date() }
@@ -110,11 +135,16 @@ struct InsightsContent: View {
 
         .onAppear {
         if chart == nil { load(sessionID: selected?.id, resetWindow: true) }
+        else if waitingForEnd { load(sessionID: selected?.id, resetWindow: false) }
         applyRouterFocus()
         }
         .onChange(of: sessionManager.savedSessions.count) { _, _ in
         // A night that just finished becomes selectable without reopening the tab.
         if chart == nil, let first = nights.first { load(sessionID: first.id, resetWindow: true) }
+        // Stopping happens on the Sleep tab, so the graph keeps the live night's chart
+        // until it is asked again — and a chart prepared from a running night can never
+        // carry a score. This is the ask.
+        else if waitingForEnd { load(sessionID: selected?.id, resetWindow: false) }
         }
         .onChange(of: router.request) { _, _ in applyRouterFocus() }
         .onChange(of: sessionManager.analyzingSessionID) { _, running in
@@ -236,8 +266,12 @@ struct InsightsContent: View {
 
     // MARK: - Chart
 
-    private func chartCard(_ data: NightChartData) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
+    /// The card's honesty line: "Estimated hypnogram" (it is an estimate), the
+    /// confidence behind it, and — when the night is finished — the verdict that adds up
+    /// to. Everything but the pill's line is identical in both children; with no pill to
+    /// place the two are the same view.
+    private func chartHeader(_ data: NightChartData, pillBelowMeta: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
             HStack(alignment: .firstTextBaseline) {
                 Label("Estimated hypnogram", systemImage: "waveform.path.ecg")
                     .font(.system(.subheadline, design: .rounded).weight(.semibold))
@@ -245,6 +279,64 @@ struct InsightsContent: View {
                 Text("\(Int((data.summary.averageConfidence * 100).rounded()))% confidence")
                     .font(.caption2)
                     .foregroundStyle(.secondary)
+                if !pillBelowMeta, case .ready(let value) = scoreState {
+                    scorePill(for: value)
+                }
+            }
+
+            if pillBelowMeta, case .ready(let value) = scoreState {
+                scorePill(for: value)
+            }
+        }
+    }
+
+    /// The score pill: number + verdict word in the band's colour, with the absence state
+    /// sharing the slot and the capsule. The view pairs word and colour and derives
+    /// neither — `SleepScore` owns both, here as on the analysis card.
+    ///
+    /// `.pending` and `.running` render nothing at all: a chart still preparing has not
+    /// been asked, and a live night is not a night yet. Only `.ready` renders, and only
+    /// `.ready(nil)` renders the neutral pill.
+    @ViewBuilder
+    private func scorePill(for score: Int?) -> some View {
+        let band = score.map(SleepScore.band(for:))
+        StatusPill(
+            text: score.map { "\($0) · \(SleepScore.band(for: $0).verdictWord)" } ?? "— · No score yet",
+            color: band.map(color(for:)) ?? .secondary,
+            monospacedDigits: true
+        )
+        .layoutPriority(1)
+        // One element, one sentence — the number and the word read as a verdict, not as
+        // "seven" "eight" "Good".
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(
+            score.map { "Sleep quality: \($0). \(SleepScore.band(for: $0).verdictWord)." }
+                ?? "Sleep quality: no score yet."
+        )
+    }
+
+    /// Verdict colour — the second encoding behind the word, same pattern as the
+    /// hypnogram. Excellent and Good share mint on purpose; absence is secondary,
+    /// because "no data" is not "slept badly".
+    private func color(for band: SleepScore.Band) -> Color {
+        switch band {
+        case .excellent, .good: return Theme.mint
+        case .fair: return Theme.goldInk
+        case .low: return Theme.coral
+        }
+    }
+
+    private func chartCard(_ data: NightChartData) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            // One placement rule, no state-based branch: the verdict trails the meta
+            // while the row can hold it and takes its own line — same capsule, same
+            // tokens, same strings — when it cannot. On this card that second line is
+            // the shipped layout at 375/390-pt widths for a scored night and for
+            // "— · No score yet" at every supported width (contract §A: 333.4 pt scored,
+            // 369.0 pt scoreless, against 311–366 pt columns).
+            ViewThatFits(in: .horizontal) {
+                chartHeader(data, pillBelowMeta: false)
+                chartHeader(data, pillBelowMeta: true)
             }
 
             if data.summary.coveredSeconds == 0 {
@@ -710,6 +802,9 @@ struct InsightsContent: View {
 
         selectedSessionID = session.id
         isLoading = true
+        // After the guard on purpose: an id that resolves to nothing must leave the
+        // rendered chart and its pill untouched rather than blank them on the way out.
+        scoreState = .pending
         loadError = nil
         selfReport = MorningNoteStore.note(for: session.id)
         stored = AnalysisStore.load(for: session.id)
@@ -721,8 +816,21 @@ struct InsightsContent: View {
         Task.detached(priority: .userInitiated) {
             // 28 000 samples: bucketing is cheap but it is not a view update.
             let prepared = InsightsStore.chartData(for: session, selfReport: report)
+            // Scored from the very summary the plot is drawn from, so identity with the
+            // chart is structural rather than inferred through a cache read — and no path
+            // on this screen can run the estimator a second time. A night with no end has
+            // no score at all, which is `.running`, not `.ready(nil)`.
+            let score = SleepScore.score(
+                SleepScore.Input(
+                    startedAt: session.startedAt,
+                    endedAt: session.endedAt,
+                    summary: prepared.summary
+                )
+            )
+            let resolved: ScoreState = session.endedAt == nil ? .running : .ready(score)
             await MainActor.run {
                 chart = prepared
+                scoreState = resolved
                 isLoading = false
                 if resetWindow {
                     fitWholeNight(prepared)
