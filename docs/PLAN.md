@@ -130,7 +130,7 @@ palette tokens.
 | DST transition inside a night | duration follows **absolute** elapsed time (fall-back 23:00→08:00 CET = 9 h scored, not 8). Harness builds both dates via UTC offsets, never via wall-clock subtraction |
 | Non-finite input (NaN/∞ in durations, fractions, coverage) | offending component excluded; if none survive → `nil`; never a NaN score |
 | Output range | always `Int` in `0…100` after clamp; band lookup is total over `0…100` |
-| Nil score rendered | `—` + "No score yet", track-only ring; the string "0" never appears, coral never used for absence (contract) |
+| Nil score rendered | `—` + "No score yet" as the neutral grey `StatusPill`, **no ring** — V3 has no ring in any state; the mockup's ringed no-score panel was V1's shape and does not ship (contract `7e044a8` is the rendering authority). The string "0" never appears, coral never used for absence |
 
 ## 7. Files & integration
 
@@ -157,13 +157,17 @@ The contract fixes everything except the element's shape on the analysis card:
 - **V2** — 84 pt ring on its own row, "Sleep quality / <verdict>" (most presence)
 - **V3** — verdict pill in the existing header (lightest touch)
 
-**Planner's recommendation: V2.** The score is the app's headline metric; a
-header pill undersells it, and V1's number fights the icon slot. V2 is one row —
-the risk delta over V1 is trivial within this branch's scope. If the 48-hour
-provisioning window (profile expires 15.11.) squeezes the merge, fall back to V1.
+**Decision (2026-11-13): V3 — picked by @user.** The verdict pill in the
+existing header ships; the planner's round-1 recommendation (V2, recorded in
+git history) is superseded: V3 is the cheapest shape satisfying the standing
+scope directive, and it landed inside the provisioning window. Normative rendering spec: contract commit
+`7e044a8` ("V3 gate spec"), adopted by §6 and §9 — including the criteria that
+the score resolves **once** per card appearance (`.task`/`onAppear` into
+`@State`, `body` never calls the estimator) and that History call sites of
+`StatusPill` stay byte-identical (`monospacedDigits` defaults off).
 
-The logic lane (§4, §7 harness) does **not** wait on this pick — both rendered
-states are shape-independent. **@user: one word — V1, V2 or V3.**
+The logic lane (§4, §7 harness) did not wait on the pick — both rendered states
+are shape-independent.
 
 ## 9. Acceptance criteria (each individually checkable — QC gate input)
 
@@ -177,8 +181,9 @@ states are shape-independent. **@user: one word — V1, V2 or V3.**
 - [ ] `SleepScore.swift` compiles under `swiftc -parse-as-library` with no SwiftUI/CoreMotion import (harness itself proves this).
 
 **UI lane (adopted verbatim from the design contract):**
-- [ ] Score renders **only** from `SleepScore`'s output; Views contain no scoring math (grep-verifiable: no arithmetic on phase data in Views).
-- [ ] Nil score renders `—` + "No score yet"; the string "0" never appears for a scoreless night in any state.
+- [ ] Score renders **only** from `SleepScore`'s output; this branch's diff adds no scoring math to Views — grep the **diff** (`git diff feat/hardening-and-cleanup..HEAD -- ios/SleepTracker/Views/` for `coveredSeconds`/`fraction(`) or scope to `RecordingView.swift`; pre-existing chart rendering in `InsightsView.swift` / `HypnogramChart.swift` legitimately reads those and is out of scope.
+- [ ] Nil score renders the neutral `— · No score yet` pill (no ring — V3); the string "0" never appears for a scoreless night in any state; running/analysing nights render no pill at all.
+- [ ] Score resolves once per card appearance via `.task`/`onAppear` into `@State`; `body` never triggers the estimator (call-site read — criterion adopted from contract §V3).
 - [ ] Verdict word + colour follow the band table; word and colour never disagree; unknown bands fall back to secondary styling, not coral.
 - [ ] VoiceOver labels match the contract strings ("Sleep quality: 78. Good." / "Sleep quality: no score yet."); Dynamic Type up to AX5 keeps the element readable without clipping.
 - [ ] The analysis card's other content (title, meta, Analyze button, error row) is unchanged; no other screen element is modified.
@@ -197,6 +202,12 @@ states are shape-independent. **@user: one word — V1, V2 or V3.**
    harnesses + score + build + symbols), then merge to `main`, then
    `ios.sh device`. Note the provisioning profile expires **15.11.** — merge and
    device-install the same day.
+   **Merge scope (round 2, verified 2026-11-13):** `feat/sleep-score` is 20
+   commits ahead of `main` — the 7 from `feat/hardening-and-cleanup` ship with
+   it. The gate must explicitly clear hardening for `main` (QC's 5/5 + build +
+   symbols baseline on `7184b6b` suggests it stands); if it doesn't, merge
+   `feat/sleep-score` → `feat/hardening-and-cleanup` instead and let hardening
+   reach `main` on its own gate. The merge is a decision, not an accident.
 4. Branch hygiene: everything lands on `feat/sleep-score`; `design/sleep-score`
    is retired (its commit is cherry-picked here as `dafc1ed`).
 
