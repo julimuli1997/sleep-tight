@@ -78,10 +78,7 @@ final class SleepSessionManager: ObservableObject {
     private var sessionsLoaded = false
 
     private var storageDir: URL {
-        let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
-        let dir = docs.appendingPathComponent("SleepSessions")
-        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        return dir
+        AppPaths.ensure(AppPaths.sessions)
     }
 
     init() {
@@ -409,7 +406,15 @@ final class SleepSessionManager: ObservableObject {
         microphoneDenied = AVAudioApplication.shared.recordPermission == .denied
     }
 
+    /// Stops the night. Idempotent: a second call does nothing.
+    ///
+    /// It has to be, because two callers exist (the moon and the alarm dismissal) and
+    /// the work is asynchronous. The guard is on `state`, not on a flag, so there is
+    /// still exactly one source of truth. Before it, a second call re-inserted the same
+    /// night at index 0 — a duplicate with no events, because the continuous file was
+    /// already gone and every clip export failed.
     func stopSession() {
+        guard isRecording, var session = currentSession else { return }
         // Stop always disarms: states are exclusive, so a leftover timer after a
         // manual stop cannot start a second capture at 01:00.
         if let handle = armingHandle { scheduler.cancel(handle) }
@@ -419,22 +424,23 @@ final class SleepSessionManager: ObservableObject {
         ArmSafetyNet.shared.cancel()
         UserDefaults.standard.removeObject(forKey: ArmingSettings.pendingDeadlineKey)
 
-        let (continuousURL, events) = detector.stopRecording()
+        let (continuousURL, events, captureStart) = detector.stopRecording()
         let motionSamples = motionTracker.stopTracking()
-        guard var session = currentSession else { return }
         session.endedAt = Date()
         session.status = "recorded"
         session.motionSamples = motionSamples.map { s in
             MotionSampleData(timestamp: s.timestamp, accX: s.accX, accY: s.accY, accZ: s.accZ)
         }
+        let stoppedID = session.id
         Task {
-            if let continuousURL = continuousURL, !events.isEmpty {
+            if let continuousURL, !events.isEmpty, let captureStart {
                 // Extract into tmp, then adopt into managed storage (Application
                 // Support, excluded from backup). tmp is purgeable and clipURL is
                 // persisted, so a clip that stays there becomes a dangling URL.
                 let extracted = await detector.extractClips(
                     from: continuousURL,
                     events: events,
+                    sessionStart: captureStart,
                     outputDir: FileManager.default.temporaryDirectory
                 )
                 session.events = extracted.map { event in
@@ -447,9 +453,16 @@ final class SleepSessionManager: ObservableObject {
                 }
             }
             session.status = "recorded"
-            currentSession = session
-            savedSessions.insert(session, at: 0)
+            // Insert, never re-insert: a night that is already stored keeps its place.
+            if !savedSessions.contains(where: { $0.id == stoppedID }) {
+                savedSessions.insert(session, at: 0)
+            }
             saveSessions()
+            // Only adopt the stopped copy when this is still the night on screen. A new
+            // recording can start while the clips are being extracted (tap stop, tap the
+            // moon), and assigning unconditionally put the *finished* night back into
+            // `currentSession` — the next stop then wrote `endedAt` onto the wrong one.
+            if currentSession?.id == stoppedID { currentSession = session }
             if let url = continuousURL { try? FileManager.default.removeItem(at: url) }
 
             // Local enrichment now, while the audio still exists: acoustic metrics and
@@ -460,10 +473,10 @@ final class SleepSessionManager: ObservableObject {
                 policy: .default,
                 transcriber: SpeechTranscriber.shared
             )
-            currentSession = enriched
             if let index = savedSessions.firstIndex(where: { $0.id == enriched.id }) {
                 savedSessions[index] = enriched
             }
+            if currentSession?.id == stoppedID { currentSession = enriched }
             saveSessions()
         }
     }
@@ -493,21 +506,35 @@ final class SleepSessionManager: ObservableObject {
         }
     }
 
-    private func saveSessions() {
+    /// Writes the whole list, atomically, and reports failure.
+    ///
+    /// The report is the point. `try?` used to swallow both the encode and the write,
+    /// so a full disk dropped a night at the next launch while the UI had already said
+    /// "saved" — the same silent loss the decode path refuses to allow one method
+    /// above. `storageError` is published, so the UI says it out loud.
+    @discardableResult
+    private func saveSessions() -> Bool {
         // A process that never managed to read the file must not write over it. The
         // only writer that may legitimately store an empty list is one that loaded the
         // file (and then deleted its last night).
         guard sessionsLoaded else {
             log.error("refusing to save sessions: the file was never read successfully")
-            return
+            return false
         }
         let fileURL = storageDir.appendingPathComponent("sessions.json")
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .iso8601
-        if let data = try? encoder.encode(savedSessions) {
+        do {
+            let data = try encoder.encode(savedSessions)
             // Atomic: a crash mid-write would otherwise leave truncated JSON, and
             // the next launch would silently drop every saved session.
-            try? data.write(to: fileURL, options: .atomic)
+            try data.write(to: fileURL, options: .atomic)
+            storageError = nil
+            return true
+        } catch {
+            log.error("sessions.json could not be written: \(error.localizedDescription, privacy: .public)")
+            storageError = "This night could not be written to disk. It is still here until the app quits — check free space and try again."
+            return false
         }
     }
 

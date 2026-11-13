@@ -231,12 +231,17 @@ final class AudioEventDetector: NSObject, ObservableObject {
 
     /// Collects ambient samples for the first `calibrationDuration` seconds, then
     /// fixes the gate at the measured floor plus the margin.
+    ///
+    /// No `DispatchQueue.main.async` around the published writes: this class is
+    /// `@MainActor` and the timer calls it synchronously on the main run loop
+    /// (`MainActor.assumeIsolated`, see `startLevelTimer`). The hops only delayed every
+    /// published value by a tick — and reordered it against the writes that followed.
     private func calibrate(level: Float, now: Date) {
         guard let start = sessionStartTime else { return }
         calibrationSamples.append(level)
         let remaining = calibrationDuration - now.timeIntervalSince(start)
         if remaining > 0 {
-            DispatchQueue.main.async { self.calibrationSecondsRemaining = Int(remaining.rounded(.up)) }
+            calibrationSecondsRemaining = Int(remaining.rounded(.up))
             return
         }
         calibrationSecondsRemaining = 0
@@ -248,13 +253,20 @@ final class AudioEventDetector: NSObject, ObservableObject {
         let gate = estimator.gate(forFloor: floor, marginDb: gateMarginDb)
         calibrationSamples = []
         calibratedGate = gate
-        DispatchQueue.main.async {
-            self.noiseFloorDb = floor
-            self.activeThreshold = gate
-        }
+        noiseFloorDb = floor
+        activeThreshold = gate
     }
 
-    func stopRecording() -> (URL?, [DetectedEvent]) {
+    /// Stops capture and hands back three things that must stay together: the
+    /// continuous file, the events that were closed, and **the moment the file
+    /// starts** — the origin every clip offset has to be measured from.
+    ///
+    /// The file and the event list are cleared on the way out. Before this, a second
+    /// caller received the same stale URL and re-extracted clips from a file the first
+    /// caller had already deleted; every export failed and the night was stored a
+    /// second time with zero events. `SleepSessionManager.stopSession` is guarded too,
+    /// but a method that hands back state it no longer owns is the deeper bug.
+    func stopRecording() -> (url: URL?, events: [DetectedEvent], sessionStart: Date?) {
         levelTimer?.invalidate()
         levelTimer = nil
         recorder?.stop()
@@ -264,7 +276,7 @@ final class AudioEventDetector: NSObject, ObservableObject {
             if economy.keepsEvent(duration: duration) {
                 detectedEvents.append(DetectedEvent(startTime: eventStart, endTime: lastSound, peakLevel: peakLevelDuringEvent, eventType: classifyEvent(duration: duration, peakLevel: peakLevelDuringEvent)))
                 lastEventEnd = lastSound
-                DispatchQueue.main.async { self.detectedEventCount += 1 }
+                detectedEventCount += 1
             }
         }
         eventStartTime = nil
@@ -272,7 +284,10 @@ final class AudioEventDetector: NSObject, ObservableObject {
         isRecording = false
         calibrationSamples = []
         calibrationSecondsRemaining = 0
-        return (continuousFileURL, detectedEvents)
+        let closed = (url: continuousFileURL, events: detectedEvents, sessionStart: sessionStartTime)
+        continuousFileURL = nil
+        detectedEvents = []
+        return closed
     }
 
     private func checkLevel() {
@@ -284,7 +299,7 @@ final class AudioEventDetector: NSObject, ObservableObject {
         let level = recorder.averagePower(forChannel: 0)
         let peak = recorder.peakPower(forChannel: 0)
         let now = Date()
-        DispatchQueue.main.async { self.currentLevel = level }
+        currentLevel = level
         if adaptiveGate, calibratedGate == nil {
             calibrate(level: level, now: now)
         }
@@ -306,7 +321,7 @@ final class AudioEventDetector: NSObject, ObservableObject {
                 case .blockedByCap:
                     if !didLogEventCap {
                         didLogEventCap = true
-                        DispatchQueue.main.async { self.eventLimitReached = true }
+                        eventLimitReached = true
                         log.notice("event cap of \(self.economy.maximumEvents, privacy: .public) reached — still recording, no further events")
                     }
                     return
@@ -324,10 +339,8 @@ final class AudioEventDetector: NSObject, ObservableObject {
                         let event = DetectedEvent(startTime: eventStart, endTime: lastSound, peakLevel: peakLevelDuringEvent, eventType: classifyEvent(duration: eventDuration, peakLevel: peakLevelDuringEvent))
                         detectedEvents.append(event)
                         lastEventEnd = lastSound
-                        DispatchQueue.main.async {
-                            self.detectedEventCount += 1
-                            self.lastEventType = event.eventType
-                        }
+                        detectedEventCount += 1
+                        lastEventType = event.eventType
                     }
                     eventStartTime = nil
                     lastSoundTime = nil
@@ -342,12 +355,35 @@ final class AudioEventDetector: NSObject, ObservableObject {
         else { return "noise" }
     }
 
-    func extractClips(from continuousURL: URL, events: [DetectedEvent], outputDir: URL) async -> [AudioEvent] {
+    /// Slices a 30 s window around every event out of the continuous file.
+    ///
+    /// - Parameter sessionStart: when the *file* begins, passed in rather than read
+    ///   from `sessionStartTime`. A new night can start while this runs, and reading
+    ///   the property then shifted every offset of the night being extracted.
+    func extractClips(
+        from continuousURL: URL,
+        events: [DetectedEvent],
+        sessionStart: Date,
+        outputDir: URL
+    ) async -> [AudioEvent] {
         let asset = AVAsset(url: continuousURL)
+        // Clamp against the real file: the last event of a night ends at EOF, so
+        // `+ clipDuration / 2` asked for a range past the end and that export failed.
+        // The duration is loaded rather than read from the deprecated property.
+        let assetSeconds = (try? await asset.load(.duration))?.seconds ?? .nan
         var audioEvents: [AudioEvent] = []
         for event in events {
-            let clipStart = max(0, event.startTime.timeIntervalSince(sessionStartTime!) - clipDuration / 2)
-            let clipEnd = min(clipStart + clipDuration, event.endTime.timeIntervalSince(sessionStartTime!) + clipDuration / 2)
+            let offsetStart = event.startTime.timeIntervalSince(sessionStart)
+            let offsetEnd = event.endTime.timeIntervalSince(sessionStart)
+            let clipStart = max(0, offsetStart - clipDuration / 2)
+            var clipEnd = min(clipStart + clipDuration, offsetEnd + clipDuration / 2)
+            if assetSeconds.isFinite, assetSeconds > 0 {
+                clipEnd = min(clipEnd, assetSeconds)
+            }
+            guard clipEnd > clipStart else {
+                log.error("clip window empty for \(event.startTime, privacy: .public) — skipped")
+                continue
+            }
             let startCM = CMTime(seconds: clipStart, preferredTimescale: 600)
             let durationCM = CMTime(seconds: clipEnd - clipStart, preferredTimescale: 600)
             let range = CMTimeRange(start: startCM, duration: durationCM)
