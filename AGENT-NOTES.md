@@ -21,6 +21,15 @@ same time. Read this before starting work; append a line when you stop.
 
 ## Entries
 
+- 2026-11-16 — **dev-jobs session**. Baseline for the storage slice, measured with
+  `scripts/measure-storage-cost.swift` on this Mac (Apple M4, 16 GB, macOS 27.2.1
+  sim toolchain): 200 nights × 24 k samples × 45 events → **562 MB**,
+  encode **20.3 s**, one save (encode+write, whole list) **19.8 s**, launch
+  (read+decode) **19.4 s**, encode **without** motion **55 ms** (2.3 MB).
+  Motion samples are **99.6 %** of the file. QC's earlier 577/369 ms came from a
+  much smaller fixture; do not compare the two without the fixture size.
+  **Numbers are machine-dependent — re-run, don't quote.**
+
 - 2026-11-16 — **dev-jobs session**. Round 5 on `feat/score-on-graph` @ `d66e0a1`:
   `TransportPolicy` (https or loopback = protected; `*.local` is not loopback),
   credential withheld at both `setValue` sites, session-data body refused before it
