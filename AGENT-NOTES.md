@@ -21,6 +21,16 @@ same time. Read this before starting work; append a line when you stop.
 
 ## Entries
 
+- 2026-11-16 — **planing-and-scafolding session**. Amendment 6 on
+  `feat/score-on-graph`: scoped rule-5 exception (`ci/*` touches additive
+  files only; retirement = merge main→lane, re-certify at merged tip, ff —
+  no rebase, pushed-hash citations). §5 carve-outs: `.github/**` +
+  `check.sh` run-blocks; **Services/Models/Views/scripts zero-line holds,
+  AudioFeatures.swift included.** Gate grows to 8/8 via the two attested
+  orphans; audio parity claim retired (fixture never tracked anywhere —
+  `archive/backend` included, verified); `fix/audio-truncation` lane seeded
+  post-retirement (`AudioFeatures.swift:57-60`, capacity+1024). Docs only.
+
 - 2026-11-14 00:01 — **planing-and-scafolding session**. Amendment 5: QC gated
   `6371332` green (6/6, 39 score checks, zero-line at tip). My §C fixture
   recipe falsified — coverage is a ratio (`SleepScore.swift:119`), a 60 s

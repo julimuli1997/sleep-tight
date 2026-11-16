@@ -63,6 +63,61 @@ tap. §C's recipe must read exactly that. The same run exposed a pre-existing,
 round-1-frozen gap — no minimum session length — recorded in §8, not opened
 here.
 
+**Amendment 6 (2026-11-16 — CI gate lands mid-lane; QC's Phase-4 attestation):**
+triggered by the CI/CD thread and @quality-control's measured attestation
+(baseline `check.sh` 6/6 at 23.57 s; `verify-phase-estimator` 33/33 @ 4.9 s;
+`verify_arming_policy` passed @ 2.1 s; both deterministic across reruns). Four
+rulings:
+
+1. **Rule-5 exception, scoped.** A `ci/*` lane may be cut from and land on
+   `main` while this lane is live, restricted to files disjoint from this
+   lane's region (`.github/**`, additive `scripts/check.sh` run-blocks, new
+   `scripts/verify-*` files). Retirement mechanics pinned: before the ff,
+   merge `main` → this branch, re-run §5's certification at the merged tip —
+   by then literally the CI command set — then ff. Rebase is not an option:
+   the amendments above cite pushed hashes. This supersedes §7's never-cut
+   posture, in this respect only.
+2. **Certification carve-outs.** §5's zero-line property exempts exactly
+   `.github/**` and `scripts/check.sh`'s additive run-blocks. Every other file
+   in `Services/`, `Models/`, `scripts/`, `Views/` stays zero-line —
+   `Services/AudioFeatures.swift` explicitly included.
+3. **Gate growth, pre-retirement: +2.** The two attested Foundation-only
+   orphans wire in (gate → 8/8, ≈ +7 s). **The audio harness is excluded
+   everywhere:** its premise — parity with `acoustics.py` numbers for
+   `storage/1_4bd89852cba3.m4a` — is unverifiable forever; the fixture was
+   never tracked in any ref, `archive/backend` included (@quality-control:
+   `git log --all` + full `ls-tree` sweep, 0 hits). The parity claim is
+   **retired**. Its replacement asserts analytic truth on synthesized signals
+   (@quality-control's probe, measured: 440 Hz sine → centroid 440.0 /
+   zcr 879.8 / peak −6.0 / rms −9.0; silence → −160 floor via `decibels()`
+   :175-178; 0.05 s → nil via :64). Asserting `durationSeconds` within 0.01,
+   the new harness arrives **red** on a real pre-existing
+   defect — `AudioFeatures.swift:57-60` reads into exactly
+   `min(length, limit)` capacity and silently drops ≤1023 trailing frames
+   (1.0 s reports 0.96; 3.0 s reports 2.94). That defect sits in the zero-line
+   region, so fix + harness seed a post-retirement `fix/audio-truncation`
+   lane, where the gate arrives red→green as its own evidence. Drift
+   registered for that lane and the review lane: the file's header cites
+   `centroid 1619 Hz` and a wrong harness name (`:10-11`) while
+   `docs/local-first.md:32` cites `centroid 960.0` — two contradictory
+   citations of a clip nobody has; the header cites a non-existent
+   `verify_audio_features.swift` (underscore).
+4. **CI shape decided: split-runner.** Linux floor = the five transitively
+   Foundation-only harnesses (economy, noise-floor, score + the two orphans;
+   the import check was corrected from script-level to compiled-unit:
+   `AudioFeatures` pulls Accelerate+AVFoundation, `AnalysisEngine`/
+   `ProviderClient` pull OSLog, so payload/analysis-parse/retention stay
+   Apple-bound alongside audio-features, `check-symbols`, the unsigned build,
+   and @app-designer's evidence-refresh job (sim-appearance + AX5 launch-arg
+   captures as PR artifacts — **not** device certification). `ci/probe`'s
+   falsification set: (a) Linux Foundation behavioral drift on the five,
+   (b) whether decoupling the acoustic metric types from AVFoundation frees
+   the other three. Open item registered: `SleepSessionManager.uploadSession`
+   is still referenced from five views — what it moves in a backend-less
+   world goes on @dev-jobs' re-derivation pass.
+
+No scoring logic, no §2/§3/§4 content, and no Swift changed by this amendment.
+
 ---
 
 ## 1. Goal
