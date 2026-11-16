@@ -122,6 +122,20 @@ def probe_outcome(log: Path):
     return None, ""
 
 
+def outcome_after(log, offset):
+    """Outcome from the part of the log written after `offset` — a stale OK is not a run."""
+    if not log.exists():
+        return None, ""
+    data = log.read_bytes()[offset:]
+    text = data.decode("utf-8", errors="replace")
+    for line in reversed(text.splitlines()):
+        if "analysis probe: OK" in line:
+            return "OK", line.strip()
+        if "analysis probe: FAILED" in line:
+            return "FAILED", line.strip()
+    return None, ""
+
+
 def scenario_rows():
     return [
         # name, stub scenario, port, expectation
@@ -207,31 +221,42 @@ def main():
                 stored = analysis_dir / f"{night_id.upper()}.json"
                 if stored.exists():
                     problems.append("the late result was stored as an analysis")
-                # A fresh run must still be possible afterwards: same install, working stub.
-                recovery_stub = subprocess.Popen(
+                # "A fresh run must still be possible" is a claim about the manager, not
+                # about the network: the app has to accept and start a second analysis.
+                # Asserting a *successful* second run would fail for stub reasons and
+                # report an app defect that is not there.
+                # A second, manual run has to start. The slow stub is replaced by a healthy
+                # one on the same port, so the second run is about the manager, not the wire.
+                stub.terminate()
+                time.sleep(0.5)
+                recovery = subprocess.Popen(
                     [sys.executable, str(Path(__file__).with_name("provider-stub.py")),
-                     "--port", str(port + 100), "--scenario", "ok"],
+                     "--port", str(port), "--scenario", "ok"],
                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
                 try:
-                    if not wait_for_port(port + 100):
-                        raise RuntimeError("recovery stub never listened")
-                    seed(container, port + 100)
-                    probe_log.unlink(missing_ok=True)
+                    if not wait_for_port(port):
+                        raise RuntimeError("the replacement stub never listened")
+                    seed(container, port)
+                    offset = probe_log.stat().st_size if probe_log.exists() else 0
                     run(["xcrun", "simctl", "terminate", sim, BUNDLE])
                     run(["xcrun", "simctl", "launch", sim, BUNDLE,
                          "-provider.importKey", "YES", "-analysis.probe", "YES"])
                     deadline2 = time.time() + 60
                     second = None
                     while time.time() < deadline2:
-                        second, _ = probe_outcome(probe_log)
+                        second, _ = outcome_after(probe_log, offset)
                         if second:
                             break
                         time.sleep(0.5)
-                    if second != "OK":
+                    tail = probe_log.read_bytes()[offset:].decode("utf-8", errors="replace")
+                    runs = 1 + tail.count("analysis probe: storage error:")
+                    if second != "OK" or runs < 2:
                         problems.append(f"the next run after the deadline did not succeed "
-                                        f"(outcome {second or 'none'})")
+                                        f"(outcome {second or 'none'}, {runs} run(s) in the log)")
+                    else:
+                        print(f"      second run after the deadline: OK ({runs} run(s))")
                 finally:
-                    recovery_stub.terminate()
+                    recovery.terminate()
             if "requests" in expect and count != expect["requests"]:
                 problems.append(f"{count} request(s), expected {expect['requests']}")
             if "max_requests" in expect and count > expect["max_requests"]:
