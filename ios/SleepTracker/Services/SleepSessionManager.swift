@@ -577,16 +577,31 @@ final class SleepSessionManager: ObservableObject {
             )
         )
         guard report.isComplete else {
-            storageError = "This night could not be deleted completely. It is still listed — try again."
+            // Not "nothing was lost": an incomplete purge may already have removed the
+            // clip and left only the analysis. Say what is certainly true — the night is
+            // still listed and the swipe can be repeated.
+            storageError = "Couldn't delete this night. It is still listed — swipe again."
             log.error("delete incomplete for \(session.id.uuidString.prefix(8), privacy: .public): \(report.failed.map(\.name).joined(separator: ", "), privacy: .public)")
             return report
         }
+        let index = savedSessions.firstIndex { $0.id == session.id }
         savedSessions.removeAll { $0.id == session.id }
+        // Files first, record second — and if the record cannot be written, put it back.
+        // The failure this closes: memory said "no nights", disk still held the night, and
+        // the next launch resurrected it still flagged `analyzedAt`, next to an
+        // `Analysis/` file that no longer existed. An "Analysed" night with no analysis is
+        // exactly the lie this method exists to remove, one level up — and a memory/disk
+        // split is how it got there.
+        guard saveSessions() else {
+            if let index { savedSessions.insert(session, at: min(index, savedSessions.count)) }
+            storageError = "This night's audio and analysis are deleted, but the list couldn't be updated. Swipe again."
+            log.error("deleted files of \(session.id.uuidString.prefix(8), privacy: .public) but not the record")
+            return report
+        }
         // Derived data goes with the night: a deleted night must not leave a readable
         // chart, a cached estimate or a morning note behind.
         InsightsStore.delete(for: session.id)
         MorningNoteStore.delete(for: session.id)
-        saveSessions()
         log.notice("deleted night \(session.id.uuidString.prefix(8), privacy: .public), \(report.removed.count, privacy: .public) files removed")
         return report
     }

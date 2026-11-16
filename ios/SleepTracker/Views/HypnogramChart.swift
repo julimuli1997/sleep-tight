@@ -72,8 +72,13 @@ Chart {
                     .foregroundStyle(Color.secondary.opacity(0.18))
                 AxisValueLabel {
                     if let level = value.as(Double.self) {
+                        // Fixed size on purpose: the plot is one
+                        // `accessibilityElement(children: .ignore)` with a spoken summary,
+                        // so these tick labels are never read aloud — they are chrome in a
+                        // 290 pt frame that does not grow. At `.caption2` they scaled ~3×
+                        // at AX5 and collided inside a plot whose height never moved.
                         Text(axisLabel(level))
-                            .font(.caption2)
+                            .font(.system(size: 11))
                             .foregroundStyle(.secondary)
                     }
                 }

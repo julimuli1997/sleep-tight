@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 /// Nights and their graph, in one tab.
 ///
@@ -45,8 +46,28 @@ struct HistoryView: View {
                             .listRowInsets(EdgeInsets(top: 6, leading: 20, bottom: 6, trailing: 20))
                         }
                         .onDelete { indexSet in
-                            for index in indexSet {
-                                sessionManager.deleteSession(sessionManager.savedSessions[index])
+                            // Resolve the rows first: every delete removes an element, so
+                            // reading `savedSessions[index]` inside the loop deletes the
+                            // wrong night as soon as two are selected in one swipe.
+                            let doomed = indexSet.compactMap { index in
+                                sessionManager.savedSessions.indices.contains(index)
+                                    ? sessionManager.savedSessions[index] : nil
+                            }
+                            var failed = false
+                            for session in doomed {
+                                sessionManager.deleteSession(session)
+                                // Still in the list means the swipe did not take — the
+                                // same test for an incomplete purge and for a record the
+                                // disk refused.
+                                if sessionManager.savedSessions.contains(where: { $0.id == session.id }) {
+                                    failed = true
+                                }
+                            }
+                            // A failed swipe is silent by nature: the row simply stays
+                            // where it was. For a VoiceOver user that is no feedback at
+                            // all, so the error the sighted user sees is spoken too.
+                            if failed, let message = sessionManager.storageError {
+                                UIAccessibility.post(notification: .announcement, argument: message)
                             }
                         }
                     }
@@ -160,7 +181,12 @@ struct SessionRowView: View {
     /// Two states and one question, because that is what the data can answer:
     /// recording, recorded, and "has an analysis" (which is not a status — a night can
     /// be re-analysed without changing how it was recorded).
-    private var hasAnalysis: Bool { session.analyzedAt != nil }
+    ///
+    /// The question is asked of the **file**, not of `session.analyzedAt`. The timestamp
+    /// says an analysis was written once; only the file says one is here. Derived from
+    /// the timestamp, a night whose analysis was deleted — or whose backup was restored
+    /// without it — reads "Analysed" and then dead-ends in the detail view.
+    private var hasAnalysis: Bool { AnalysisStore.exists(for: session.id) }
 
     private var statusText: String {
         if session.status == "recording" { return "Recording" }

@@ -58,6 +58,10 @@ struct InsightsContent: View {
     @StateObject private var playback = ClipPlaybackController()
 
     @Environment(\.colorScheme) private var scheme
+    /// Only the legend's *arrangement* changes with it — the chart's tick labels are
+    /// chrome (the plot is one `accessibilityElement`, see `HypnogramChart`), so they keep
+    /// a fixed size while the copy that is read aloud does not.
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     // MARK: - Nights
 
@@ -266,27 +270,56 @@ struct InsightsContent: View {
 
     // MARK: - Chart
 
-    /// The card's honesty line: "Estimated hypnogram" (it is an estimate), the
-    /// confidence behind it, and — when the night is finished — the verdict that adds up
-    /// to. Everything but the pill's line is identical in both children; with no pill to
-    /// place the two are the same view.
-    private func chartHeader(_ data: NightChartData, pillBelowMeta: Bool) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack(alignment: .firstTextBaseline) {
-                Label("Estimated hypnogram", systemImage: "waveform.path.ecg")
-                    .font(.system(.subheadline, design: .rounded).weight(.semibold))
-                Spacer()
-                Text("\(Int((data.summary.averageConfidence * 100).rounded()))% confidence")
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
-                if !pillBelowMeta, case .ready(let value) = scoreState {
-                    scorePill(for: value)
-                }
+    /// The card's title, and — when the night is finished — the verdict that adds up to.
+    ///
+    /// Two claims used to share this row and lie about each other. The estimate's
+    /// confidence sat next to the score at `.caption2`: "84 · Good" and "39% confidence"
+    /// on one baseline, two scales, one sentence — read as "84 out of 100, but only 39%
+    /// sure". The confidence lives under the plot now (`confidenceLine`), next to the
+    /// thing it grades; this row makes one claim at a time.
+    ///
+    /// The title hyphenated ("Esti-/mated/hypno-/gram") for a reason worth writing down:
+    /// `ViewThatFits` cannot reject a candidate whose `Text` **wraps** — a wrapping label
+    /// always reports that it fits. The horizontal candidate therefore pins
+    /// `.lineLimit(1)`, which makes its failure real, and the vertical candidate is the
+    /// only one allowed to wrap: two lines, no hyphenation, no `Spacer` competing for
+    /// the title's width.
+    ///
+    /// `pillBelowMeta` moves only the pill in both children, so nothing here branches on
+    /// text size — the existing `ViewThatFits` in `chartCard` picks.
+    @ViewBuilder
+    private func chartHeader(pillBelowMeta: Bool) -> some View {
+        if pillBelowMeta {
+            VStack(alignment: .leading, spacing: 8) {
+                chartTitle(lineLimit: 2)
+                scorePillIfReady
             }
+        } else {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                chartTitle(lineLimit: 1)
+                Spacer(minLength: 8)
+                scorePillIfReady
+            }
+        }
+    }
 
-            if pillBelowMeta, case .ready(let value) = scoreState {
-                scorePill(for: value)
-            }
+    /// "Night stages", not "Estimated hypnogram": the second is jargon *and* 19
+    /// characters, and the title is the one string that has to survive AX5. The estimate
+    /// is carried by the caption under the plot and by this spoken label — "hypnogram"
+    /// still appears in the explainer, where there is room to explain it.
+    private func chartTitle(lineLimit: Int) -> some View {
+        Label("Night stages", systemImage: "waveform.path.ecg")
+            .font(.system(.subheadline, design: .rounded).weight(.semibold))
+            .lineLimit(lineLimit)
+            .allowsTightening(true)
+            .fixedSize(horizontal: false, vertical: true)
+            .accessibilityLabel(Text("Night stages. Estimated from movement, not measured."))
+    }
+
+    @ViewBuilder
+    private var scorePillIfReady: some View {
+        if case .ready(let value) = scoreState {
+            scorePill(for: value)
         }
     }
 
@@ -335,8 +368,8 @@ struct InsightsContent: View {
             // "— · No score yet" at every supported width (contract §A: 333.4 pt scored,
             // 369.0 pt scoreless, against 311–366 pt columns).
             ViewThatFits(in: .horizontal) {
-                chartHeader(data, pillBelowMeta: false)
-                chartHeader(data, pillBelowMeta: true)
+                chartHeader(pillBelowMeta: false)
+                chartHeader(pillBelowMeta: true)
             }
 
             if data.summary.coveredSeconds == 0 {
@@ -387,6 +420,7 @@ struct InsightsContent: View {
                 clipPlayerCard
             }
 
+            confidenceLine(data)
             legend(data)
         }
         .card(padding: 16)
@@ -439,9 +473,20 @@ struct InsightsContent: View {
                         .font(.caption2)
                         .foregroundStyle(.secondary)
                 } else {
-                    Text("\(segment.phase.title) · \(Int((segment.confidence * 100).rounded()))%")
-                        .font(.caption2)
-                        .foregroundStyle(Theme.phase(segment.phase))
+                    // Two claims, two lines. The interpunct joined a phase with a measure
+                    // of the *estimate* ("Light · 39%"), which reads as equivalence —
+                    // "39% light" — and re-creates the score/confidence confusion one
+                    // level down, at the touch point. The interpunct now only ever joins
+                    // two attributes of the same subject ("84 · Good").
+                    VStack(alignment: .trailing, spacing: 1) {
+                        Text(segment.phase.title)
+                            .font(.system(.subheadline, design: .rounded).weight(.semibold))
+                            .foregroundStyle(Theme.phase(segment.phase))
+                        Text("\(Int((segment.confidence * 100).rounded()))% confident")
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                    }
+                    .accessibilityElement(children: .combine)
                 }
             }
 
@@ -511,20 +556,59 @@ struct InsightsContent: View {
         }
     }
 
+    /// One legend chip. `lineLimit(1)` for the same reason the card title has it: a
+    /// wrapping label reports that it fits, and a hyphenated phase name is not a name.
+    private func legendChip(_ phase: SleepPhase) -> some View {
+        HStack(spacing: 4) {
+            RoundedRectangle(cornerRadius: 2)
+                .fill(Theme.phase(phase))
+                .frame(width: 10, height: 10)
+            Text(phase.title)
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+                .allowsTightening(true)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    /// The estimate's own confidence, under the plot it grades.
+    ///
+    /// It used to sit in the card header, next to the sleep score: two numbers, two
+    /// scales, one baseline — "84 · Good" beside "39% confidence" reads as "84 out of
+    /// 100, but only 39% sure". The score says how the night went; this says how sure
+    /// the *stage estimate* is. Separated by the whole chart, each number sits with the
+    /// thing it describes, and the sentence that explains the difference is one line
+    /// below it in `legend`.
+    private func confidenceLine(_ data: NightChartData) -> some View {
+        let percent = Int((data.summary.averageConfidence * 100).rounded())
+        return Text("\(percent)% confident")
+            .font(.caption2)
+            .foregroundStyle(.secondary)
+            .accessibilityLabel(Text("Stage estimate: \(percent) percent confident."))
+    }
+
+    /// Phase names in one row while they fit, two columns when they do not.
+    ///
+    /// The `HStack` could not wrap: at AX5 four chips hyphenated exactly like the title
+    /// did ("Awake / REM / Li-/ght / Deep" across a 358 pt card). No initials, no second
+    /// encoding — the same four chips, two columns.
     private func legend(_ data: NightChartData) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 12) {
-                ForEach(SleepPhase.estimated, id: \.self) { phase in
-                    HStack(spacing: 4) {
-                        RoundedRectangle(cornerRadius: 2)
-                            .fill(Theme.phase(phase))
-                            .frame(width: 10, height: 10)
-                        Text(phase.title)
-                            .font(.caption2)
-                            .foregroundStyle(.secondary)
-                    }
+            if dynamicTypeSize.isAccessibilitySize {
+                LazyVGrid(
+                    columns: [GridItem(.flexible(), alignment: .leading),
+                              GridItem(.flexible(), alignment: .leading)],
+                    alignment: .leading,
+                    spacing: 6
+                ) {
+                    ForEach(SleepPhase.estimated, id: \.self) { legendChip($0) }
                 }
-                Spacer()
+            } else {
+                HStack(spacing: 12) {
+                    ForEach(SleepPhase.estimated, id: \.self) { legendChip($0) }
+                    Spacer()
+                }
             }
             Text("Phases are estimated from movement, not measured. The fill's opacity is the confidence; "
                  + "deep and REM can never be as certain as awake or light, because both look still.")

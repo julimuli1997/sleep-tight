@@ -28,6 +28,22 @@ enum AnalysisStore {
         JSONFileStore.load(StoredAnalysis.self, from: url(for: sessionID))
     }
 
+    /// Is there an analysis **on this device**?
+    ///
+    /// Not the same question as `session.analyzedAt != nil`, which only records that one
+    /// was written once. A restored backup, a purge that could not be undone, or a
+    /// `sessions.json` write that failed after the file was already gone all leave the
+    /// timestamp without the file — and a row that says "Analysed" when there is nothing
+    /// to show is the same lie this app refuses everywhere else. The file is the
+    /// evidence; the timestamp is provenance.
+    ///
+    /// Deliberately does not create the directory: asking whether something exists must
+    /// not make a directory to find out.
+    static func exists(for sessionID: UUID) -> Bool {
+        let fileURL = AppPaths.analysis.appendingPathComponent("\(sessionID.uuidString).json")
+        return FileManager.default.fileExists(atPath: fileURL.path)
+    }
+
     static func delete(for sessionID: UUID) {
         JSONFileStore.delete(at: url(for: sessionID))
     }

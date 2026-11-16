@@ -416,7 +416,10 @@ struct RecordingView: View {
 
     private func analysisCard(for session: SleepSession) -> some View {
         let isAnalyzing = sessionManager.analyzingSessionID == session.id
-        let hasAnalysis = session.analyzedAt != nil
+        // The file is the evidence, the timestamp only provenance — see
+        // `AnalysisStore.exists`. Otherwise a night whose analysis is gone still offers
+        // no button and no result.
+        let hasAnalysis = AnalysisStore.exists(for: session.id)
         // A score is only ever shown for a finished, analysed night — and not while a
         // re-analysis is running.
         let pillVisible = hasAnalysis && !isAnalyzing
@@ -483,11 +486,21 @@ struct RecordingView: View {
             }
 
             VStack(alignment: .leading, spacing: 2) {
+                // `ViewThatFits` cannot reject a candidate whose text *wraps*: a wrapping
+                // label always reports that it fits, so the fallback below never fired and
+                // the title was squeezed into a column of single characters at AX5. One
+                // line in the trailing pill candidate makes the failure real; the
+                // below-meta candidate is the only one that may wrap.
                 Text(hasAnalysis ? "Night analysed" : "Night ready")
                     .font(.system(.subheadline, design: .rounded).weight(.semibold))
+                    .lineLimit(pillBelowMeta ? 2 : 1)
+                    .allowsTightening(true)
+                    .fixedSize(horizontal: false, vertical: true)
                 Text("\(session.events.count) \(session.events.count == 1 ? "event" : "events") · \(session.durationLabel)")
                     .font(.caption)
                     .foregroundStyle(.secondary)
+                    .lineLimit(pillBelowMeta ? 2 : 1)
+                    .fixedSize(horizontal: false, vertical: true)
 
                 if pillBelowMeta, pillVisible, case .ready(let value) = scoreState {
                     scorePill(for: value)
