@@ -50,6 +50,7 @@
 		B63BDEFFD7B36B441A648B22 /* AudioEventDetector.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7C2ECDCCC0A545DAACF59C16 /* AudioEventDetector.swift */; };
 		B7F0D9256046B5581051B33F /* water.m4a in Resources */ = {isa = PBXBuildFile; fileRef = 7861DE5291F0F264556DFD18 /* water.m4a */; };
 		B833BC1B25A8F03A0A324067 /* AnalysisEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5FEAE31D49CB7AFEB2C5FC30 /* AnalysisEngine.swift */; };
+		B97C8DA51F1D6D0F66CF4533 /* TransportPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = BDB91B594BDA5DAC56249D67 /* TransportPolicy.swift */; };
 		C020839C261A49E3F1F21637 /* InsightsLayoutProbe.swift in Sources */ = {isa = PBXBuildFile; fileRef = 415A7B48BEED26587B1EFDCB /* InsightsLayoutProbe.swift */; };
 		C3FF99357EE0CAC30BF9E77A /* AnalysisStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9092F43954FD3B975CDE6480 /* AnalysisStore.swift */; };
 		D0984417A239E53F3D4E6109 /* JSONFileStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF0F567022F5EA0440325094 /* JSONFileStore.swift */; };
@@ -112,6 +113,7 @@
 		AF2E9C7D5A4A54698BB6D6A6 /* AISettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AISettingsView.swift; sourceTree = "<group>"; };
 		B29C61B161E7C4D2477920C9 /* ArmingPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ArmingPolicy.swift; sourceTree = "<group>"; };
 		BA948C1E06733B6BA59CE785 /* InsightsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InsightsView.swift; sourceTree = "<group>"; };
+		BDB91B594BDA5DAC56249D67 /* TransportPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TransportPolicy.swift; sourceTree = "<group>"; };
 		C798F70D1477294511A2F4C3 /* rain.m4a */ = {isa = PBXFileReference; path = rain.m4a; sourceTree = "<group>"; };
 		CC1E67AB0B21E57BD8967BE6 /* EventEconomy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EventEconomy.swift; sourceTree = "<group>"; };
 		CE3CC5BA3ABC14B5AA17A72D /* ArmSafetyNet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ArmSafetyNet.swift; sourceTree = "<group>"; };
@@ -198,6 +200,7 @@
 				F85380E835B952CA3349A9AE /* SoundPlayer.swift */,
 				436CE5AD2ED2008775833DEE /* SpeechTranscriber.swift */,
 				18D17EC5627E1D72D167D70D /* StableHash.swift */,
+				BDB91B594BDA5DAC56249D67 /* TransportPolicy.swift */,
 			);
 			path = Services;
 			sourceTree = "<group>";
@@ -389,6 +392,7 @@
 				A249839FA58F13C58DDABB30 /* StableHash.swift in Sources */,
 				D1BC1270111E9C0B98B43EB5 /* Starfield.swift in Sources */,
 				E2848AC35CBF5E46ACD28957 /* Theme.swift in Sources */,
+				B97C8DA51F1D6D0F66CF4533 /* TransportPolicy.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

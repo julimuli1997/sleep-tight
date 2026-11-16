@@ -55,7 +55,9 @@ struct AISettingsView: View {
             } header: {
                 Text("Model")
             } footer: {
-                Text("Any OpenAI-compatible endpoint works — OpenAI, OpenRouter, Groq, Together, vLLM, LM Studio or Ollama. Anthropic uses its own API shape.")
+                // Replaces the generic hint, because at an unencrypted address the generic
+                // one is the only thing on this screen that would still be cheerful.
+                Text(isCleartextNonLoopback ? cleartextFooter : "Any OpenAI-compatible endpoint works — OpenAI, OpenRouter, Groq, Together, vLLM, LM Studio or Ollama. Anthropic uses its own API shape.")
             }
 
             Section {
@@ -71,7 +73,10 @@ struct AISettingsView: View {
             } header: {
                 Text("API key")
             } footer: {
-                Text("Kept in this iPhone's Keychain and sent only to \(hostLabel), in the Authorization header of the one request that asks about a session.")
+                // The key footer switches, it does not append: the old sentence promised
+                // the key is "sent only to \(hostLabel)", and under the transport policy it
+                // is not sent there at all.
+                Text(keyFooter)
             }
 
             Section {
@@ -144,6 +149,34 @@ struct AISettingsView: View {
         let configured = baseURL.isEmpty ? ProviderPreset.preset(provider).baseURL : baseURL
         guard let host = URL(string: configured)?.host else { return provider }
         return host
+    }
+
+    /// The address the transport policy judges — the typed one if there is one, otherwise
+    /// the preset's, judged by the same function `ProviderClient` uses. A footer that
+    /// guessed would be a second opinion about what the request will do.
+    private var configuredURL: URL? {
+        let configured = baseURL.isEmpty ? ProviderPreset.preset(provider).baseURL : baseURL
+        return URL(string: configured.trimmingCharacters(in: .whitespacesAndNewlines))
+    }
+
+    private var isCleartextNonLoopback: Bool {
+        guard let url = configuredURL else { return false }
+        return !TransportPolicy.mayAttachCredentials(to: url)
+    }
+
+    /// Says what the policy actually does, which is stricter than "the key is withheld":
+    /// the analysis is refused outright at this address, because its body quotes the
+    /// night. Saying the data "goes out in the clear" would describe the behaviour this
+    /// build no longer has.
+    private var cleartextFooter: String {
+        "Unencrypted address. Your key is never sent here, and a night can't be analysed over it — the session data would be readable by anyone on this network. https:// protects both; localhost needs neither."
+    }
+
+    private var keyFooter: String {
+        if isCleartextNonLoopback {
+            return "Not sent to this address: it isn't encrypted."
+        }
+        return "Kept in this iPhone's Keychain and sent only to \(hostLabel), in the Authorization header of the one request that asks about a session."
     }
 
     // MARK: - Actions

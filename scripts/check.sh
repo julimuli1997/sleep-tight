@@ -60,6 +60,7 @@ run analysis-parse \
     scripts/verify-analysis-parse.swift \
     ios/SleepTracker/Services/AnalysisEngine.swift \
     ios/SleepTracker/Services/ProviderClient.swift \
+    ios/SleepTracker/Services/TransportPolicy.swift \
     ios/SleepTracker/Services/PayloadBuilder.swift \
     ios/SleepTracker/Services/LLMSettings.swift \
     ios/SleepTracker/Services/AudioFeatures.swift \
@@ -95,6 +96,14 @@ run purge \
     ios/SleepTracker/Services/AppPaths.swift \
     ios/SleepTracker/Models/SleepSession.swift \
     ios/SleepTracker/Services/AudioFeatures.swift
+
+# Where a credential may go, and where a night may go. The end-to-end proof is
+# `scripts/verify-credential-transport.py` (needs a signed build and a booted simulator);
+# this one covers the classification, including the `[::1]` form a URL stub cannot
+# produce and the `.local` name that must *not* count as local.
+run transport \
+    scripts/verify-transport-policy.swift \
+    ios/SleepTracker/Services/TransportPolicy.swift
 
 printf '%s harness(es) passed, %s failed\n' "$passed" "$failed"
 [[ "$failed" -eq 0 ]]

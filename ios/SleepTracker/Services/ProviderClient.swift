@@ -30,6 +30,12 @@ final class ProviderClient {
         /// "empty content" here means "thought, then hit the ceiling", not "refused".
         case truncated
         case malformedReply(String)
+        /// A request carrying the night's data would have crossed a network in the clear.
+        /// Refused before the body is assembled, so nothing is sent at all.
+        case cleartextSessionData(String)
+        /// The endpoint refused a request that arrived without a credential, and the
+        /// credential was withheld because the address is unencrypted.
+        case keyRequiredOnCleartext(String)
 
         var errorDescription: String? {
             switch self {
@@ -49,6 +55,10 @@ final class ProviderClient {
                 return "The model ran out of output tokens before it answered. This happens with reasoning models — try a model that answers directly."
             case .malformedReply(let detail):
                 return "The provider's answer could not be read: \(detail)"
+            case .cleartextSessionData(let host):
+                return "This night's data can't be sent to \(host): the address is unencrypted, so anyone on this network could read it. Use https://, or run the server on this iPhone."
+            case .keyRequiredOnCleartext(let host):
+                return "\(host) wants an API key, and the address is unencrypted — so the key was not sent. Use https://, or run the server on this iPhone."
             }
         }
     }
@@ -113,6 +123,11 @@ final class ProviderClient {
 
     /// One completion. `jsonMode` asks for a JSON object; the analysis needs it, the
     /// connection test does not.
+    ///
+    /// - Parameter carriesSessionData: `true` only for the analysis, whose body quotes the
+    ///   night. That body may not leave the device in the clear — see
+    ///   `TransportPolicy` — while the connection test, which carries nothing about a
+    ///   session, may still validate a LAN box over `http://`.
     func complete(
         system: String,
         user: String,
@@ -120,12 +135,19 @@ final class ProviderClient {
         key: String?,
         jsonMode: Bool,
         maxTokens: Int = 1200,
-        temperature: Double = 0
+        temperature: Double = 0,
+        carriesSessionData: Bool = false
     ) async throws -> Reply {
         let base = config.baseURL.trimmingCharacters(in: .whitespacesAndNewlines).trimmedSlash
         guard let url = URL(string: isAnthropic(config.provider) ? "\(base)/messages" : "\(base)/chat/completions") else {
             throw ProviderError.badURL(config.baseURL)
         }
+        // Policy first: before the body exists and before a header is set. A refusal that
+        // happens after either is a refusal that already leaked something into a buffer.
+        guard !carriesSessionData || TransportPolicy.mayTransmitSessionData(to: url) else {
+            throw ProviderError.cleartextSessionData(TransportPolicy.hostDescription(url))
+        }
+        let mayUseKey = TransportPolicy.mayAttachCredentials(to: url)
         guard let model = config.model.nilIfBlank else {
             throw ProviderError.missingModel
         }
@@ -137,7 +159,10 @@ final class ProviderClient {
         var body: [String: Any]
         if isAnthropic(config.provider) {
             guard let key = key?.nilIfBlank else { throw ProviderError.missingKey }
-            request.setValue(key, forHTTPHeaderField: "x-api-key")
+            // Withheld, not refused: the request still goes, so a keyless local box keeps
+            // working and an endpoint that *needs* the key answers 401 — which the caller
+            // turns into the sentence that explains why.
+            if mayUseKey { request.setValue(key, forHTTPHeaderField: "x-api-key") }
             request.setValue("2023-06-01", forHTTPHeaderField: "anthropic-version")
             body = [
                 "model": model,
@@ -147,7 +172,7 @@ final class ProviderClient {
                 "messages": [["role": "user", "content": user]]
             ]
         } else {
-            if let key = key?.nilIfBlank {
+            if let key = key?.nilIfBlank, mayUseKey {
                 request.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization")
             }
             body = [
@@ -177,14 +202,24 @@ final class ProviderClient {
     /// Not 16 tokens: a reasoning model thinks first and would spend the whole budget
     /// before writing "ok", which reads as "empty answer" and blames the wrong thing.
     func test(config: LLMConfig, key: String?) async throws -> Reply {
-        try await complete(
-            system: "You are a connectivity check.",
-            user: "Reply with the single word: ok",
-            config: config,
-            key: key,
-            jsonMode: false,
-            maxTokens: 256
-        )
+        do {
+            return try await complete(
+                system: "You are a connectivity check.",
+                user: "Reply with the single word: ok",
+                config: config,
+                key: key,
+                jsonMode: false,
+                maxTokens: 256
+            )
+        } catch let ProviderError.http(status, detail) where status == 401 || status == 403 {
+            // The endpoint wanted a credential and the transport policy withheld it. Saying
+            // "401" would blame the key the user just typed; the address is the problem.
+            let base = config.baseURL.trimmingCharacters(in: .whitespacesAndNewlines).trimmedSlash
+            guard let url = URL(string: base), !TransportPolicy.mayAttachCredentials(to: url) else {
+                throw ProviderError.http(status: status, detail: detail)
+            }
+            throw ProviderError.keyRequiredOnCleartext(TransportPolicy.hostDescription(url))
+        }
     }
 
     // MARK: - Wire formats

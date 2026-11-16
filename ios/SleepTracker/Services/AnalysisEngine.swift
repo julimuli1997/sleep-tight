@@ -126,7 +126,10 @@ enum AnalysisEngine {
                     config: config,
                     key: key,
                     jsonMode: true,
-                    maxTokens: budget
+                    maxTokens: budget,
+                    // The body quotes the night. This is the one request in the app that
+                    // may not cross a network in the clear.
+                    carriesSessionData: true
                 )
             } catch ProviderClient.ProviderError.truncated where budget < ProviderClient.maximumTokenBudget {
                 // A reasoning model that ran out of room can still answer with more of
@@ -140,7 +143,8 @@ enum AnalysisEngine {
                     config: config,
                     key: key,
                     jsonMode: true,
-                    maxTokens: bigger
+                    maxTokens: bigger,
+                    carriesSessionData: true
                 )
             }
             do {
