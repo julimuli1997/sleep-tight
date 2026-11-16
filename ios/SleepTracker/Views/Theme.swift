@@ -459,6 +459,38 @@ extension AppTab {
 
 private let pillTabs: [AppTab] = [.sleep, .history, .sounds, .settings]
 
+/// The pill bar's measured height.
+///
+/// The bottom inset used to be the literal `64`, and the bar is 54 pt at rest plus 8 pt
+/// of its own padding — so every scrolling screen ended 14 pt short of clearing it, which
+/// is exactly the clipped line in the AX5/xS screenshots. A literal is the wrong shape for
+/// this: the moment the bar's labels stop being hard-coded 9.5 pt, the bar grows and the
+/// number is wrong again, silently, at the one size nobody screenshots.
+struct MoonPillBarHeightKey: PreferenceKey {
+    static var defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
+        value = max(value, nextValue())
+    }
+}
+
+/// How much room the floating pill bar needs at the bottom of a scrolling screen.
+///
+/// `safeAreaInset` on the `TabView` covers `List` and `Form`, but a `ScrollView` inside it
+/// does not reliably get the extra room — the Insights page ended 14 pt under the bar with
+/// the old literal `64`, and still ended under it at 320 pt / AX5 once the inset was
+/// measured. So the number is also published as an environment value, and each scrolling
+/// screen that owns its own `ScrollView` pads its content with it.
+private struct BarClearanceKey: EnvironmentKey {
+    static let defaultValue: CGFloat = 78
+}
+
+extension EnvironmentValues {
+    var barClearance: CGFloat {
+        get { self[BarClearanceKey.self] }
+        set { self[BarClearanceKey.self] = newValue }
+    }
+}
+
 /// The night's own tab bar — replacement of the stock Liquid Glass pill.
 ///
 /// Still TabView underneath (`.toolbar(.hidden, for: .tabBar)`), so every tab
@@ -525,6 +557,14 @@ struct MoonPillBar: View {
         }
         .shadow(color: scheme == .dark ? Color.black.opacity(0.5) : Color.black.opacity(0.10),
                 radius: scheme == .dark ? 24 : 18, y: 12)
+        // Measured on the capsule, not on the enclosing `ZStack`: the armed star is
+        // offset upwards and would otherwise inflate a height it does not occupy. Its
+        // 8 pt are added separately by `ContentView`.
+        .background {
+            GeometryReader { proxy in
+                Color.clear.preference(key: MoonPillBarHeightKey.self, value: proxy.size.height)
+            }
+        }
     }
 
     private func slot(_ tab: AppTab) -> some View {

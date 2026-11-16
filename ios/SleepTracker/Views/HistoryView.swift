@@ -17,6 +17,9 @@ struct HistoryView: View {
     }
 
     @State private var mode: Mode
+    /// The batch's own outcome. `sessionManager.storageError` cannot carry it: the next
+    /// successful save clears that, and the failure would go silent.
+    @State private var deleteNotice: String?
 
     init() {
         // Diagnostic only, inert without the flag: `-ui.history graph` opens the graph at
@@ -35,10 +38,29 @@ struct HistoryView: View {
                 } else if sessionManager.savedSessions.isEmpty {
                     emptyState
                 } else {
-                    List {
+                    VStack(spacing: 0) {
+                        // A failed swipe leaves the row where it was, which is feedback a
+                        // sighted user gets for free and nobody else does. The banner is
+                        // the same sentence that is spoken, and it lives in the list mode
+                        // too — `emptyState` only renders when nothing is left.
+                        if let deleteNotice {
+                            Label(deleteNotice, systemImage: "exclamationmark.triangle.fill")
+                                .font(.footnote)
+                                .foregroundStyle(Theme.coral)
+                                .multilineTextAlignment(.center)
+                                .frame(maxWidth: 320)
+                                .padding(.horizontal, 20)
+                                .padding(.bottom, 10)
+                                .onTapGesture { self.deleteNotice = nil }
+                                .accessibilityAddTraits(.isStaticText)
+                        }
+                        List {
                         ForEach(sessionManager.savedSessions) { session in
                             NavigationLink(destination: SessionDetailView(session: session)) {
-                                SessionRowView(session: session)
+                                SessionRowView(
+                                    session: session,
+                                    presence: sessionManager.presence(for: session.id)
+                                )
                             }
                             .buttonStyle(.plain)
                             .listRowBackground(Color.clear)
@@ -53,26 +75,34 @@ struct HistoryView: View {
                                 sessionManager.savedSessions.indices.contains(index)
                                     ? sessionManager.savedSessions[index] : nil
                             }
-                            var failed = false
+                            var failures: [String] = []
                             for session in doomed {
                                 sessionManager.deleteSession(session)
-                                // Still in the list means the swipe did not take — the
-                                // same test for an incomplete purge and for a record the
-                                // disk refused.
-                                if sessionManager.savedSessions.contains(where: { $0.id == session.id }) {
-                                    failed = true
-                                }
+                                guard sessionManager.savedSessions.contains(where: { $0.id == session.id })
+                                else { continue }
+                                // Read the message *now*. A later night that deletes
+                                // cleanly sets `storageError` back to nil, so a batch whose
+                                // outcome were read afterwards would leave a failed row
+                                // with no banner and no announcement at all.
+                                failures.append(sessionManager.storageError
+                                    ?? "Couldn't delete this night. It is still listed — swipe again.")
                             }
-                            // A failed swipe is silent by nature: the row simply stays
-                            // where it was. For a VoiceOver user that is no feedback at
-                            // all, so the error the sighted user sees is spoken too.
-                            if failed, let message = sessionManager.storageError {
-                                UIAccessibility.post(notification: .announcement, argument: message)
+                            guard !failures.isEmpty else {
+                                deleteNotice = nil
+                                return
                             }
+                            // One batch, one message: each row keeps its own reason, the
+                            // user gets a single sentence and a single announcement.
+                            let message = failures.count == 1
+                                ? failures[0]
+                                : "Couldn't delete \(failures.count) nights. They are still listed — swipe again."
+                            deleteNotice = message
+                            UIAccessibility.post(notification: .announcement, argument: message)
                         }
+                        }
+                        .listStyle(.plain)
+                        .scrollContentBackground(.hidden)
                     }
-                    .listStyle(.plain)
-                    .scrollContentBackground(.hidden)
                 }
             }
             .navigationTitle(mode == .graph ? "Insights" : "History")
@@ -134,29 +164,60 @@ struct HistoryView: View {
 
 struct SessionRowView: View {
     let session: SleepSession
+    /// Computed once per list change by the manager — the row must not decode JSON while
+    /// it draws, and the weaker claim is the safe default.
+    let presence: AnalysisStore.Presence
+
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
-        HStack(spacing: 14) {
-            ZStack {
-                Circle()
-                    .fill(statusColor.opacity(0.13))
-                    .frame(width: 42, height: 42)
-                Image(systemName: statusIcon)
-                    .font(.system(size: 17, weight: .medium))
-                    .foregroundStyle(statusColor)
+        // Three text runs never share a baseline at accessibility sizes. They did: date,
+        // meta and status competed for one 311-pt line, the date got ~30 pt of it, and
+        // AX5 rendered "Tue 10. Nov" as one character per line next to a chip that broke
+        // as "Re-cord-ed". Stacked, each run gets the full width; the chip is
+        // `.fixedSize()` because a truncated status is the one truncation that destroys
+        // meaning.
+        Group {
+            if dynamicTypeSize.isAccessibilitySize {
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack(spacing: 12) {
+                        statusIcon
+                        Text(dateText)
+                            .font(.system(.headline, design: .rounded).weight(.semibold))
+                            .lineLimit(2)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text(metaText)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(2)
+                            .fixedSize(horizontal: false, vertical: true)
+                        StatusPill(text: statusText, color: statusColor)
+                            .fixedSize()
+                    }
+                    // Aligned with the date, not with the icon: the card reads as one
+                    // column of facts under the night's name.
+                    .padding(.leading, 54)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            } else {
+                HStack(spacing: 14) {
+                    statusIcon
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(dateText)
+                            .font(.system(.subheadline, design: .rounded).weight(.semibold))
+                            // Yields last: the date losing width is what broke the row.
+                            .layoutPriority(1)
+                        Text(metaText)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer(minLength: 8)
+                    StatusPill(text: statusText, color: statusColor)
+                        .fixedSize()
+                }
             }
-
-            VStack(alignment: .leading, spacing: 3) {
-                Text(session.startedAt, format: .dateTime.weekday(.abbreviated).month(.abbreviated).day())
-                    .font(.system(.subheadline, design: .rounded).weight(.semibold))
-                Text(metaText)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-
-            Spacer(minLength: 8)
-
-            StatusPill(text: statusText, color: statusColor)
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 14)
@@ -173,6 +234,21 @@ struct SessionRowView: View {
 
     @Environment(\.colorScheme) private var colorScheme
 
+    private var statusIcon: some View {
+        ZStack {
+            Circle()
+                .fill(statusColor.opacity(0.13))
+                .frame(width: 42, height: 42)
+            Image(systemName: statusIconName)
+                .font(.system(size: 17, weight: .medium))
+                .foregroundStyle(statusColor)
+        }
+    }
+
+    private var dateText: String {
+        session.startedAt.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day())
+    }
+
     private var metaText: String {
         let count = session.events.count
         return "\(count) \(count == 1 ? "event" : "events") · \(session.durationLabel)"
@@ -182,11 +258,12 @@ struct SessionRowView: View {
     /// recording, recorded, and "has an analysis" (which is not a status — a night can
     /// be re-analysed without changing how it was recorded).
     ///
-    /// The question is asked of the **file**, not of `session.analyzedAt`. The timestamp
-    /// says an analysis was written once; only the file says one is here. Derived from
-    /// the timestamp, a night whose analysis was deleted — or whose backup was restored
-    /// without it — reads "Analysed" and then dead-ends in the detail view.
-    private var hasAnalysis: Bool { AnalysisStore.exists(for: session.id) }
+    /// The question is answered by `AnalysisStore.presence`, not by
+    /// `session.analyzedAt != nil`: the timestamp only records that an analysis was
+    /// written once, so a restored backup or a lost file reads "Analysed" and then
+    /// dead-ends in the detail view. `unknown` — a file that will not decode — is the
+    /// weaker claim too: "Recorded", with the recovery path the detail view already has.
+    private var hasAnalysis: Bool { presence == .analyzed }
 
     private var statusText: String {
         if session.status == "recording" { return "Recording" }
@@ -198,7 +275,7 @@ struct SessionRowView: View {
         return hasAnalysis ? Theme.mint : Theme.goldInk
     }
 
-    private var statusIcon: String {
+    private var statusIconName: String {
         if session.status == "recording" { return "moon.fill" }
         return hasAnalysis ? "sparkles" : "waveform"
     }

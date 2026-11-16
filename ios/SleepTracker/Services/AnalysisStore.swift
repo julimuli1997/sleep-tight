@@ -28,20 +28,29 @@ enum AnalysisStore {
         JSONFileStore.load(StoredAnalysis.self, from: url(for: sessionID))
     }
 
-    /// Is there an analysis **on this device**?
+    /// What a row may claim about a night's analysis — and the weaker claim wins.
     ///
-    /// Not the same question as `session.analyzedAt != nil`, which only records that one
-    /// was written once. A restored backup, a purge that could not be undone, or a
-    /// `sessions.json` write that failed after the file was already gone all leave the
-    /// timestamp without the file — and a row that says "Analysed" when there is nothing
-    /// to show is the same lie this app refuses everywhere else. The file is the
-    /// evidence; the timestamp is provenance.
+    /// Two states were not enough. `session.analyzedAt != nil` says an analysis was once
+    /// written; a file's existence says something is there; neither says the thing can be
+    /// read. A truncated `Analysis/<uuid>.json` — a crash mid-write, a restore from a
+    /// partial backup — is not "analysed" and not "never analysed", so it gets its own
+    /// answer and renders as the weaker claim: "Recorded", with the detail view's
+    /// "Analyze with AI" path, and never a sparkle over nothing.
     ///
-    /// Deliberately does not create the directory: asking whether something exists must
-    /// not make a directory to find out.
-    static func exists(for sessionID: UUID) -> Bool {
+    /// Read through `SleepSessionManager.analysisPresence`, which computes it once per
+    /// list change. This function decodes, so it must not sit on a render path.
+    enum Presence: Equatable {
+        case analyzed
+        /// No file at all: never analysed, or its analysis was deleted with the night.
+        case notAnalyzed
+        /// A file is there but could not be decoded. Counts as the weaker claim.
+        case unknown
+    }
+
+    static func presence(for sessionID: UUID) -> Presence {
         let fileURL = AppPaths.analysis.appendingPathComponent("\(sessionID.uuidString).json")
-        return FileManager.default.fileExists(atPath: fileURL.path)
+        guard FileManager.default.fileExists(atPath: fileURL.path) else { return .notAnalyzed }
+        return load(for: sessionID) == nil ? .unknown : .analyzed
     }
 
     static func delete(for sessionID: UUID) {

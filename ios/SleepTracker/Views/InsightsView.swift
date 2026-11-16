@@ -58,6 +58,9 @@ struct InsightsContent: View {
     @StateObject private var playback = ClipPlaybackController()
 
     @Environment(\.colorScheme) private var scheme
+    /// The pill bar's measured clearance (see `MainTabView.barInset`), pushed down as an
+    /// environment value because this page's `ScrollView` has to pad its own end.
+    @Environment(\.barClearance) private var barClearance
     /// Only the legend's *arrangement* changes with it — the chart's tick labels are
     /// chrome (the plot is one `accessibilityElement`, see `HypnogramChart`), so they keep
     /// a fixed size while the copy that is read aloud does not.
@@ -117,6 +120,11 @@ struct InsightsContent: View {
                         } else if let loadError {
                             errorCard(loadError)
                         }
+                        // The scroll view's last child: an anchor for anything that wants
+                        // to reach the end of the page (a UI test, or a future probe).
+                        Color.clear
+                            .frame(height: 1)
+                            .id(InsightsContent.bottomAnchor)
                     }
                     // `-insights.layoutProbe YES` logs this page's real width to
                     // Documents/insights-layout.log. A child wider than the screen
@@ -131,7 +139,11 @@ struct InsightsContent: View {
                     })
                     .padding(.horizontal, 16)
                     .padding(.top, 6)
-                    .padding(.bottom, 28)
+                    // The bar's measured clearance, plus breathing room — belt and braces
+                    // next to the `safeAreaInset` on the TabView. Padding can only add
+                    // slack, never clip; whether the page end is clear of the bar is not
+                    // yet proven by a capture (see the thread).
+                    .padding(.bottom, barClearance + 8)
                 }
             }
         }
@@ -200,7 +212,9 @@ struct InsightsContent: View {
             } label: {
                 Image(systemName: "chevron.left")
                     .font(.system(size: 15, weight: .semibold))
-                    .frame(width: 36, height: 36)
+                    // 36 pt is under the 44-pt target; at accessibility sizes the label
+                    // shrinks further, so the tap target grows with the text.
+                    .frame(width: chevronSide, height: chevronSide)
                     .background {
                         Circle()
                             .fill(Theme.surface(scheme))
@@ -225,8 +239,12 @@ struct InsightsContent: View {
                 }
             } label: {
                 VStack(spacing: 2) {
-                    Text(selected.map { $0.startedAt.formatted(.dateTime.weekday(.wide).month(.abbreviated).day()) } ?? "No night")
+                    Text(switcherDate)
                         .font(.system(.headline, design: .rounded))
+                        .multilineTextAlignment(.center)
+                        .lineLimit(2)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityLabel(selected.map { $0.startedAt.formatted(.dateTime.weekday(.wide).month(.wide).day()) } ?? "No night")
                     Text(switcherSubtitle)
                         .font(.caption)
                         .foregroundStyle(.secondary)
@@ -239,7 +257,7 @@ struct InsightsContent: View {
             } label: {
                 Image(systemName: "chevron.right")
                     .font(.system(size: 15, weight: .semibold))
-                    .frame(width: 36, height: 36)
+                    .frame(width: chevronSide, height: chevronSide)
                     .background(Circle().fill(Theme.surface(scheme)))
             }
             .buttonStyle(.plain)
@@ -248,6 +266,23 @@ struct InsightsContent: View {
             .accessibilityLabel("Older night")
         }
     }
+
+    /// "Tuesday, 10. Nov" hyphenated as "Tues-/day" at 320 pt / AX5: the word is wider
+    /// than the column, and SwiftUI breaks it rather than overflow. The abbreviated
+    /// weekday fits at every size; the full date stays in the menu and in the spoken
+    /// label, where there is no line to fit.
+    private var switcherDate: String {
+        guard let selected else { return "No night" }
+        return selected.startedAt.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day())
+    }
+
+    /// 36 pt misses the 44-pt target, and at accessibility sizes the label it steers is
+    /// the only way between nights.
+    private var chevronSide: CGFloat {
+        dynamicTypeSize.isAccessibilitySize ? 44 : 36
+    }
+
+    static let bottomAnchor = "insights.bottom"
 
     private var indexOfSelected: Int {
         guard let selected else { return 0 }
@@ -373,8 +408,8 @@ struct InsightsContent: View {
             }
 
             if data.summary.coveredSeconds == 0 {
-                Text("No movement data was recorded for this night, so no phase is estimated. "
-                     + "The chart shows only what was actually recorded.")
+                Text("This night has no movement data, so no stage is estimated. "
+                     + "The chart draws only what was recorded.")
                     .font(.callout)
                     .foregroundStyle(.secondary)
             }

@@ -13,8 +13,34 @@ struct ContentView: View {
         MainTabView()
             .tint(Theme.indigo)
             .environmentObject(insightsRouter)
+            .modifier(WidthProbe())
             // Inert without a launch argument; see AnalysisProbe.
             .task { await AnalysisProbe.runIfRequested(manager: sessionManager) }
+    }
+}
+
+/// `-ui.width 320` — a layout width, not a device.
+///
+/// The 320-pt column cannot be produced by any simulator on this runtime: iPhone SE (1st
+/// gen) is the only 320-pt phone and it stops at iOS 15, while the app needs 17+. Pinning
+/// the width keeps the *environment* real (font metrics, dynamic type, safe areas) and
+/// narrows only the space the layout has, which is the condition that breaks.
+private struct WidthProbe: ViewModifier {
+    private var width: CGFloat? {
+        guard let value = UserDefaults.standard.string(forKey: "ui.width"),
+              let points = Double(value), points > 0 else { return nil }
+        return CGFloat(points)
+    }
+
+    func body(content: Content) -> some View {
+        if let width {
+            content
+                .frame(width: width)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(Color.black)
+        } else {
+            content
+        }
     }
 }
 
@@ -30,8 +56,25 @@ enum AppTab: Hashable {
 
 struct MainTabView: View {
     @State private var selection: AppTab
+    /// The pill bar's own height, measured by `MoonPillBarHeightKey`. Zero until the first
+    /// layout pass, which is why `barInset` floors it at the resting height instead of
+    /// using it raw.
+    @State private var barHeight: CGFloat = 0
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @EnvironmentObject private var insightsRouter: InsightsRouter
     @EnvironmentObject private var sessionManager: SleepSessionManager
+
+    private var isArmed: Bool { sessionManager.armedPlan != nil }
+
+    /// Measured, and floored: a `PreferenceKey` reports 0 before the bar exists, and an
+    /// inset that starts at 0 and jumps to 78 is a visible hop on every launch.
+    private var barInset: CGFloat {
+        max(barHeight, 54)                       // 44 pt slot + 5 + 5 padding
+            + 8                                  // the bar's own .padding(.bottom, 8)
+            + (isArmed ? 8 : 0)                  // the star: 22 pt tall, offset to y −6
+            + (dynamicTypeSize.isAccessibilitySize ? 24 : 16)
+    }
+
     init() {
         // Diagnostic only, inert without the flag: `-ui.tab sounds` opens that tab at
         // launch. A simulator here is headless (no Simulator.app to click), so the only
@@ -66,13 +109,23 @@ struct MainTabView: View {
                     .toolbar(.hidden, for: .tabBar)
                     .tag(AppTab.settings)
             }
-            // Room for the pill, so the last row of a Form or list is readable.
-            .safeAreaInset(edge: .bottom, spacing: 0) { Color.clear.frame(height: 64) }
+            // Room for the pill, measured — never a literal. `64` was 14 pt short of a
+            // 54-pt bar at rest (the clipped line in the AX5 screenshots) and would be
+            // 40 pt short once the bar's labels scale.
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                Color.clear.frame(height: barInset)
+            }
 
-            MoonPillBar(selection: $selection, isArmed: sessionManager.armedPlan != nil)
+            MoonPillBar(selection: $selection, isArmed: isArmed)
                 .padding(.horizontal, 18)
                 .padding(.bottom, 8)
         }
+        .onPreferenceChange(MoonPillBarHeightKey.self) { height in
+            // A preference is zero before the first layout and non-zero after: without
+            // this transaction the inset would animate from 0 on every launch.
+            withTransaction(Transaction(animation: nil)) { barHeight = height }
+        }
+        .environment(\.barClearance, barInset)
         .tint(Theme.indigo)
         // A finding chip asks for the graph; History owns both views, so it decides what
         // "show the graph" means. The request is a value, so it fires once per tap.

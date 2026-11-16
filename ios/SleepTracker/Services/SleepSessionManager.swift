@@ -23,6 +23,25 @@ final class SleepSessionManager: ObservableObject {
     @Published var motionSampleCount = 0
     @Published var eventLimitReached = false
     @Published var savedSessions: [SleepSession] = []
+    /// What each row may claim about its analysis, computed once per list change instead
+    /// of on every render: `AnalysisStore.presence` decodes the file to tell "analysed"
+    /// from "unreadable", and a row must not do that while it draws.
+    @Published private(set) var analysisPresence: [UUID: AnalysisStore.Presence] = [:]
+
+    /// The weaker claim when nothing has been computed yet: no sparkle over a question
+    /// that has not been asked.
+    func presence(for sessionID: UUID) -> AnalysisStore.Presence {
+        analysisPresence[sessionID] ?? .notAnalyzed
+    }
+
+    private func refreshAnalysisPresence() {
+        var next: [UUID: AnalysisStore.Presence] = [:]
+        for session in savedSessions {
+            next[session.id] = AnalysisStore.presence(for: session.id)
+        }
+        if next != analysisPresence { analysisPresence = next }
+    }
+
     /// The night an analysis is running for, so any screen can show progress instead
     /// of offering the same button twice. Nil when nothing is running.
     @Published private(set) var analyzingSessionID: UUID?
@@ -401,6 +420,9 @@ final class SleepSessionManager: ObservableObject {
             log.error("analysis for \(enriched.id.uuidString.prefix(8), privacy: .public) could not be stored")
             throw AnalysisError.provider("The analysis could not be saved on this device. Check free space and try again.")
         }
+        // The cache is the row's only source for "analysed"; a stale `notAnalyzed` here
+        // would show the sparkle-less row next to a file that exists.
+        analysisPresence[enriched.id] = .analyzed
         if let index = savedSessions.firstIndex(where: { $0.id == enriched.id }) {
             savedSessions[index].analyzedAt = analysis.createdAt
             saveSessions()
@@ -511,6 +533,7 @@ final class SleepSessionManager: ObservableObject {
         do {
             savedSessions = try decoder.decode([SleepSession].self, from: data)
             sessionsLoaded = true
+            refreshAnalysisPresence()
         } catch {
             // Never silently start with an empty list: the next save would replace the
             // file with "[]" and every night would be gone. This is the difference
@@ -602,6 +625,7 @@ final class SleepSessionManager: ObservableObject {
         // chart, a cached estimate or a morning note behind.
         InsightsStore.delete(for: session.id)
         MorningNoteStore.delete(for: session.id)
+        analysisPresence[session.id] = nil
         log.notice("deleted night \(session.id.uuidString.prefix(8), privacy: .public), \(report.removed.count, privacy: .public) files removed")
         return report
     }

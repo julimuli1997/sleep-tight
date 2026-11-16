@@ -417,9 +417,9 @@ struct RecordingView: View {
     private func analysisCard(for session: SleepSession) -> some View {
         let isAnalyzing = sessionManager.analyzingSessionID == session.id
         // The file is the evidence, the timestamp only provenance — see
-        // `AnalysisStore.exists`. Otherwise a night whose analysis is gone still offers
-        // no button and no result.
-        let hasAnalysis = AnalysisStore.exists(for: session.id)
+        // `AnalysisStore.presence`, cached by the manager so this does not decode on a
+        // render path.
+        let hasAnalysis = sessionManager.presence(for: session.id) == .analyzed
         // A score is only ever shown for a finished, analysed night — and not while a
         // re-analysis is running.
         let pillVisible = hasAnalysis && !isAnalyzing
