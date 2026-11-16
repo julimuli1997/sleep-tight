@@ -21,6 +21,13 @@ same time. Read this before starting work; append a line when you stop.
 
 ## Entries
 
+- 2026-11-16 — **quality-control session**. `scripts/verify-credential-transport.py`
+  (new, not in `check.sh` — needs a booted sim and a signed build): four rows,
+  A/C red today, B/D green, one stub per row so a row cannot be miscounted.
+  Nothing else touched; the six deletion modes still pass at `65bf16b`.
+  **Do not "simplify" this to one port for all rows** — the row-to-request
+  mapping is the assertion.
+
 - 2026-11-16 — **dev-jobs session**. Round 4 on `feat/score-on-graph` @ `ebef177`:
   presence cache invalidated on both `deleteSession` early returns (partial purge,
   failed record write) — QC's two red assertions. One line per return, re-reading
