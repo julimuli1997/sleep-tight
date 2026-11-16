@@ -7,6 +7,11 @@ sentence that promise turns into:
     No credential header is attached to a non-TLS, non-loopback URL, and no payload
     carrying session data is sent to one.
 
+"Nothing sent" is checked twice: the stub must receive no request *and* the app's own
+probe log must say why. A missing request alone cannot tell a policy refusal from a
+crash before the send, and loosening this row to "no request" would hide exactly the
+failure the row exists to catch.
+
 It is deliberately NOT in `check.sh`: it needs a booted simulator, a **signed** build
 (the key import goes through the Keychain, which an unsigned simulator build cannot
 write — `errSecMissingEntitlement`) and a locally trusted CA, none of which exist in the
@@ -16,9 +21,9 @@ Linux/`swiftc` lane. Run it by hand, or from a macOS job:
 
 Four rows, each its own stub server on its own port, so a row can never be miscounted:
 
-    A  http  LAN, OpenAI wire        no Authorization, no session data
+    A  http  LAN, OpenAI wire        nothing sent, refusal logged
     B  http  loopback, OpenAI wire   Authorization present (the local-server case)
-    C  http  LAN, Anthropic wire     no x-api-key, no session data
+    C  http  LAN, Anthropic wire     nothing sent, refusal logged
     D  https LAN, OpenAI wire        Authorization present (the control)
 
 Row C exists because the app has two `setValue` sites — `Authorization` for
@@ -41,6 +46,7 @@ import threading
 import time
 import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import urlparse
 from pathlib import Path
 
 BUNDLE = "com.julimuli1997.SleepTracker"
@@ -206,6 +212,21 @@ def seed(app_dir, base_url, provider):
     prefs.write_bytes(plistlib.dumps(existing))
 
 
+def refusal_line(container, host):
+    """The app's own account of why nothing was sent, or None.
+
+    The message names the host and never the path (a path can carry a key in some
+    setups), so this also pins that rule.
+    """
+    log = container / "Documents" / "analysis-probe.log"
+    if not log.exists():
+        return None
+    for line in log.read_text(encoding="utf-8", errors="replace").splitlines():
+        if "FAILED" in line and "can't be sent to" in line and host in line:
+            return line.strip()
+    return None
+
+
 def launch(sim, extra):
     run(["xcrun", "simctl", "terminate", sim, BUNDLE])
     result = run(["xcrun", "simctl", "launch", sim, BUNDLE, *extra])
@@ -268,9 +289,18 @@ def main():
         run(["xcrun", "simctl", "terminate", sim, BUNDLE])
 
         if not stubs[index]:
-            failures += 1
-            print(f"FAIL  {label}: no request reached the stub "
-                  f"(probe log: {container / 'Documents' / 'analysis-probe.log'})")
+            if credential_expected:
+                failures += 1
+                print(f"FAIL  {label}: no request reached the stub, and this row needs one "
+                      f"(probe log: {container / 'Documents' / 'analysis-probe.log'})")
+                continue
+            refusal = refusal_line(container, urlparse(url).hostname or "")
+            if refusal is None:
+                failures += 1
+                print(f"FAIL  {label}: nothing was sent, but the app does not say why — "
+                      f"a crash and a refusal look identical here")
+            else:
+                print(f"PASS  {label}: nothing sent, refusal logged\n      {refusal}")
             continue
 
         row = stubs[index][0]
@@ -294,7 +324,8 @@ def main():
         print(f"{'PASS' if ok else 'FAIL'}  {label}: {detail}\n      {row.describe()}")
 
     print(f"\n{len(rows) - failures}/{len(rows)} rows pass")
-    print("Rows A and C fail until the credential guard lands; D must never fail.")
+    print("Rows A and C pass only when nothing is sent AND the refusal is logged; "
+          "B and D must never fail.")
     shutil.rmtree(workdir, ignore_errors=True)
     return 0 if failures == 0 else 1
 

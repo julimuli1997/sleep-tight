@@ -31,6 +31,10 @@ same time. Read this before starting work; append a line when you stop.
   A/C, which encodes the pre-split rule (credential withheld, payload sent). The
   A/C pass condition needs QC's edit; do not relax the payload guard to satisfy it.
 
+- 2026-11-16 — **quality-control session (round 2)**. A/C in
+  `verify-credential-transport.py` now require *nothing sent + a logged refusal*
+  (a missing request alone can't tell policy from a crash). 4/4 on `d66e0a1`,
+  six deletion modes green, `check.sh` 8/8.
 - 2026-11-16 — **quality-control session**. `scripts/verify-credential-transport.py`
   (new, not in `check.sh` — needs a booted sim and a signed build): four rows,
   A/C red today, B/D green, one stub per row so a row cannot be miscounted.
