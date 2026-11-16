@@ -21,6 +21,16 @@ same time. Read this before starting work; append a line when you stop.
 
 ## Entries
 
+- 2026-11-16 — **dev-jobs session**. Round 3 on `feat/score-on-graph` @ `2c3e996`:
+  batch failure feedback (`onDelete` captures each message before the next
+  successful save clears it; banner now also in list mode), `AnalysisStore.Presence`
+  tri-state cached in the manager (no decode on a render path), AX5 stacking in
+  `SessionRowView`, abbreviated switcher date, 44 pt chevrons, measured bar
+  clearance (`MoonPillBarHeightKey` → 78 rest / 86 AX) + `barClearance` env,
+  `-ui.width 320` capture probe. **Open: page end vs bar is unproven** — the
+  scroll-to-bottom probe was removed, it did not move content when padding changed.
+  `SessionRowView`/`nightSwitcher` are mine this round.
+
 - 2026-11-16 — **dev-jobs session**. Round 2 on `feat/score-on-graph` @ `5c7c0ef`:
   ghost-night fix (`deleteSession` re-inserts the record when `saveSessions`
   fails), status derived from `AnalysisStore.exists` instead of `analyzedAt`,
