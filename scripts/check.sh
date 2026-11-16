@@ -84,5 +84,17 @@ run retention \
     ios/SleepTracker/Models/SleepSession.swift \
     ios/SleepTracker/Services/AudioFeatures.swift
 
+# A deleted night must leave nothing readable. `AnalysisStore.delete` shipped with zero
+# call sites, so the analysis file and its payload snapshot outlived the row it belonged
+# to; clips were removed by a path iOS invalidates on reinstall. This harness runs the
+# real purge against a temporary tree, injects an undeletable file and retries it.
+run purge \
+    scripts/verify-session-purge.swift \
+    ios/SleepTracker/Services/SessionPurge.swift \
+    ios/SleepTracker/Services/ClipLocator.swift \
+    ios/SleepTracker/Services/AppPaths.swift \
+    ios/SleepTracker/Models/SleepSession.swift \
+    ios/SleepTracker/Services/AudioFeatures.swift
+
 printf '%s harness(es) passed, %s failed\n' "$passed" "$failed"
 [[ "$failed" -eq 0 ]]

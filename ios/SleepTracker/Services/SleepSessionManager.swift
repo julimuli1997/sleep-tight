@@ -379,14 +379,28 @@ final class SleepSessionManager: ObservableObject {
             withJSONObject: prepared.json,
             options: [.prettyPrinted, .sortedKeys]
         )).flatMap { String(data: $0, encoding: .utf8) } ?? "{}"
-        AnalysisStore.save(
+        // The swipe-to-delete can land while the provider call is in flight, and this
+        // write used to be unconditional: it recreated the analysis file — payload
+        // snapshot and all — for a night that was already gone, undoing the purge.
+        guard savedSessions.contains(where: { $0.id == enriched.id }) else {
+            log.notice("analysis discarded: night \(enriched.id.uuidString.prefix(8), privacy: .public) was deleted mid-call")
+            throw AnalysisError.provider("That night was deleted, so its analysis was discarded.")
+        }
+        // A stored analysis is the only kind there is. The result was thrown away before:
+        // a full disk left the user looking at an answer that would be gone at relaunch,
+        // with nothing said. Failing here is the honest half of the same promise the
+        // purge above keeps.
+        guard AnalysisStore.save(
             StoredAnalysis(
                 analysis: analysis,
                 payloadJSON: payloadJSON,
                 promptFingerprint: AnalysisStore.fingerprint(payloadJSON: payloadJSON, model: config.model)
             ),
             for: enriched.id
-        )
+        ) else {
+            log.error("analysis for \(enriched.id.uuidString.prefix(8), privacy: .public) could not be stored")
+            throw AnalysisError.provider("The analysis could not be saved on this device. Check free space and try again.")
+        }
         if let index = savedSessions.firstIndex(where: { $0.id == enriched.id }) {
             savedSessions[index].analyzedAt = analysis.createdAt
             saveSessions()
@@ -538,15 +552,42 @@ final class SleepSessionManager: ObservableObject {
         }
     }
 
-    func deleteSession(_ session: SleepSession) {
-        for event in session.events {
-            if let url = event.clipURL { try? FileManager.default.removeItem(at: url) }
+    /// Deletes a night and everything it wrote, and reports what it could not delete.
+    ///
+    /// This used to be three `try?` calls: clips by their **stored absolute path** (which
+    /// iOS invalidates on every reinstall, so the audio silently outlived the row), a
+    /// chart cache and a morning note. The analysis file — the one artifact that carries
+    /// a transcript excerpt inside its payload snapshot — was never touched at all:
+    /// `AnalysisStore.delete` had no call sites. A deleted night therefore stayed
+    /// readable on disk.
+    ///
+    /// Order matters. Artifacts go first and the record last, because the promise is
+    /// "nothing readable is left", not "the row is gone". If any artifact refuses to be
+    /// deleted the night stays in the list with an error, so the swipe can simply be
+    /// repeated — a partial purge is retryable, a lie is not.
+    @discardableResult
+    func deleteSession(_ session: SleepSession) -> SessionPurge.Report {
+        let report = SessionPurge.run(
+            SessionPurge.Targets(
+                analysis: AnalysisStore.url(for: session.id),
+                insights: InsightsStore.url(for: session.id),
+                // Resolved by file name: `event.clipURL` is the path from whenever the
+                // clip was recorded, and the container has moved since.
+                clips: session.events.compactMap { ClipLocator.resolve($0.clipURL) }
+            )
+        )
+        guard report.isComplete else {
+            storageError = "This night could not be deleted completely. It is still listed — try again."
+            log.error("delete incomplete for \(session.id.uuidString.prefix(8), privacy: .public): \(report.failed.map(\.name).joined(separator: ", "), privacy: .public)")
+            return report
         }
         savedSessions.removeAll { $0.id == session.id }
-        saveSessions()
         // Derived data goes with the night: a deleted night must not leave a readable
         // chart, a cached estimate or a morning note behind.
         InsightsStore.delete(for: session.id)
         MorningNoteStore.delete(for: session.id)
+        saveSessions()
+        log.notice("deleted night \(session.id.uuidString.prefix(8), privacy: .public), \(report.removed.count, privacy: .public) files removed")
+        return report
     }
 }
