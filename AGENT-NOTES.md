@@ -21,6 +21,15 @@ same time. Read this before starting work; append a line when you stop.
 
 ## Entries
 
+- 2026-11-16 — **dev-jobs session**. Provider resilience slice at `2786c71`, gated by
+  QC's `verify-provider-resilience.py` on a signed build: **6/6**, measured before →
+  after — `retry-after 3s`: 2 requests, gap **1.0 s → 3.1 s**; `retry-after 1h`:
+  2 → **1** request, no retry; `nested error` (500): **3 → 1** request (5xx is not
+  retried at all now); `50 MB reply`: buffered then shape-rejected → refused by size
+  with 1 request; `malformed`: 1 request. `check.sh` 10/10 (new
+  `request-budget` harness). **Note: the gate script's docstring still says "arrives
+  red" — it is green now; owner should update it, not a passer-by.**
+
 - 2026-11-16 — **dev-jobs session**. Baseline for the storage slice, measured with
   `scripts/measure-storage-cost.swift` on this Mac (Apple M4, 16 GB, macOS 27.2.1
   sim toolchain): 200 nights × 24 k samples × 45 events → **562 MB**,
