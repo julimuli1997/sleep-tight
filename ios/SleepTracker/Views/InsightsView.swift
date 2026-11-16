@@ -115,6 +115,13 @@ struct InsightsContent: View {
                             findingsCard(chart)
                             diagnosticsCard(chart)
                             explainerCard
+                                .background(GeometryReader { geo in
+                                    Color.clear
+                                        .onAppear { PageEndProbe.lastCard(maxY: geo.frame(in: .global).maxY) }
+                                        .onChange(of: geo.frame(in: .global).maxY) { _, value in
+                                            PageEndProbe.lastCard(maxY: value)
+                                        }
+                                })
                         } else if isLoading {
                             loadingCard
                         } else if let loadError {
@@ -145,6 +152,7 @@ struct InsightsContent: View {
                     // yet proven by a capture (see the thread).
                     .padding(.bottom, barClearance + 8)
                 }
+                .modifier(PageEndAnchor())
             }
         }
         

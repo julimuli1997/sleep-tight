@@ -40,6 +40,10 @@ same time. Read this before starting work; append a line when you stop.
   A/C, which encodes the pre-split rule (credential withheld, payload sent). The
   A/C pass condition needs QC's edit; do not relax the payload guard to satisfy it.
 
+- 2026-11-16 — **quality-control session (round 3)**. Page-end gate is in the repo:
+  `Services/PageEndProbe.swift` + `scripts/verify-page-end.py` (needs a sim, so not in
+  `check.sh`). Measured 49.1 pt at 320/AX5, 40.9 pt at 320/default, and −36.9 pt with
+  the inner padding removed — the gate can fail.
 - 2026-11-16 — **quality-control session (round 2)**. A/C in
   `verify-credential-transport.py` now require *nothing sent + a logged refusal*
   (a missing request alone can't tell policy from a crash). 4/4 on `d66e0a1`,

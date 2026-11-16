@@ -119,6 +119,13 @@ struct MainTabView: View {
             MoonPillBar(selection: $selection, isArmed: isArmed)
                 .padding(.horizontal, 18)
                 .padding(.bottom, 8)
+                .background(GeometryReader { geo in
+                    Color.clear
+                        .onAppear { PageEndProbe.bar(minY: geo.frame(in: .global).minY, height: geo.size.height) }
+                        .onChange(of: geo.frame(in: .global).minY) { _, value in
+                            PageEndProbe.bar(minY: value, height: geo.size.height)
+                        }
+                })
         }
         .onPreferenceChange(MoonPillBarHeightKey.self) { height in
             // A preference is zero before the first layout and non-zero after: without
