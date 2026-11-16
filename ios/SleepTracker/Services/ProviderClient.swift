@@ -36,6 +36,15 @@ final class ProviderClient {
         /// The endpoint refused a request that arrived without a credential, and the
         /// credential was withheld because the address is unencrypted.
         case keyRequiredOnCleartext(String)
+        /// The reply crossed `maximumReplyBytes` and the transfer was cut. Nothing was
+        /// parsed and nothing was stored.
+        case responseTooLarge(limitBytes: Int)
+        /// The provider asked for a wait this run cannot afford. Not retried.
+        case rateLimited(retryAfter: TimeInterval?)
+        /// This run has made every request it is allowed to make.
+        case attemptsExhausted(limit: Int)
+        case deadlineExceeded(seconds: Int)
+        case cancelled
 
         var errorDescription: String? {
             switch self {
@@ -59,9 +68,30 @@ final class ProviderClient {
                 return "This night's data can't be sent to \(host): the address is unencrypted, so anyone on this network could read it. Use https://, or run the server on this iPhone."
             case .keyRequiredOnCleartext(let host):
                 return "\(host) wants an API key, and the address is unencrypted — so the key was not sent. Use https://, or run the server on this iPhone."
+            case .responseTooLarge(let limitBytes):
+                let megabytes = Double(limitBytes) / 1_048_576
+                let size = megabytes == megabytes.rounded() ? "\(Int(megabytes)) MB" : String(format: "%.1f MB", megabytes)
+                return "The provider's reply was larger than the \(size) size limit and was discarded. Nothing was read from it."
+            case .rateLimited(let wait):
+                let asked = wait.map { " It asked to wait \(Int($0.rounded())) s." } ?? ""
+                return "The provider is rate limiting this app.\(asked) Nothing was retried — try again later."
+            case .attemptsExhausted(let limit):
+                return "This analysis already made its \(limit) requests and did not get a usable answer."
+            case .deadlineExceeded(let seconds):
+                return "The analysis took longer than \(seconds) s and was stopped."
+            case .cancelled:
+                return "The analysis was cancelled."
             }
         }
     }
+
+    /// The largest reply this app will hold in memory.
+    ///
+    /// A provider answer is a few kB. The limit exists so a broken or hostile endpoint
+    /// cannot make the app allocate without bound, and it is enforced **while receiving**:
+    /// the transfer is cancelled as soon as the count crosses it, so the peak is the limit
+    /// plus one chunk rather than the whole body.
+    static let maximumReplyBytes = 2 * 1024 * 1024
 
     /// Ephemeral: no cookie jar, no cached responses. A reply is worth exactly one
     /// request.
@@ -88,36 +118,79 @@ final class ProviderClient {
         provider.lowercased() == "anthropic"
     }
 
-    /// Statuses worth one immediate retry: the provider had a moment, not a problem
-    /// with the request. Without this a single 429 threw away an analysis whose tokens
-    /// had already been spent, and the user's only recourse was to ask again.
-    private static let retryableStatuses: Set<Int> = [429, 500, 502, 503, 504]
-    private static let retryDelay: Double = 1.0
+    /// Counts bytes as they arrive and cuts the transfer when they cross the limit.
+    ///
+    /// `session.data(for:)` buffers the whole body before anybody can look at it, so the
+    /// only way to make the limit real is to watch the chunks and cancel the task.
+    private final class ReplySizeLimiter: NSObject, URLSessionDataDelegate, @unchecked Sendable {
+        let limit: Int
+        private(set) var exceeded = false
+        private var received = 0
 
-    /// One request with one retry on a transient failure.
-    private func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
-        var retries = 0
+        init(limit: Int) {
+            self.limit = limit
+        }
+
+        func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
+            received += data.count
+            guard received > limit, !exceeded else { return }
+            exceeded = true
+            dataTask.cancel()
+        }
+    }
+
+    /// One request, at most, per unit of the budget — and a retry only where the provider
+    /// said how long to wait.
+    ///
+    /// Retry policy, after the measurements: a 429 is retried **once**, and only when its
+    /// `Retry-After` still fits inside the run's deadline, because the header is a minimum
+    /// wait and not a suggestion. A 5xx is never retried — after a server error the app
+    /// cannot know whether the provider already counted (and billed) the request, so
+    /// spending a second one is a guess with the user's money. Everything else is terminal.
+    private func send(_ request: URLRequest, budget: RequestBudget) async throws -> (Data, HTTPURLResponse) {
         while true {
+            switch budget.takeRequest() {
+            case .allowed:
+                break
+            case .noRequestsLeft:
+                throw ProviderError.attemptsExhausted(limit: budget.maximumRequests)
+            case .deadlinePassed:
+                throw ProviderError.deadlineExceeded(seconds: Int(budget.seconds.rounded()))
+            }
+            if Task.isCancelled { throw ProviderError.cancelled }
+
+            let limiter = ReplySizeLimiter(limit: Self.maximumReplyBytes)
             let data: Data
             let response: URLResponse
             do {
-                (data, response) = try await session.data(for: request)
+                (data, response) = try await session.data(for: request, delegate: limiter)
             } catch {
                 // Deliberately no URL or header in the message: the Authorization header
                 // must never reach a log, and a thrown error ends up in UI text.
+                if limiter.exceeded { throw ProviderError.responseTooLarge(limitBytes: Self.maximumReplyBytes) }
+                if Task.isCancelled { throw ProviderError.cancelled }
                 providerLog.error("provider request failed: \(error.localizedDescription, privacy: .public)")
                 throw ProviderError.transport(error.localizedDescription)
             }
+            if limiter.exceeded || data.count > Self.maximumReplyBytes {
+                throw ProviderError.responseTooLarge(limitBytes: Self.maximumReplyBytes)
+            }
             guard let http = response as? HTTPURLResponse else { throw ProviderError.emptyReply }
             if (200..<300).contains(http.statusCode) { return (data, http) }
+
             let detail = String(data: data.prefix(300), encoding: .utf8) ?? ""
-            guard Self.retryableStatuses.contains(http.statusCode), retries < 1 else {
-                providerLog.error("provider answered \(http.statusCode, privacy: .public)")
-                throw ProviderError.http(status: http.statusCode, detail: detail)
+            if http.statusCode == 429 {
+                let wait = RetryAfter.parse(http.value(forHTTPHeaderField: "Retry-After"))
+                guard let wait, budget.canWait(wait) else {
+                    providerLog.notice("rate limited, not retrying (wait \(wait.map { Int($0) } ?? -1, privacy: .public) s)")
+                    throw ProviderError.rateLimited(retryAfter: wait)
+                }
+                providerLog.notice("rate limited — waiting \(Int(wait.rounded()), privacy: .public) s as asked")
+                try await Task.sleep(nanoseconds: UInt64(wait * 1_000_000_000))
+                continue
             }
-            retries += 1
-            providerLog.notice("provider answered \(http.statusCode, privacy: .public) — retrying once")
-            try await Task.sleep(nanoseconds: UInt64(Self.retryDelay * 1_000_000_000))
+            providerLog.error("provider answered \(http.statusCode, privacy: .public)")
+            throw ProviderError.http(status: http.statusCode, detail: detail)
         }
     }
 
@@ -136,7 +209,8 @@ final class ProviderClient {
         jsonMode: Bool,
         maxTokens: Int = 1200,
         temperature: Double = 0,
-        carriesSessionData: Bool = false
+        carriesSessionData: Bool = false,
+        budget: RequestBudget
     ) async throws -> Reply {
         let base = config.baseURL.trimmingCharacters(in: .whitespacesAndNewlines).trimmedSlash
         guard let url = URL(string: isAnthropic(config.provider) ? "\(base)/messages" : "\(base)/chat/completions") else {
@@ -189,7 +263,7 @@ final class ProviderClient {
         request.httpBody = try JSONSerialization.data(withJSONObject: body)
 
         let started = Date()
-        let (data, _) = try await send(request)
+        let (data, _) = try await send(request, budget: budget)
         let elapsed = Int(Date().timeIntervalSince(started) * 1000)
 
         let text = try extractText(from: data, provider: config.provider)
@@ -209,7 +283,10 @@ final class ProviderClient {
                 config: config,
                 key: key,
                 jsonMode: false,
-                maxTokens: 256
+                maxTokens: 256,
+                // One request, half a minute: a reachability check is not worth a retry,
+                // and the settings screen must not spin for a minute to say "no".
+                budget: RequestBudget(maximumRequests: 1, seconds: 30)
             )
         } catch let ProviderError.http(status, detail) where status == 401 || status == 403 {
             // The endpoint wanted a credential and the transport policy withheld it. Saying

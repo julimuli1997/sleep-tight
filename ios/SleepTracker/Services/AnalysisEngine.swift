@@ -105,6 +105,10 @@ enum AnalysisEngine {
         let messages = try PayloadBuilder.messages(for: prepared)
 
         var lastError: Error = AnalysisError.invalidReply("empty reply")
+        // One budget for the whole run, shared by every retry layer below: the token-budget
+        // retry, the validator's second attempt and any 429 wait all draw from the same two
+        // requests. Before this, a nested failure produced three.
+        let requests = RequestBudget()
         var budget = ProviderClient.analysisTokenBudget
         for attempt in 0...maximumRetries {
             let user: String
@@ -129,7 +133,8 @@ enum AnalysisEngine {
                     maxTokens: budget,
                     // The body quotes the night. This is the one request in the app that
                     // may not cross a network in the clear.
-                    carriesSessionData: true
+                    carriesSessionData: true,
+                    budget: requests
                 )
             } catch ProviderClient.ProviderError.truncated where budget < ProviderClient.maximumTokenBudget {
                 // A reasoning model that ran out of room can still answer with more of
@@ -144,7 +149,8 @@ enum AnalysisEngine {
                     key: key,
                     jsonMode: true,
                     maxTokens: bigger,
-                    carriesSessionData: true
+                    carriesSessionData: true,
+                    budget: requests
                 )
             }
             do {

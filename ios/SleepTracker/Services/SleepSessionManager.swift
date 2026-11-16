@@ -394,6 +394,11 @@ final class SleepSessionManager: ObservableObject {
             config: config,
             key: LocalSettings.apiKey()
         )
+        // A cancelled run must not store what it happened to receive: the user left the
+        // screen, or the night was deleted, and a late reply is not a result.
+        if Task.isCancelled {
+            throw AnalysisError.provider("The analysis was cancelled.")
+        }
         let payloadJSON = (try? JSONSerialization.data(
             withJSONObject: prepared.json,
             options: [.prettyPrinted, .sortedKeys]

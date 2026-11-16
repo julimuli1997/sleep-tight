@@ -61,6 +61,7 @@ run analysis-parse \
     ios/SleepTracker/Services/AnalysisEngine.swift \
     ios/SleepTracker/Services/ProviderClient.swift \
     ios/SleepTracker/Services/TransportPolicy.swift \
+    ios/SleepTracker/Services/RequestBudget.swift \
     ios/SleepTracker/Services/PayloadBuilder.swift \
     ios/SleepTracker/Services/LLMSettings.swift \
     ios/SleepTracker/Services/AudioFeatures.swift \
@@ -111,6 +112,13 @@ run transport \
 run clearance \
     scripts/verify-bar-clearance.swift \
     ios/SleepTracker/Services/BarClearance.swift
+
+# One analysis run, two requests, ninety seconds — and `Retry-After` as a floor, not a
+# suggestion. The network proof is `scripts/verify-provider-resilience.py` (stub + signed
+# build); this pins the arithmetic and both header forms, including the HTTP-date one.
+run request-budget \
+    scripts/verify-request-budget.swift \
+    ios/SleepTracker/Services/RequestBudget.swift
 
 printf '%s harness(es) passed, %s failed\n' "$passed" "$failed"
 [[ "$failed" -eq 0 ]]

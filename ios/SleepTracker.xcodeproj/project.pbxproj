@@ -38,6 +38,7 @@
 		74CD316CCD72150ECDC524EC /* SleepSessionManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 259B6303A7A65489353DE97A /* SleepSessionManager.swift */; };
 		7C3B3F76621EADDC39AB959C /* SpeechTranscriber.swift in Sources */ = {isa = PBXBuildFile; fileRef = 436CE5AD2ED2008775833DEE /* SpeechTranscriber.swift */; };
 		86E520F5F116D7465E83E735 /* AudioSessionController.swift in Sources */ = {isa = PBXBuildFile; fileRef = AD70CC9DACE5D822EA1CFCA2 /* AudioSessionController.swift */; };
+		8892D2D62D975D90D4894558 /* RequestBudget.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9E5BE9EE1F36A5B9D5C4AF14 /* RequestBudget.swift */; };
 		904352C521369835C602C99D /* ClipPlayerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6ACA0B41C9DFEA58B4A66D39 /* ClipPlayerView.swift */; };
 		938E685BBFF7E5DF995A8703 /* SleepSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = 109873FCAD3D151AD364D2DD /* SleepSession.swift */; };
 		93F302787808289E6FEF5ECA /* ClipPlaybackController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 66D72A6DE5649A70E581DE74 /* ClipPlaybackController.swift */; };
@@ -111,6 +112,7 @@
 		9092F43954FD3B975CDE6480 /* AnalysisStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AnalysisStore.swift; sourceTree = "<group>"; };
 		9BE54D854A291BEE8D43CEE7 /* LLMSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LLMSettings.swift; sourceTree = "<group>"; };
 		9BFC89235D28C9C51B825522 /* BarClearance.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BarClearance.swift; sourceTree = "<group>"; };
+		9E5BE9EE1F36A5B9D5C4AF14 /* RequestBudget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RequestBudget.swift; sourceTree = "<group>"; };
 		A92CBD1DB13CD6CAC0ACB582 /* waves.m4a */ = {isa = PBXFileReference; path = waves.m4a; sourceTree = "<group>"; };
 		AD70CC9DACE5D822EA1CFCA2 /* AudioSessionController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AudioSessionController.swift; sourceTree = "<group>"; };
 		AEF1A593393B9BCC5040FFF5 /* NightScheduler.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NightScheduler.swift; sourceTree = "<group>"; };
@@ -197,6 +199,7 @@
 				76CDBBA2F405E35BD031E771 /* PageEndProbe.swift */,
 				19834CF8D029E8BA699262E7 /* PayloadBuilder.swift */,
 				4A8C896EF154D4B27300B80D /* ProviderClient.swift */,
+				9E5BE9EE1F36A5B9D5C4AF14 /* RequestBudget.swift */,
 				603CED98F6AE65A951104281 /* SessionPurge.swift */,
 				DCD6B5D204307E40FD82039F /* SleepPhaseEstimator.swift */,
 				321DFF6702AA2BC7924B04A9 /* SleepScore.swift */,
@@ -382,6 +385,7 @@
 				0BC8B659AB32831E53FB880E /* PrivacyView.swift in Sources */,
 				6B2AAF29D44AB7AA05B11E7A /* ProviderClient.swift in Sources */,
 				D6E453652DA2B7EEF6E64998 /* RecordingView.swift in Sources */,
+				8892D2D62D975D90D4894558 /* RequestBudget.swift in Sources */,
 				E64788B5C84BBD95FCF0F797 /* ScheduleSheet.swift in Sources */,
 				44B4569A09832D41F2F7E2E1 /* SeasonalKit.swift in Sources */,
 				991DF2A0A99E81B60C60CF8C /* SessionPurge.swift in Sources */,
