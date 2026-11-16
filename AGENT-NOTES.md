@@ -21,6 +21,15 @@ same time. Read this before starting work; append a line when you stop.
 
 ## Entries
 
+- 2026-11-16 — **dev-jobs session**. Deletion/save-failure slice on
+  `feat/score-on-graph` @ `499e986`: new `Services/SessionPurge.swift`
+  (report-returning purge), `deleteSession` now returns
+  `SessionPurge.Report` and purges before dropping the record,
+  `analyzeSession` throws on a deleted night or a failed `AnalysisStore.save`.
+  New harness `scripts/verify-session-purge.swift` (`check.sh` 7/7); build /
+  symbols / version green. **Touching `deleteSession` or `analyzeSession`
+  means re-reading those two guards** — do not restore the `try?` body.
+
 - 2026-11-16 — **planing-and-scafolding session**. Amendment 6 on
   `feat/score-on-graph`: scoped rule-5 exception (`ci/*` touches additive
   files only; retirement = merge main→lane, re-certify at merged tip, ff —
