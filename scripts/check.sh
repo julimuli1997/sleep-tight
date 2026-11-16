@@ -105,5 +105,12 @@ run transport \
     scripts/verify-transport-policy.swift \
     ios/SleepTracker/Services/TransportPolicy.swift
 
+# The bar's clearance is arithmetic, so the arithmetic is testable. The geometry still
+# needs a capture (SwiftUI applying the inset is not observable from a unit test), but a
+# capture that disagrees with these numbers is a layout bug, not a wrong constant.
+run clearance \
+    scripts/verify-bar-clearance.swift \
+    ios/SleepTracker/Services/BarClearance.swift
+
 printf '%s harness(es) passed, %s failed\n' "$passed" "$failed"
 [[ "$failed" -eq 0 ]]

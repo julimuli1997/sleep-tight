@@ -66,13 +66,13 @@ struct MainTabView: View {
 
     private var isArmed: Bool { sessionManager.armedPlan != nil }
 
-    /// Measured, and floored: a `PreferenceKey` reports 0 before the bar exists, and an
-    /// inset that starts at 0 and jumps to 78 is a visible hop on every launch.
+    /// Measured, floored, and computed by `BarClearance` so the arithmetic has a test.
     private var barInset: CGFloat {
-        max(barHeight, 54)                       // 44 pt slot + 5 + 5 padding
-            + 8                                  // the bar's own .padding(.bottom, 8)
-            + (isArmed ? 8 : 0)                  // the star: 22 pt tall, offset to y −6
-            + (dynamicTypeSize.isAccessibilitySize ? 24 : 16)
+        BarClearance.inset(
+            capsule: barHeight,
+            isArmed: isArmed,
+            isAccessibility: dynamicTypeSize.isAccessibilitySize
+        )
     }
 
     init() {
