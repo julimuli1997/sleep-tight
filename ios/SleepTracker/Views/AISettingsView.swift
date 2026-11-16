@@ -47,17 +47,26 @@ struct AISettingsView: View {
                     .textInputAutocapitalization(.never)
 
                 if preset?.id == "custom" || preset?.id == "ollama" {
-                    TextField("Base URL", text: $baseURL)
-                        .keyboardType(.URL)
-                        .autocorrectionDisabled()
-                        .textInputAutocapitalization(.never)
+                    // "Base URL" is jargon only one audience uses, so the field is named in
+                    // plain words and shows the shape as its placeholder. The caption is not
+                    // decoration: a `TextField`'s own label is only a placeholder here, so
+                    // without it the row is an anonymous URL once something is typed.
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("Server address")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                        TextField("https://api.openai.com/v1", text: $baseURL)
+                            .keyboardType(.URL)
+                            .autocorrectionDisabled()
+                            .textInputAutocapitalization(.never)
+                    }
                 }
             } header: {
                 Text("Model")
             } footer: {
                 // Replaces the generic hint, because at an unencrypted address the generic
                 // one is the only thing on this screen that would still be cheerful.
-                Text(isCleartextNonLoopback ? cleartextFooter : "Any OpenAI-compatible endpoint works — OpenAI, OpenRouter, Groq, Together, vLLM, LM Studio or Ollama. Anthropic uses its own API shape.")
+                Text(modelFooter)
             }
 
             Section {
@@ -175,6 +184,15 @@ struct AISettingsView: View {
     /// build no longer has.
     private var cleartextFooter: String {
         "Unencrypted address. Your key is never sent here, and a night can't be analysed over it — the session data would be readable by anyone on this network. https:// protects both; localhost needs neither."
+    }
+
+    /// The generic hint, plus the phrase guides still use — only where the address field
+    /// is actually on screen.
+    private var modelFooter: String {
+        if isCleartextNonLoopback { return cleartextFooter }
+        let generic = "Any OpenAI-compatible endpoint works — OpenAI, OpenRouter, Groq, Together, vLLM, LM Studio or Ollama. Anthropic uses its own API shape."
+        let showsAddress = preset?.id == "custom" || preset?.id == "ollama"
+        return showsAddress ? generic + " Also called a base URL." : generic
     }
 
     private var keyFooter: String {
