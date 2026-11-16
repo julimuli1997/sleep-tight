@@ -18,6 +18,9 @@ Scenarios
                    third 200 valid — three different retry layers in one run
     huge           200 with a 50 MB body that still parses
     bad-json       200 with a body that is not JSON
+    slow           200 with a valid body after --delay seconds (default 100): the reply
+                   arrives *after* the run's 90 s deadline, so the transfer has to be
+                   abandoned rather than accepted late
 """
 import argparse
 import json
@@ -44,7 +47,7 @@ def reply(content, finish="stop"):
     }).encode()
 
 
-def make_handler(scenario, log_path):
+def make_handler(scenario, log_path, delay):
     class Handler(BaseHTTPRequestHandler):
         def do_POST(self):
             length = int(self.headers.get("content-length") or 0)
@@ -73,6 +76,10 @@ def make_handler(scenario, log_path):
                 payload = reply(ANALYSIS + " " + ("x" * (50 * 1024 * 1024)))
             elif scenario == "bad-json":
                 payload = b"<html>not json at all</html>"
+            elif scenario == "slow":
+                time.sleep(delay)
+                with open(log_path, "a") as fh:
+                    fh.write(f"{time.time():.3f} answered request={n} after={delay:.0f}s\n")
 
             try:
                 self.send_response(status)
@@ -96,10 +103,12 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--port", type=int, required=True)
     parser.add_argument("--scenario", required=True)
+    parser.add_argument("--delay", type=float, default=100.0)
     args = parser.parse_args()
     log_path = f"/tmp/provider-stub-{args.port}.log"
     open(log_path, "w").close()
-    ThreadingHTTPServer(("127.0.0.1", args.port), make_handler(args.scenario, log_path)).serve_forever()
+    ThreadingHTTPServer(("127.0.0.1", args.port),
+                        make_handler(args.scenario, log_path, args.delay)).serve_forever()
 
 
 if __name__ == "__main__":

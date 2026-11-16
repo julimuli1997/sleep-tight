@@ -21,6 +21,7 @@ red — that is the point: a row that already passes would be measuring the wron
 """
 import argparse
 import json
+import socket
 import re
 import subprocess
 import sys
@@ -30,6 +31,18 @@ from pathlib import Path
 
 BUNDLE = "com.julimuli1997.SleepTracker"
 TRANSCRIPT = "provider resilience probe transcript"
+
+
+def wait_for_port(port, seconds=5.0):
+    """A stub that is not listening yet turns a harness bug into an app finding."""
+    deadline = time.time() + seconds
+    while time.time() < deadline:
+        with socket.socket() as sock:
+            sock.settimeout(0.25)
+            if sock.connect_ex(("127.0.0.1", port)) == 0:
+                return True
+        time.sleep(0.1)
+    return False
 
 
 def run(cmd):
@@ -59,9 +72,10 @@ def night_json():
 
 
 def seed(app_dir, port):
+    night = night_json()[0]
     sessions = app_dir / "Documents" / "SleepSessions"
     sessions.mkdir(parents=True, exist_ok=True)
-    (sessions / "sessions.json").write_text(json.dumps(night_json()), encoding="utf-8")
+    (sessions / "sessions.json").write_text(json.dumps([night]), encoding="utf-8")
     (app_dir / "Documents" / "provider-key.import").write_text("sk-provider-resilience-probe", encoding="utf-8")
     prefs = app_dir / "Library" / "Preferences" / f"{BUNDLE}.plist"
     prefs.parent.mkdir(parents=True, exist_ok=True)
@@ -80,6 +94,7 @@ def seed(app_dir, port):
         "key_hint": None,
     }).encode()
     prefs.write_bytes(plistlib.dumps(existing))
+    return night["id"]
 
 
 def stub_requests(log: Path):
@@ -117,6 +132,11 @@ def scenario_rows():
         ("50 MB reply", "huge", 8905, {"outcome": "FAILED", "requests": 1,
                                         "message_any": ["too large", "limit", "size", "2 MB"]}),
         ("malformed reply", "bad-json", 8906, {"requests": 1, "outcome": "FAILED"}),
+        # The reply is valid but arrives after the 90 s deadline. `slow` rows are opt-in:
+        # this one costs real minutes, and it proves something the other six cannot.
+        ("deadline 90 s", "slow", 8907,
+         {"requests": 1, "outcome": "FAILED", "max_wall": 95.0, "no_analysis": True,
+          "recovers": True, "slow": True}),
     ]
 
 
@@ -126,6 +146,9 @@ def main():
     parser.add_argument("--app", required=True)
     parser.add_argument("--sim", default="iPhone 17")
     parser.add_argument("--timeout", type=float, default=90.0)
+    parser.add_argument("--only", default="", help="run rows whose name contains this")
+    parser.add_argument("--include-slow", action="store_true",
+                        help="also run the 90 s deadline row (adds ~2 minutes)")
     args = parser.parse_args()
     sim = args.sim
 
@@ -133,7 +156,10 @@ def main():
     run(["xcrun", "simctl", "bootstatus", sim, "-b"])
 
     failures = 0
-    for name, scenario, port, expect in scenario_rows():
+    rows = [row for row in scenario_rows()
+            if (args.include_slow or not row[3].get("slow"))
+            and (not args.only or args.only.lower() in row[0].lower())]
+    for name, scenario, port, expect in rows:
         stub_log = Path(f"/tmp/provider-stub-{port}.log")
         stub = subprocess.Popen([sys.executable, str(Path(__file__).with_name("provider-stub.py")),
                                  "--port", str(port), "--scenario", scenario],
@@ -145,7 +171,7 @@ def main():
             if install.returncode != 0:
                 sys.exit(f"install failed: {install.stderr}")
             container = Path(run(["xcrun", "simctl", "get_app_container", sim, BUNDLE, "data"]).stdout.strip())
-            seed(container, port)
+            night_id = seed(container, port)
             probe_log = container / "Documents" / "analysis-probe.log"
             probe_log.unlink(missing_ok=True)
 
@@ -156,7 +182,8 @@ def main():
             if launch.returncode != 0:
                 sys.exit(f"launch failed: {launch.stdout}{launch.stderr}")
 
-            deadline = time.time() + args.timeout
+            budget = args.timeout + (40.0 if expect.get("slow") else 0.0)
+            deadline = time.time() + budget
             outcome = None
             while time.time() < deadline:
                 outcome, _ = probe_outcome(probe_log)
@@ -171,6 +198,40 @@ def main():
             _, line = probe_outcome(probe_log)
 
             problems = []
+            if expect.get("slow"):
+                # The stub answers at 100 s; a run that respects its deadline is over before that.
+                if elapsed > expect["max_wall"]:
+                    problems.append(f"the run lasted {elapsed:.0f} s — it waited for a reply "
+                                    f"that arrives after the 90 s deadline")
+                analysis_dir = container / "Library" / "Application Support" / "SleepTracker" / "Analysis"
+                stored = analysis_dir / f"{night_id.upper()}.json"
+                if stored.exists():
+                    problems.append("the late result was stored as an analysis")
+                # A fresh run must still be possible afterwards: same install, working stub.
+                recovery_stub = subprocess.Popen(
+                    [sys.executable, str(Path(__file__).with_name("provider-stub.py")),
+                     "--port", str(port + 100), "--scenario", "ok"],
+                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                try:
+                    if not wait_for_port(port + 100):
+                        raise RuntimeError("recovery stub never listened")
+                    seed(container, port + 100)
+                    probe_log.unlink(missing_ok=True)
+                    run(["xcrun", "simctl", "terminate", sim, BUNDLE])
+                    run(["xcrun", "simctl", "launch", sim, BUNDLE,
+                         "-provider.importKey", "YES", "-analysis.probe", "YES"])
+                    deadline2 = time.time() + 60
+                    second = None
+                    while time.time() < deadline2:
+                        second, _ = probe_outcome(probe_log)
+                        if second:
+                            break
+                        time.sleep(0.5)
+                    if second != "OK":
+                        problems.append(f"the next run after the deadline did not succeed "
+                                        f"(outcome {second or 'none'})")
+                finally:
+                    recovery_stub.terminate()
             if "requests" in expect and count != expect["requests"]:
                 problems.append(f"{count} request(s), expected {expect['requests']}")
             if "max_requests" in expect and count > expect["max_requests"]:
@@ -198,7 +259,7 @@ def main():
         finally:
             stub.terminate()
 
-    print(f"\n{len(scenario_rows()) - failures}/{len(scenario_rows())} rows pass")
+    print(f"\n{len(rows) - failures}/{len(rows)} rows pass")
     print("Red is expected until the response cap, Retry-After handling and the shared "
           "request budget land; a row that passes today is asserting the wrong thing.")
     return 0 if failures == 0 else 1
