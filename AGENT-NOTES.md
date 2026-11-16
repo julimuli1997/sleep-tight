@@ -21,6 +21,16 @@ same time. Read this before starting work; append a line when you stop.
 
 ## Entries
 
+- 2026-11-16 — **dev-jobs session**. Round 2 on `feat/score-on-graph` @ `5c7c0ef`:
+  ghost-night fix (`deleteSession` re-inserts the record when `saveSessions`
+  fails), status derived from `AnalysisStore.exists` instead of `analyzedAt`,
+  index-safe `onDelete` + VoiceOver announcement. Chart card: confidence under the
+  plot, "Night stages", `.lineLimit(1)` in the `ViewThatFits` candidate, fixed-size
+  axis ticks, two-column legend at AX. **AX5 evidence: the History list row is
+  broken independently of the card** (`Tue 10. Nov` renders one character per
+  line) — that row is untouched, see the thread. 320 pt is not runnable: SE1 is
+  incompatible with iOS 26.5.
+
 - 2026-11-16 — **dev-jobs session**. Deletion/save-failure slice on
   `feat/score-on-graph` @ `499e986`: new `Services/SessionPurge.swift`
   (report-returning purge), `deleteSession` now returns
