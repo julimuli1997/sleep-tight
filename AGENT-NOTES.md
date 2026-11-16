@@ -21,6 +21,11 @@ same time. Read this before starting work; append a line when you stop.
 
 ## Entries
 
+- 2026-11-16 — **dev-jobs session**. Round 4 on `feat/score-on-graph` @ `ebef177`:
+  presence cache invalidated on both `deleteSession` early returns (partial purge,
+  failed record write) — QC's two red assertions. One line per return, re-reading
+  that night instead of trusting the pre-swipe cache. Gate re-run is QC's.
+
 - 2026-11-16 — **dev-jobs session**. Round 3 on `feat/score-on-graph` @ `2c3e996`:
   batch failure feedback (`onDelete` captures each message before the next
   successful save clears it; banner now also in list mode), `AnalysisStore.Presence`
