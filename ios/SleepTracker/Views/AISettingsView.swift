@@ -100,9 +100,14 @@ struct AISettingsView: View {
                 }
                 .disabled(isTesting || isSaving || (preset?.needsKey == true && !hasStoredKey && apiKey.isEmpty))
             } footer: {
-                Text(hasStoredKey
-                     ? "Testing uses the saved settings and the stored key."
-                     : "Testing uses the saved settings. Save a key first if the provider needs one.")
+                // State-dependent, like the two footers above: at an unencrypted address the
+                // key is not sent, so "uses the stored key" is false there, and a 401 is the
+                // expected answer rather than a broken button.
+                Text(isCleartextNonLoopback
+                     ? "Checks reachability only — no key, no night's data. A 401 here means the server wants a key this address can't carry."
+                     : (hasStoredKey
+                        ? "Testing uses the saved settings and the stored key."
+                        : "Testing uses the saved settings. Save a key first if the provider needs one."))
             }
 
             if let testSummary {
