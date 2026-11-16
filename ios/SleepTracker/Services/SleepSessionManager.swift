@@ -605,6 +605,10 @@ final class SleepSessionManager: ObservableObject {
             // still listed and the swipe can be repeated.
             storageError = "Couldn't delete this night. It is still listed — swipe again."
             log.error("delete incomplete for \(session.id.uuidString.prefix(8), privacy: .public): \(report.failed.map(\.name).joined(separator: ", "), privacy: .public)")
+            // A partial purge may have taken the analysis and left the chart, or the other
+            // way round. The row still claims whatever the cache said *before* the swipe,
+            // so re-read this one night instead of trusting it.
+            analysisPresence[session.id] = AnalysisStore.presence(for: session.id)
             return report
         }
         let index = savedSessions.firstIndex { $0.id == session.id }
@@ -619,6 +623,10 @@ final class SleepSessionManager: ObservableObject {
             if let index { savedSessions.insert(session, at: min(index, savedSessions.count)) }
             storageError = "This night's audio and analysis are deleted, but the list couldn't be updated. Swipe again."
             log.error("deleted files of \(session.id.uuidString.prefix(8), privacy: .public) but not the record")
+            // The purge completed, so the analysis is gone even though the row is back.
+            // Without this the row keeps the "Analyzed" it had a moment ago — a claim with
+            // no file behind it, in-process rather than after a relaunch.
+            analysisPresence[session.id] = AnalysisStore.presence(for: session.id)
             return report
         }
         // Derived data goes with the night: a deleted night must not leave a readable
