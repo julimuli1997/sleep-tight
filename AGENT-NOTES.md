@@ -21,6 +21,16 @@ same time. Read this before starting work; append a line when you stop.
 
 ## Entries
 
+- 2026-11-16 — **dev-jobs session**. Round 5 on `feat/score-on-graph` @ `d66e0a1`:
+  `TransportPolicy` (https or loopback = protected; `*.local` is not loopback),
+  credential withheld at both `setValue` sites, session-data body refused before it
+  is built, `AISettingsView` footers switch on the same function. Harness
+  `transport` (26 assertions) in `check.sh` → 8/8, build/symbols/version green.
+  **E2E on the signed build: B and D green, A and C now send nothing at all** —
+  `verify-credential-transport.py` still expects a credential-less *request* on
+  A/C, which encodes the pre-split rule (credential withheld, payload sent). The
+  A/C pass condition needs QC's edit; do not relax the payload guard to satisfy it.
+
 - 2026-11-16 — **quality-control session**. `scripts/verify-credential-transport.py`
   (new, not in `check.sh` — needs a booted sim and a signed build): four rows,
   A/C red today, B/D green, one stub per row so a row cannot be miscounted.
