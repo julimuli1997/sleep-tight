@@ -6,34 +6,31 @@ struct SleepTimeEntry: TimelineEntry {
     let snapshot: WidgetSnapshot
 }
 
-/// One entry, refreshed when the app says so and otherwise every 15 minutes.
-///
-/// The live timer is not a timeline problem: `Text(_, style: .timer)` is redrawn by the
-/// system. What the reloads are for is the hand-over between states — start and stop,
-/// which the app announces through `WidgetCenter` the moment they happen.
+/// One provider for both kinds. SwiftUI draws the live readouts; entries are only
+/// needed when the state changes, including expiration while the app is dead.
 struct SleepTimeProvider: TimelineProvider {
     func placeholder(in context: Context) -> SleepTimeEntry {
-        SleepTimeEntry(date: Date(), snapshot: WidgetSnapshot(phase: .idle, lastNightSeconds: 7 * 3600 + 13 * 60))
+        let now = Date()
+        return SleepTimeEntry(date: now, snapshot: .sample(at: now))
     }
 
     func getSnapshot(in context: Context, completion: @escaping (SleepTimeEntry) -> Void) {
-        completion(SleepTimeEntry(date: Date(), snapshot: WidgetStore.load() ?? WidgetSnapshot()))
+        let now = Date()
+        let snapshot = WidgetStore.load() ?? (context.isPreview ? .sample(at: now) : WidgetSnapshot())
+        completion(SleepTimeEntry(date: now, snapshot: snapshot))
     }
 
     func getTimeline(in context: Context, completion: @escaping (Timeline<SleepTimeEntry>) -> Void) {
         let now = Date()
         let snapshot = WidgetStore.load() ?? WidgetSnapshot()
-        // A night that is recording stays correct without reloads (the timer is text),
-        // but the *state* has to survive the app being killed: after a stop the app
-        // reloads immediately, so a 15-minute floor only ever delays a stale label that
-        // no longer matches a running session.
-        let next = Calendar.current.date(byAdding: .minute, value: 15, to: now) ?? now.addingTimeInterval(900)
-        completion(Timeline(entries: [SleepTimeEntry(date: now, snapshot: snapshot)], policy: .after(next)))
+        let entries = WidgetCopy.entryDates(for: snapshot, now: now).map {
+            SleepTimeEntry(date: $0, snapshot: snapshot)
+        }
+        completion(Timeline(entries: entries, policy: .after(now.addingTimeInterval(WidgetCopy.refreshInterval))))
     }
 }
 
 struct SleepTimeWidget: Widget {
-    /// Stable, and the only handle `WidgetCenter` needs (`WidgetBridge.widgetKind`).
     static let kind = WidgetBridge.widgetKind
 
     var body: some WidgetConfiguration {
@@ -42,14 +39,18 @@ struct SleepTimeWidget: Widget {
                 .containerBackground(for: .widget) { WidgetTheme.NightBackground() }
         }
         .configurationDisplayName("Sleep Tight")
-        .description("The moon, tonight's length — and a tap to start or stop the night.")
+        .description("See the length of the last night. Tap to start or stop recording.")
+        // WidgetKit supplies the Home Screen inset; the view must not add it again.
         .supportedFamilies([.systemSmall, .systemMedium])
     }
 }
 
+#if !WIDGET_RENDER
 @main
 struct SleepTrackerWidgetBundle: WidgetBundle {
     var body: some Widget {
         SleepTimeWidget()
+        SleepAccessoryWidget()
     }
 }
+#endif

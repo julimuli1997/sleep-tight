@@ -33,6 +33,9 @@ enum WidgetBridge {
     /// The widget's `kind`. Lives here so the app can ask WidgetKit to reload it
     /// (`reloadTimelines(ofKind:)`) without importing the extension's types.
     static let widgetKind = "SleepTimeWidget"
+    static let accessoryWidgetKind = "SleepAccessoryWidget"
+    static let kinds = [widgetKind, accessoryWidgetKind]
+    static let armedGrace: TimeInterval = 2 * 3600
 
     /// `nil` when the entitlement is missing or the process is not allowed to see the
     /// group — the one failure mode that has to be visible rather than silent.
@@ -62,19 +65,29 @@ struct WidgetSnapshot: Codable, Equatable {
     /// Length of the most recent finished night, in seconds.
     var lastNightSeconds: Int?
     var lastNightEndedAt: Date?
+    /// Frozen by the app, from the same finished session as the duration and end date.
+    var lastNightScore: Int?
 
     init(
         phase: Phase = .idle,
         startedAt: Date? = nil,
         armedStartsAt: Date? = nil,
         lastNightSeconds: Int? = nil,
-        lastNightEndedAt: Date? = nil
+        lastNightEndedAt: Date? = nil,
+        lastNightScore: Int? = nil
     ) {
         self.phase = phase
         self.startedAt = startedAt
         self.armedStartsAt = armedStartsAt
         self.lastNightSeconds = lastNightSeconds
         self.lastNightEndedAt = lastNightEndedAt
+        self.lastNightScore = lastNightScore
+    }
+
+    static func sample(at date: Date, calendar: Calendar = .current) -> Self {
+        Self(lastNightSeconds: 7 * 3600 + 13 * 60,
+             lastNightEndedAt: calendar.startOfDay(for: date).addingTimeInterval(-1),
+             lastNightScore: 92)
     }
 
     /// "7h 13m", "<1 min" — the app's own `SleepSession.durationLabel` wording, so the
@@ -132,10 +145,16 @@ enum WidgetStore {
 
     @discardableResult
     static func save(_ snapshot: WidgetSnapshot) -> Bool {
+        guard let data = encodeForStorage(snapshot) else { return false }
+        return write(data, account: WidgetBridge.snapshotAccount)
+    }
+
+    static func encodeForStorage(_ snapshot: WidgetSnapshot) -> Data? {
+        var snapshot = snapshot
+        snapshot.lastNightScore = snapshot.lastNightScore.map { min(100, max(0, $0)) }
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .iso8601
-        guard let data = try? encoder.encode(snapshot) else { return false }
-        return write(data, account: WidgetBridge.snapshotAccount)
+        return try? encoder.encode(snapshot)
     }
 
     // MARK: Commands
@@ -207,7 +226,12 @@ enum KeychainChannel {
     /// A probe, not a guess: whether the entitlement survived signing is the only thing
     /// that decides this, and on this Mac it was silently dropped once already.
     static var isUsable: Bool {
-        write(Data(#"{"phase":"idle"}"#.utf8), account: WidgetBridge.snapshotAccount) || read(WidgetBridge.snapshotAccount) != nil
+        if read(WidgetBridge.snapshotAccount) != nil { return true }
+        // A diagnostic must never become a second snapshot writer.
+        let probe = "probe-\(UUID().uuidString)"
+        guard write(Data([0]), account: probe) else { return false }
+        delete(probe)
+        return true
     }
 
     static func read(_ account: String) -> Data? {

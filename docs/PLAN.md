@@ -706,7 +706,7 @@ No `Info.plist` key is added by v1. Nothing in §W2 needs a capability the app d
 scripts/check.sh                     # 11/11 harnesses, widget-bridge grown by checks W-1…W-6
 scripts/ios.sh build && scripts/ios.sh symbols
 scripts/version.sh check
-swiftc -parse-as-library -O -o /tmp/render-widget \
+swiftc -D WIDGET_RENDER -parse-as-library -O -o /tmp/render-widget \
   scripts/render-widget.swift \
   ios/SleepTrackerWidget/*.swift ios/Shared/*.swift \
   ios/SleepTracker/Models/SleepStage.swift ios/SleepTracker/Services/SleepScore.swift \

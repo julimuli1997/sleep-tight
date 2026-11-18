@@ -2,92 +2,94 @@ import AppKit
 import SwiftUI
 import WidgetKit
 
-/// The extension's `SleepTimeEntry` (`SleepTimeWidget.swift`) minus the `@main` widget
-/// bundle, which cannot be linked into a command-line binary. `SleepTimeWidgetView` takes
-/// this type by shape, so a field added there breaks this compile instead of rendering a
-/// stale copy of a tile.
-struct SleepTimeEntry: TimelineEntry {
-    let date: Date
-    let snapshot: WidgetSnapshot
-}
-
-/// Draws the widget — at both supported sizes, in all three states — into PNGs.
+/// Captures the shipped SwiftUI views, without the device's WidgetKit chrome. Run from
+/// the repo root. Pass an output directory to keep historical round-1 stills untouched.
 ///
-/// Why a renderer and not a screenshot: the Home Screen tile cannot be placed by a script,
-/// and the extension has no window a simulator can capture. `ImageRenderer` draws the *real*
-/// `SleepTimeWidgetView` through the *real* `WidgetTheme`, so what lands in
-/// `docs/design/screenshots/widget-*.png` is the view that ships, at the points the widget
-/// actually gets (155 × 155 and 338 × 155), not a mockup of it.
-///
-///     swiftc -parse-as-library -O -o /tmp/render-widget \
-///       scripts/render-widget.swift \
-///       ios/SleepTrackerWidget/SleepTimeWidgetView.swift \
-///       ios/SleepTrackerWidget/WidgetTheme.swift \
-///       ios/Shared/WidgetShared.swift && /tmp/render-widget
-///
-/// What it cannot show: the live timer ticking (`Text(_, style: .timer)` is drawn at the
-/// entry's date), the system's own chrome around the tile, and the tinted/vibrant rendering
-/// mode iOS may apply on a customised Home Screen — see docs/widget.md §5.
+///     swiftc -D WIDGET_RENDER -parse-as-library -O -o /tmp/render-widget \
+///       scripts/render-widget.swift ios/SleepTrackerWidget/*.swift ios/Shared/*.swift \
+///       ios/SleepTracker/Models/SleepStage.swift ios/SleepTracker/Services/SleepScore.swift
+///     /tmp/render-widget /tmp/widget-stills
 @main
 struct RenderWidget {
-    static let scale: CGFloat = 3
-    static let outputDir = URL(fileURLWithPath: FileManager.default.currentDirectoryPath)
-        .appendingPathComponent("docs/design/screenshots")
+    private struct Surface {
+        let name: String
+        let family: WidgetFamily?
+        let layout: SleepAccessoryWidgetView.Layout?
+        let size: CGSize
+        let inset: CGFloat
+    }
 
-    static func main() {
+    @MainActor
+    static func main() throws {
         NSApplication.shared.setActivationPolicy(.prohibited)
-        try? FileManager.default.createDirectory(at: outputDir, withIntermediateDirectories: true)
+        let outputDir = URL(fileURLWithPath: CommandLine.arguments.dropFirst().first ?? "docs/design/screenshots")
+        try FileManager.default.createDirectory(at: outputDir, withIntermediateDirectories: true)
 
-        let started = ISO8601DateFormatter().date(from: "2026-11-18T22:34:00Z")!
-        let nightSeconds = 7 * 3_600 + 13 * 60
-
+        let now = WidgetPreviewCases.now
+        let fresh = WidgetPreviewCases.fresh.snapshot
+        let start = now.addingTimeInterval(67 * 60)
+        let armed = WidgetSnapshot(phase: .armed, armedStartsAt: start, lastNightSeconds: fresh.lastNightSeconds,
+                                   lastNightEndedAt: fresh.lastNightEndedAt, lastNightScore: fresh.lastNightScore)
+        var expired = fresh
+        expired.lastNightEndedAt = Calendar.current.date(byAdding: .day, value: -8, to: now)
+        var missingScore = fresh
+        missingScore.lastNightScore = nil
         let states: [(name: String, entry: SleepTimeEntry)] = [
-            ("idle", SleepTimeEntry(date: started, snapshot: WidgetSnapshot(phase: .idle, lastNightSeconds: nightSeconds))),
-            ("recording", SleepTimeEntry(date: started.addingTimeInterval(3 * 3_600 + 41 * 60),
-                                         snapshot: WidgetSnapshot(phase: .recording, startedAt: started))),
-            ("armed", SleepTimeEntry(date: started, snapshot: WidgetSnapshot(phase: .armed, armedStartsAt: started.addingTimeInterval(1_800)))),
-            ("empty", SleepTimeEntry(date: started, snapshot: WidgetSnapshot())),
+            ("placeholder", WidgetPreviewCases.sample),
+            ("empty", .init(date: now, snapshot: .init())),
+            ("idle", WidgetPreviewCases.fresh),
+            ("aged", WidgetPreviewCases.stale),
+            ("expired", .init(date: now, snapshot: expired)),
+            ("armed", .init(date: now, snapshot: armed)),
+            ("armed-empty", .init(date: now, snapshot: .init(phase: .armed, armedStartsAt: start))),
+            ("waiting", .init(date: start.addingTimeInterval(1), snapshot: armed)),
+            ("overdue", .init(date: start.addingTimeInterval(WidgetBridge.armedGrace + 1), snapshot: armed)),
+            ("recording", .init(date: now, snapshot: .init(phase: .recording, startedAt: now.addingTimeInterval(-13_282)))),
+            ("redacted", WidgetPreviewCases.fresh),
+            ("dead-channel", .init(date: now, snapshot: .init())),
+            ("no-score", .init(date: now, snapshot: missingScore)),
+        ]
+        let surfaces = [
+            Surface(name: "small", family: .systemSmall, layout: nil, size: CGSize(width: 155, height: 155), inset: 16),
+            Surface(name: "medium", family: .systemMedium, layout: nil, size: CGSize(width: 338, height: 158), inset: 16),
+            Surface(name: "accessory-circular", family: nil, layout: .circular, size: CGSize(width: 72, height: 72), inset: 7),
+            Surface(name: "accessory-rectangular", family: nil, layout: .rectangular, size: CGSize(width: 157, height: 72), inset: 11),
         ]
 
-        for state in states {
-            for (family, size) in [("small", CGSize(width: 155, height: 155)),
-                                   ("medium", CGSize(width: 338, height: 155))] {
-                let url = outputDir.appendingPathComponent("widget-\(family)-\(state.name).png")
-                guard let image = render(entry: state.entry, size: size) else {
-                    print("FAIL render \(url.lastPathComponent)")
-                    continue
+        for (name, entry) in states {
+            for surface in surfaces {
+                let url = outputDir.appendingPathComponent("widget-\(surface.name)-\(name).png")
+                let view = tile(entry: entry, surface: surface)
+                    .environment(\.colorScheme, .dark)
+                    .redacted(reason: name == "redacted" ? .privacy : [])
+                    .frame(width: surface.size.width, height: surface.size.height)
+                let renderer = ImageRenderer(content: view)
+                renderer.scale = 3
+                guard let image = renderer.cgImage,
+                      let png = NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:]) else {
+                    throw CocoaError(.fileWriteUnknown, userInfo: [NSURLErrorKey: url])
                 }
-                guard let png = pngData(from: image) else {
-                    print("FAIL png \(url.lastPathComponent)")
-                    continue
-                }
-                try? png.write(to: url)
-                print("wrote \(url.lastPathComponent) \(Int(size.width))×\(Int(size.height)) @\(Int(scale))x")
+                try png.write(to: url, options: .atomic)
+                print("wrote \(url.lastPathComponent) \(image.width)×\(image.height) px")
             }
         }
     }
 
-    @MainActor
-    private static func render(entry: SleepTimeEntry, size: CGSize) -> NSImage? {
-        let family: WidgetFamily = size.width > 200 ? .systemMedium : .systemSmall
-        let view = ZStack {
-            WidgetTheme.NightBackground()
+    @ViewBuilder
+    private static func tile(entry: SleepTimeEntry, surface: Surface) -> some View {
+        if let family = surface.family {
             SleepTimeWidgetView(entry: entry, familyOverride: family)
+                .padding(surface.inset)
+                .background(WidgetTheme.NightBackground())
+                .clipShape(RoundedRectangle(cornerRadius: 24))
+        } else {
+            SleepAccessoryWidgetView(entry: entry, layoutOverride: surface.layout)
+                .padding(surface.inset)
+                .background {
+                    // WidgetKit provides the disc on iOS; this approximates its chrome.
+                    if surface.layout == .circular { Circle().fill(.white.opacity(0.12)) }
+                }
+                .background(Color(white: 0.12))
         }
-        .frame(width: size.width, height: size.height)
-        // The corner radius the system gives a Home Screen widget; drawn here so the frame
-        // reads as a tile instead of a square of gradient.
-        .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
-
-        let renderer = ImageRenderer(content: view)
-        renderer.scale = scale
-        renderer.isOpaque = true
-        return renderer.nsImage
-    }
-
-    private static func pngData(from image: NSImage) -> Data? {
-        guard let tiff = image.tiffRepresentation,
-              let bitmap = NSBitmapImageRep(data: tiff) else { return nil }
-        return bitmap.representation(using: .png, properties: [:])
     }
 }

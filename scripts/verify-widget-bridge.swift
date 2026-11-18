@@ -12,8 +12,9 @@ import Foundation
 ///
 ///     swiftc -parse-as-library -O -o /tmp/verify-widget \
 ///       scripts/verify-widget-bridge.swift \
-///       ios/Shared/WidgetShared.swift \
+///       ios/Shared/WidgetShared.swift ios/Shared/WidgetCopy.swift \
 ///       ios/SleepTracker/Models/SleepSession.swift \
+///       ios/SleepTracker/Models/SleepStage.swift ios/SleepTracker/Services/SleepScore.swift \
 ///       ios/SleepTracker/Services/AudioFeatures.swift && /tmp/verify-widget
 ///
 /// The runtime half (does the keychain item actually reach the extension on a device)
@@ -44,6 +45,8 @@ struct VerifyWidgetBridge {
         decodeRefusals()
         bridgeIdentifiers()
         entitlementsAgree()
+        v1TargetWiring()
+        v1SnapshotAndCopy()
         paletteIsMirrored()
         oneWriterInTheApp()
         noMicrophoneInTheExtension()
@@ -90,6 +93,8 @@ struct VerifyWidgetBridge {
             ).durationLabel
             check("duration \(anchor.seconds)s → \"\(anchor.expected)\" (widget)",
                   widget == anchor.expected, "got \"\(widget)\"")
+            let caption = WidgetCopy(.init(lastNightSeconds: anchor.seconds, lastNightEndedAt: base), at: base)
+            check("accessory uses the shared duration for \(anchor.seconds)s", caption.circularIdleValue == widget)
             check("duration \(anchor.seconds)s → \"\(anchor.expected)\" (Session, same wording)",
                   session == widget, "Session says \"\(session)\"")
         }
@@ -230,6 +235,86 @@ struct VerifyWidgetBridge {
               !appPlist.contains("<key>com.apple.security.application-groups</key>"))
     }
 
+    static func v1TargetWiring() {
+        let project = source("ios/project.yml")
+        let extensionTarget = project.components(separatedBy: "  SleepTrackerWidget:\n").last ?? ""
+        let accessory = source("ios/SleepTrackerWidget/SleepAccessoryWidget.swift")
+        let bundle = source("ios/SleepTrackerWidget/SleepTimeWidget.swift")
+        check("accessory kind is registered in the shipped bundle",
+              accessory.contains("StaticConfiguration(kind: WidgetBridge.accessoryWidgetKind")
+                  && bundle.contains("SleepAccessoryWidget()"))
+        check("extension compiles the app's score band and its model", extensionTarget.contains("- path: SleepTracker/Services/SleepScore.swift")
+              && extensionTarget.contains("- path: SleepTracker/Models/SleepStage.swift"))
+        check("the generator treats entitlements as input, not generated output",
+              project.contains("CODE_SIGN_ENTITLEMENTS: SleepTight.entitlements")
+                  && extensionTarget.contains("CODE_SIGN_ENTITLEMENTS: SleepTrackerWidget/SleepTrackerWidget.entitlements"))
+        let forbidden = ["SleepPhaseEstimator", "InsightsStore", "AVAudio", "CoreMotion"]
+        let extensionSources = ["ios/SleepTrackerWidget", "ios/Shared"].flatMap(swiftFiles(under:))
+        let found = extensionSources.filter { path in forbidden.contains { source(path).contains($0) } }
+        check("no estimator, cache, microphone or motion in widget sources",
+              found.isEmpty && !extensionTarget.contains("- path: SleepTracker\n")
+                  && forbidden.allSatisfy { !extensionTarget.contains($0) }, found.joined(separator: ", "))
+    }
+
+    static func v1SnapshotAndCopy() {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let seconds = 25_980
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: 0) ?? .current
+        let sample = WidgetSnapshot.sample(at: now, calendar: calendar)
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        let encoded = WidgetStore.encodeForStorage(sample)
+        let json = encoded.flatMap { String(data: $0, encoding: .utf8) } ?? ""
+        check("optional score round-trips as an integer", json.contains("\"lastNightScore\":92")
+              && encoded.flatMap { try? decoder.decode(WidgetSnapshot.self, from: $0) } == sample)
+        let legacy = try? decoder.decode(WidgetSnapshot.self, from: Data(#"{"phase":"idle"}"#.utf8))
+        check("round-one snapshot decodes with a nil score", legacy == WidgetSnapshot())
+        for (input, output) in [(101, 100), (-1, 0)] {
+            let data = WidgetStore.encodeForStorage(.init(lastNightScore: input))
+            let decoded = data.flatMap { try? decoder.decode(WidgetSnapshot.self, from: $0) }
+            check("store clamps score \(input) to \(output)", decoded?.lastNightScore == output)
+        }
+        for (days, word) in [(0, "This morning"), (1, "Last night"), (2, "2 days ago"),
+                             (3, "3 days ago"), (6, "6 days ago"), (7, "No recent nights"), (8, "No recent nights")] {
+            let ended = calendar.date(byAdding: .day, value: -days, to: now)
+            let copy = WidgetCopy(.init(lastNightSeconds: seconds, lastNightEndedAt: ended, lastNightScore: 92),
+                                  at: now, calendar: calendar)
+            check("calendar age \(days) uses \(word)", copy.age.dateWord == word)
+            check("wordless policy at age \(days)", copy.circularIdleValue == (days < 2 ? "92" : "—")
+                  && copy.wordlessDuration == (days < 2 ? "7h 13m" : nil))
+            check("dated policy at age \(days)", copy.duration == (days < 7 ? "7h 13m" : nil)
+                  && copy.scoreLine == (days < 7 ? "Score 92 · Excellent" : nil))
+        }
+        let fresh = WidgetCopy(sample, at: now, calendar: calendar)
+        check("home accessibility speaks duration, labelled score and action",
+              fresh.accessibilityLabel(home: true, redacted: false) ==
+              "Sleep Tight. Last night, 7 hours 13 minutes. Score 92 of 100, Excellent. Start recording.")
+        check("redacted accessibility reveals no duration, score or verdict",
+              fresh.accessibilityLabel(home: false, circular: true, redacted: true) == "Sleep Tight. Last night.")
+        let noScore = WidgetCopy(.init(lastNightSeconds: seconds, lastNightEndedAt: now), at: now, calendar: calendar)
+        check("missing score keeps duration and doesn't turn into zero",
+              noScore.circularIdleValue == "7h 13m" && noScore.scoreLine == "No score yet")
+        check("shared score verdict edges", [85, 84, 70, 69, 55, 54].map { SleepScore.band(for: $0).verdictWord }
+              == ["Excellent", "Good", "Good", "Fair", "Fair", "Low"])
+        check("0…100 exposes exactly the four app verdicts", Set((0...100).map { SleepScore.band(for: $0).verdictWord })
+              == ["Excellent", "Good", "Fair", "Low"])
+        check("two stable widget kinds share the reload list",
+              WidgetBridge.kinds == ["SleepTimeWidget", "SleepAccessoryWidget"])
+        let start = now.addingTimeInterval(60)
+        let armed = WidgetSnapshot(phase: .armed, armedStartsAt: start)
+        let deadline = start.addingTimeInterval(7200)
+        check("armed timeline advances just after start and grace", WidgetBridge.armedGrace == 7200
+              && WidgetCopy.entryDates(for: armed, now: now) == [now, start.addingTimeInterval(1), deadline.addingTimeInterval(1)])
+        check("past timeline entries are not queued", WidgetCopy.entryDates(for: armed, now: deadline.addingTimeInterval(2))
+              == [deadline.addingTimeInterval(2)])
+        check("armed remains active at grace boundary then expires",
+              WidgetCopy(armed, at: deadline).state == .waiting(start)
+                  && WidgetCopy(armed, at: deadline.addingTimeInterval(1)).state == .overdue)
+        check("idle only needs one entry and refreshes after 30 minutes",
+              WidgetCopy.entryDates(for: .init(), now: now) == [now] && WidgetCopy.refreshInterval == 1800)
+    }
+
     // MARK: - 6. The palette is mirrored, and the mirror cannot drift
 
     /// `WidgetTheme` copies `Theme`'s numbers because `Theme.swift` reads `SleepPhase`,
@@ -293,7 +378,7 @@ struct VerifyWidgetBridge {
                 return ["WidgetSync", "WidgetStore", "WidgetBridge", "WidgetCenter", "WidgetSnapshot"]
                     .contains { text.contains($0) }
             }
-        check("the app knows about the widget in exactly two files",
+        check("only the app root, sync and diagnostic probe know about the widget",
               Set(mentions) == allowed,
               "mentions: \(mentions.sorted().joined(separator: ", "))")
         check("the recording path does not mention the widget",

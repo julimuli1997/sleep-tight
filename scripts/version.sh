@@ -22,6 +22,7 @@ set -Eeuo pipefail
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 VERSION_FILE="$REPO_ROOT/VERSION"
 PROJECT_YML="$REPO_ROOT/ios/project.yml"
+WIDGET_PLIST="$REPO_ROOT/ios/SleepTrackerWidget/Info.plist"
 
 die() { printf '\033[31merror\033[0m %s\n' "$*" >&2; exit 1; }
 note() { printf '     %s\n' "$*"; }
@@ -38,7 +39,7 @@ read_version() {
 
 read_build() {
     local build
-    build="$(sed -n 's/^ *CFBundleVersion: *"\([0-9]*\)".*/\1/p' "$PROJECT_YML" | head -1)"
+    build="$(sed -En 's/^ *CFBundleVersion: *(&appBuild +)?"([0-9]+)".*/\2/p' "$PROJECT_YML" | head -1)"
     printf '%s' "${build:-0}"
 }
 
@@ -50,9 +51,9 @@ write_project() {
 import re, sys
 path, version, build = sys.argv[1], sys.argv[2], sys.argv[3]
 text = open(path).read()
-new, n_ver = re.subn(r'(CFBundleShortVersionString: *")[^"]*(")',
+new, n_ver = re.subn(r'(CFBundleShortVersionString: *(?:&appVersion +)?")[^"]*(")',
                      r'\g<1>' + version + r'\g<2>', text)
-new, n_build = re.subn(r'(CFBundleVersion: *")[^"]*(")',
+new, n_build = re.subn(r'(CFBundleVersion: *(?:&appBuild +)?")[^"]*(")',
                        r'\g<1>' + build + r'\g<2>', new)
 if n_ver != 1 or n_build != 1:
     sys.exit(f"expected exactly one version/build line in project.yml, "
@@ -102,13 +103,23 @@ tag() {
 }
 
 check() {
-    local version build_yml
+    local version version_yml build widget_version widget_build
     version="$(read_version)"
-    build_yml="$(sed -n 's/^ *CFBundleShortVersionString: *"\([^"]*\)".*/\1/p' "$PROJECT_YML" | head -1)"
-    if [[ "$version" != "$build_yml" ]]; then
-        die "VERSION says $version, project.yml says ${build_yml:-nothing} — run 'scripts/version.sh set $version' (or bump)"
+    version_yml="$(sed -En 's/^ *CFBundleShortVersionString: *(&appVersion +)?"([^"]*)".*/\2/p' "$PROJECT_YML" | head -1)"
+    if [[ "$version" != "$version_yml" ]]; then
+        die "VERSION says $version, project.yml says ${version_yml:-nothing} — run 'scripts/version.sh set $version' (or bump)"
     fi
-    ok "VERSION $version matches project.yml (build $(read_build))"
+    build="$(read_build)"
+    if [[ -f "$WIDGET_PLIST" ]]; then
+        widget_version="$(plutil -extract CFBundleShortVersionString raw -o - "$WIDGET_PLIST")"
+        widget_build="$(plutil -extract CFBundleVersion raw -o - "$WIDGET_PLIST")"
+        if [[ "$widget_version" != "$version" || "$widget_build" != "$build" ]]; then
+            die "widget Info.plist is $widget_version build $widget_build, expected $version build $build — run 'scripts/ios.sh gen'"
+        fi
+    else
+        die "widget Info.plist missing — run 'scripts/ios.sh gen'"
+    fi
+    ok "VERSION $version matches project.yml and widget Info.plist (build $build)"
 }
 
 case "${1:-show}" in

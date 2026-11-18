@@ -3,6 +3,8 @@
 **Round 1** · branch `feat/widget` · VERSION 0.4.2 (build 10) · written 2026-11-18 by the
 planning session, next to the scaffold it describes.
 
+For the current four-family widget, see [PLAN.md § Sleep-Tight Widget v1](PLAN.md#sleep-tight-widget-v1) and [DESIGN-widget.md](DESIGN-widget.md).
+
 > The brief: *"The widget should follow the same design language as the app, the moon should
 > be the primary front and under it the length of the recording session — basically a more
 > minimalist version of the real app UI. I should be able to start and stop my recordings via

@@ -27,7 +27,10 @@ struct SleepTrackerApp: App {
                     await WidgetProbe.runIfRequested(manager: sessionManager)
                 }
                 .onChange(of: scenePhase) { _, phase in
-                    if phase == .active { WidgetSync.shared.drainCommands() }
+                    if phase == .active {
+                        let widget = WidgetSync.shared
+                        if !widget.drainCommands() { widget.republish() }
+                    }
                 }
         }
     }

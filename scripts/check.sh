@@ -129,7 +129,10 @@ run request-budget \
 run widget-bridge \
     scripts/verify-widget-bridge.swift \
     ios/Shared/WidgetShared.swift \
+    ios/Shared/WidgetCopy.swift \
     ios/SleepTracker/Models/SleepSession.swift \
+    ios/SleepTracker/Models/SleepStage.swift \
+    ios/SleepTracker/Services/SleepScore.swift \
     ios/SleepTracker/Services/AudioFeatures.swift
 
 

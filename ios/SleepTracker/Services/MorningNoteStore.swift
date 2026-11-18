@@ -1,5 +1,9 @@
 import Foundation
 
+extension Notification.Name {
+    static let insightsMorningNoteChanged = Notification.Name("insightsMorningNoteChanged")
+}
+
 /// The one-tap morning note — "felt rested" / "woke often".
 ///
 /// It is stored locally next to the sessions and never sent anywhere. Its only
@@ -17,18 +21,14 @@ enum MorningNoteStore {
     /// Passing `nil` clears the note (the user changed their mind).
     static func set(_ note: NightSelfReport?, for sessionID: UUID) {
         var notes = all()
-        if let note {
-            notes[sessionID.uuidString] = note.rawValue
-        } else {
-            notes.removeValue(forKey: sessionID.uuidString)
-        }
+        guard notes[sessionID.uuidString] != note?.rawValue else { return }
+        notes[sessionID.uuidString] = note?.rawValue
         UserDefaults.standard.set(notes, forKey: key)
+        NotificationCenter.default.post(name: .insightsMorningNoteChanged, object: sessionID)
     }
 
     static func delete(for sessionID: UUID) {
-        var notes = all()
-        notes.removeValue(forKey: sessionID.uuidString)
-        UserDefaults.standard.set(notes, forKey: key)
+        set(nil, for: sessionID)
     }
 
     private static func all() -> [String: String] {

@@ -21,6 +21,10 @@ same time. Read this before starting work; append a line when you stop.
 
 ## Entries
 
+- 2026-11-18 — **dev-jobs**. `feat/widget-v1` adds the two Lock Screen families to the existing extension,
+  freezes the score in the app, and preserves the shared keychain group through XcodeGen. Previews and
+  the renderer exercise all four sizes; leave actual lock/VoiceOver/press behaviour to device QA.
+
 - 2026-11-18 — **planing-and-scafolding session**. Lane `plan/widget-v1` (Basis `feat/widget` @
   `adf5c28`, **docs-only, ein Commit**): neuer Abschnitt `docs/PLAN.md` → **„Sleep-Tight Widget
   v1"** (Zeile ~409) — Lock-Screen-Familien (`accessoryCircular`/`Rectangular`, eigener Kind

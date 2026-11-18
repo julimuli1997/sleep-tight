@@ -403,7 +403,7 @@ cmd_symbols() {
     mkdir -p "$DERIVED"
     log "checking SF Symbol names"
     swiftc -O -o "$bin" "$REPO_ROOT/scripts/check-symbols.swift"
-    local names; names="$(grep -rhoE '(systemImage|systemName): "[^"]+"' "$IOS_DIR/SleepTracker" \
+    local names; names="$(grep -rhoE '(systemImage|systemName): "[^"]+"' "$IOS_DIR/SleepTracker" "$IOS_DIR/SleepTrackerWidget" \
         | sed 's/.*: "//; s/"$//' | sort -u)"
     local count; count="$(wc -l <<<"$names" | tr -d ' ')"
     # Deliberate word splitting: one symbol name per argument.

@@ -1,5 +1,5 @@
 import Foundation
-import SwiftUI
+
 import Combine
 import WidgetKit
 import OSLog
@@ -22,6 +22,12 @@ final class WidgetSync {
     /// The last snapshot written. A `@Published` storm (level, motion, event count) must
     /// not turn into a file write plus a timeline reload on every metering tick.
     private var lastPublished: WidgetSnapshot?
+    private struct ScoreMemo {
+        let sessionID: UUID
+        let note: NightSelfReport?
+        let score: Int?
+    }
+    private var scoreMemo: ScoreMemo?
     private var observingCommands = false
 
     private init() {}
@@ -41,7 +47,10 @@ final class WidgetSync {
         // timer's origin. Neither is a "state" change, so both are observed separately.
         manager.$savedSessions
             .sink { [weak self] _ in
-                Task { @MainActor in self?.publish() }
+                Task { @MainActor in
+                    self?.scoreMemo = nil
+                    self?.publish()
+                }
             }
             .store(in: &cancellables)
         manager.$currentSession
@@ -50,10 +59,15 @@ final class WidgetSync {
             }
             .store(in: &cancellables)
 
+        NotificationCenter.default.publisher(for: .insightsMorningNoteChanged)
+            .sink { [weak self] _ in
+                Task { @MainActor in self?.republish() }
+            }
+            .store(in: &cancellables)
+
         observeCommands()
         // A press while the app was not running is still sitting in the container.
-        drainCommands()
-        publish()
+        if !drainCommands() { publish() }
     }
 
     // MARK: - Publishing
@@ -77,13 +91,20 @@ final class WidgetSync {
             snapshot.phase = .idle
         }
 
-        if let last = manager.savedSessions.first, let ended = last.endedAt {
+        if let last = manager.savedSessions.first(where: { $0.endedAt != nil }), let ended = last.endedAt {
             snapshot.lastNightSeconds = max(0, Int(ended.timeIntervalSince(last.startedAt)))
             snapshot.lastNightEndedAt = ended
+            let note = MorningNoteStore.note(for: last.id)
+            if scoreMemo?.sessionID != last.id || scoreMemo?.note != note {
+                scoreMemo = ScoreMemo(sessionID: last.id, note: note, score: InsightsStore.score(for: last))
+            }
+            snapshot.lastNightScore = scoreMemo?.score
+        } else {
+            scoreMemo = nil
         }
 
         guard snapshot != lastPublished else { return }
-        lastPublished = snapshot
+
         guard WidgetStore.save(snapshot) else {
             // No channel: the entitlements did not survive signing (Xcode strips what the
             // profile cannot grant) or the device is locked before first unlock. Say it
@@ -91,7 +112,10 @@ final class WidgetSync {
             log.error("widget snapshot not written — channel \(WidgetStore.activeChannel.rawValue, privacy: .public), group \(WidgetBridge.appGroup, privacy: .public)")
             return
         }
-        WidgetCenter.shared.reloadTimelines(ofKind: WidgetBridge.widgetKind)
+        lastPublished = snapshot
+        for kind in WidgetBridge.kinds {
+            WidgetCenter.shared.reloadTimelines(ofKind: kind)
+        }
     }
 
     // MARK: - Commands
@@ -104,14 +128,18 @@ final class WidgetSync {
     /// than restoring a captured copy that may already have been stale when it was read.
     func republish() {
         lastPublished = nil
+        scoreMemo = nil
         publish()
     }
 
     /// Performs every pending press, oldest first, then re-publishes so the tile
     /// reflects the new truth immediately rather than at the next timeline.
-    func drainCommands() {
-        guard let manager else { return }
+    @discardableResult
+    func drainCommands() -> Bool {
+        guard let manager else { return false }
+        var drained = false
         while let command = WidgetStore.takePendingCommand() {
+            drained = true
             switch command {
             case .start:
                 guard !manager.isRecording else { continue }
@@ -130,7 +158,11 @@ final class WidgetSync {
                 manager.stopSession()
             }
         }
-        publish()
+        if drained {
+            // A no-op press still needs a reload if it came from an older entry.
+            republish()
+        }
+        return drained
     }
 
     /// A Darwin notification, because the widget cannot call into the app: while a night

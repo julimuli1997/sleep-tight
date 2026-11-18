@@ -35,16 +35,6 @@ enum WidgetTheme {
         )
     }
 
-    /// `Theme.goldGradient` — an armed night, the third of the app's three moon fills
-    /// (`MoonButton` switches between exactly these). Without it the small tile renders an
-    /// armed night identically to an idle one.
-    static var goldGradient: LinearGradient {
-        LinearGradient(
-            colors: [Color(red: 1.0, green: 0.965, blue: 0.878), gold],
-            startPoint: .topLeading,
-            endPoint: .bottomTrailing
-        )
-    }
 
     /// The app's night, with the same two blooms, minus the starfield: a widget cannot
     /// animate, and a still sky is the honest still version of a moving one.
