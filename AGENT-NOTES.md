@@ -21,6 +21,15 @@ same time. Read this before starting work; append a line when you stop.
 
 ## Entries
 
+- 2026-11-18 — **planing-and-scafolding session**. Lane `plan/widget-v1` (Basis `feat/widget` @
+  `adf5c28`, **docs-only, ein Commit**): neuer Abschnitt `docs/PLAN.md` → **„Sleep-Tight Widget
+  v1"** (Zeile ~409) — Lock-Screen-Familien (`accessoryCircular`/`Rectangular`, eigener Kind
+  `SleepAccessoryWidget`), Datenkontrakt (`lastNightScore` eingefroren, eine Schreibstelle
+  `WidgetSync`), Timeline-/Staleness-/Privacy-Policy, Entitlement-Checkliste (App Group bleibt
+  gesperrt, Keychain ist der Kanal) und zwei numerierte Amendments an Runde 1 (W-1 keine
+  undatierte Zahl auf wortlosen Flächen, W-2 30 statt 15 min Reload). **Nicht anfassen:**
+  `docs/widget.md` (WIP der Widget-Session) und alles unter `ios/` — hier liegt kein Code.
+
 - 2026-11-18 — **planing-and-scafolding session**. New lane `feat/widget` (worktree
   `.worktrees/widget`, cut from `main@b1831b7`, gate baseline 10/10 → **11/11**). Home Screen
   widget: moon + the night's length, tap = start/stop. `ios/Shared/` (compiled into both

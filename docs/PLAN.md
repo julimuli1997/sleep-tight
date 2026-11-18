@@ -403,3 +403,352 @@ surface, and the merge evidence would be runner-produced instead of local.
 2. Carried dormant items (owned by the design contract's carry-over log):
    History-row verdict treatment · per-night score breakdown sheet ·
    multi-night trends · AX bottom-inset polish · light-mode pill ink ≈4.2:1.
+
+---
+
+# Sleep-Tight Widget v1 — scope, data contract and refresh policy
+
+**Widget round 2** · written 2026-11-18 · base branch `feat/widget` @ `adf5c28` · app 0.4.2 (build 10)
+
+> **Where this sits.** `docs/widget.md` on `feat/widget` is the round-1 contract: a Home Screen
+> tile with a moon, one number and a start/stop press, on the keychain channel. This section is
+> **v1**: the Lock Screen families, the sleep score, the bedtime countdown, and the timeline,
+> staleness and privacy policy that all four surfaces share. Round 1 stays normative except for
+> the two numbered amendments in §W2.4. If the lane has already landed when work starts, branch
+> from `main` instead: `git merge-base --is-ancestor adf5c28 main && echo merged`.
+
+## W1. What the app actually is (verified today, not assumed)
+
+| Fact | Value | Where it was verified |
+|---|---|---|
+| Platform / deployment target | iOS 17.0, iPhone only (`TARGETED_DEVICE_FAMILY = "1"`) | `ios/project.yml` (`options.deploymentTarget`, `settings.base`) |
+| Bundle ids | `com.julimuli1997.SleepTracker`, extension `com.julimuli1997.SleepTracker.widget` | `ios/project.yml` (`bundleIdPrefix`), profile `041c1ee8…` |
+| Team / profile expiry | `MGUHXFAC67`; app profile 2026-11-23, widget profile 2026-11-25 | `security cms -D` on both `.mobileprovision` files |
+| Sleep data store | `Documents/SleepSessions/sessions.json` — one JSON array, ISO-8601 dates, whole-list atomic write; **99.6 % of it is motion samples** | `SleepSessionManager.loadSavedSessions/saveSessions`; `AGENT-NOTES.md` 2026-11-16 storage measurement |
+| Derived per-night data | `Application Support/SleepTracker/Insights/<session>.json` (`NightChartData` + `SleepStageSummary`), fingerprint-keyed | `Services/InsightsStore.swift`, `Services/AppPaths.swift` |
+| Score | **derived, never stored**: `SleepScore.score(_:)` v2 over the cached summary; `nil` is a first-class result | `Services/SleepScore.swift`, `InsightsStore.score(for:)` |
+| Morning note | `UserDefaults` key `insights.morningNotes.v1`, per session id | `Services/MorningNoteStore.swift` |
+| Arming policy | `UserDefaults` key `arming.policy` → `ArmingPolicy` → `NightPlan.start` | `Services/ArmingPolicy.swift` |
+| HealthKit | **off**: `SleepTightHealthKitEnabled = false`, `SleepTight.healthkit.entitlements` is `<dict/>`, `HealthSleepStages` never calls it | `ios/project.yml`, `Models`/`Services/HealthSleepStages.swift` |
+| Core Data / SwiftData | none, tree-wide | grep |
+| Round-1 widget | exists on `feat/widget` only: kind `SleepTimeWidget`, families `.systemSmall`/`.systemMedium`, channel = keychain | `ios/Shared/WidgetShared.swift`, `ios/SleepTrackerWidget/SleepTimeWidget.swift` |
+
+Three consequences shape everything below:
+
+1. The widget **cannot read `sessions.json`**. It is in the app's container (invisible to the
+   extension) and one night carries ~24 k motion samples — 200 nights measured at 562 MB, 19 s to
+   decode. The snapshot is the only channel and it stays six fields wide.
+2. The widget **cannot compute a score**. The estimator needs the motion samples that are not in
+   the snapshot; `Services/SleepPhaseEstimator.swift` must never be compiled into the extension.
+   The score is **frozen by the app** and published as an `Int?`.
+3. The widget **cannot open a microphone**, so "start" keeps round-1's rule: intent → app.
+
+## W2. Scope of v1
+
+### W2.1 Families
+
+| Family | In v1 | Content | Why |
+|---|---|---|---|
+| `systemSmall` | round 1, amended | moon + exactly one number | ships today |
+| `systemMedium` | round 1, amended | moon + one number + caption | ships today |
+| `accessoryCircular` | **new** | state glyph + one number (score, else duration, else armed clock) | the one-glance answer at 6 a.m. |
+| `accessoryRectangular` | **new** | 2–3 lines: date word + duration + score/verdict — or the countdown when armed | the only Lock Screen family with room for two labelled facts |
+| `accessoryInline` | **no** | — | one unlabelled line: no moon, no state, no date word. It would print `7h 13m · 92` and be unreadable a week later. Deferred (§W8) |
+| `systemLarge`, `systemExtraLarge`, iPad families | **no** | — | the app is iPhone-only and the tile is one fact wide; a large widget wants the chart, i.e. motion data in the container |
+
+`SleepAccessoryWidget` is a **second `Widget` with its own kind, in the same `WidgetBundle`** — not
+two more families on the existing one. `containerBackground(for: .widget)` is applied per
+configuration, and the accessory families must draw the system material
+(`AccessoryWidgetBackground()`) while the Home Screen families draw `NightBackground()`. One kind
+cannot do both.
+
+### W2.2 The state matrix — four surfaces, ten states
+
+Every cell is a rendering rule with a named data source. Nothing is invented at render time.
+
+| # | State | Condition (evaluated at `entry.date`) | `systemSmall` | `systemMedium` | `accessoryCircular` | `accessoryRectangular` |
+|---|---|---|---|---|---|---|
+| 1 | placeholder | `placeholder(in:)`, and `context.isPreview` with no data | moon + `7h 13m` | + `Last night · tap to start` | moon + `7h 13m` | `Last night` / `7h 13m` / `Score 92 · Excellent` |
+| 2 | no data | `phase == .idle ∧ lastNightEndedAt == nil` | `No night yet` | `Tap the moon to start` | `moon` outline + `—` | `No night yet` / `Tap to start` |
+| 3 | last night, fresh | `lastNightEndedAt` today or yesterday | duration | duration + `This morning` / `Last night` + `· tap to start` | **score** (`92`), else duration | `This morning`/`Last night` / duration / `Score 92 · Excellent` or `No score yet` |
+| 4 | last night, aged | 2–6 calendar days old | `—` | duration + `3 days ago · tap to start` | `—` (no undated number) | `3 days ago` / duration / score line if present |
+| 5 | no recent night | ≥ 7 calendar days old | `—` | `No recent nights` | `—` | `No recent nights` / `Tap to start` |
+| 6 | armed | `phase == .armed ∧ now < armedStartsAt` | `Starts 00:30` (duration if there is one) | + `Armed · tap to start now` | `moon.stars.fill` + `00:30` | `Armed for 00:30` / `in 1 hr, 7 min` / `Tap to start now` |
+| 7 | armed, overdue | `phase == .armed ∧ now > armedStartsAt + armedGrace` | duration | + `Armed night didn't start` | `moon.fill` + `—` | `Armed night didn't start` / `Tap to open` |
+| 8 | recording | `phase == .recording` | live timer | timer + `Listening · tap to stop` | `waveform` + timer | `Listening` / timer / `since 01:12 · tap to stop` |
+| 9 | redacted | system privacy rendering | value bar only | value + caption bars | value bar; moon unredacted | value + detail bars; state line readable |
+| 10 | dead channel | `WidgetStore.load() == nil` | = 2 | = 2 | = 2 | = 2 |
+
+States 1–8 and 10 are rendered by `scripts/render-widget.swift` into stills; state 9 is asserted by
+inspection on device (the system owns the bars).
+
+### W2.3 Element → data source (the acceptance table)
+
+| Element | Surfaces | Data source |
+|---|---|---|
+| state glyph (`moon`, `moon.fill`, `moon.stars.fill`, `waveform`) | all four | `WidgetSnapshot.phase` → mapping in §W4.4 |
+| duration `7h 13m` | all four | `WidgetSnapshot.lastNightSeconds` → `WidgetSnapshot.durationLabel(seconds:)` (round 1 keeps it identical to `SleepSession.durationLabel`) |
+| live timer `3:41:22` | all four | `WidgetSnapshot.startedAt` + `Text(_, style: .timer)` — system-drawn, needs no reload |
+| armed clock `00:30` | small, circular | `WidgetSnapshot.armedStartsAt` + `Text(_, style: .time)` |
+| countdown `in 1 hr, 7 min` | rectangular | `WidgetSnapshot.armedStartsAt` + `Text(_, style: .relative)` — system-drawn |
+| score `92` | circular (primary), rectangular | **new** `WidgetSnapshot.lastNightScore` |
+| verdict `Excellent` | rectangular | `SleepScore.band(for: score).verdictWord` — `SleepScore.swift` is compiled into the extension (§W6.1), so the words and edges are the app's, not a copy |
+| date word `Last night` / `3 days ago` | medium caption, rectangular | `WidgetSnapshot.lastNightEndedAt` + `Calendar` (§W4.3) |
+| `No score yet` | rectangular | `lastNightScore == nil ∧ lastNightEndedAt != nil` |
+| `No recent nights` | medium, rectangular | age ≥ 7 days (§W4.3) |
+| redaction | circular, rectangular | `.privacySensitive()` markers (§W4.5) |
+| accessibility label | all four | composed from the same fields, exact strings in §W4.6 |
+
+### W2.4 Amendments to round-1 decisions (numbered; round-1 text is not rewritten)
+
+**Amendment W-1 — a wordless surface must not carry an undated number.** Round 1 §2 makes
+`systemSmall` render `lastNightSeconds` unconditionally. From v1, `systemSmall` and
+`accessoryCircular` show `—` once the night is older than one calendar day (states 4 and 5):
+`7h 13m` under a moon with no caption reads as *last night*, and at 8 days old that is a lie. The
+dated surfaces (`systemMedium`, `accessoryRectangular`) keep the number and carry the age word.
+Same honesty rule as `— · No score yet`, applied to the number instead of the score.
+
+**Amendment W-2 — the automatic reload interval moves from 15 to 30 minutes.** v1 doubles the
+number of kinds, so every app-driven reload becomes two; WidgetKit's per-widget daily budget
+(~40–70) is the binding constraint, and every real transition is app-driven (§W4.1). Nothing
+user-visible depends on the interval: the timer and the countdown are system-drawn text.
+
+## W3. Data contract
+
+### W3.1 The snapshot
+
+`WidgetSnapshot` in `ios/Shared/WidgetShared.swift`, compiled into **both** targets. v1 adds exactly
+one key; the type stays the whole contract.
+
+| Key | JSON type | Nil? | Written from | Meaning |
+|---|---|---|---|---|
+| `phase` | string, one of `idle` / `armed` / `recording` | no | `SleepSessionManager.state` | which of the three exclusive app states the night is in |
+| `startedAt` | ISO-8601 string | yes | `currentSession.startedAt` while `.recording` | origin of the live timer |
+| `armedStartsAt` | ISO-8601 string | yes | `NightPlan.start` while `.armed` | what the clock and the countdown count to |
+| `lastNightSeconds` | int ≥ 0 | yes | `savedSessions.first.endedAt − .startedAt` | last finished night's length |
+| `lastNightEndedAt` | ISO-8601 string | yes | that same session's `endedAt` | date word + staleness |
+| **`lastNightScore`** | int 0…100 | yes | `InsightsStore.score(for:)` at publish time | frozen headline score of the same night |
+
+Rules:
+
+1. **One writer.** Only `WidgetSync.publish()` writes the snapshot; `SleepSessionManager` must
+   never mention the widget (round-1 gate check 8 keeps that enforced).
+2. **Identity lock.** `lastNightSeconds`, `lastNightEndedAt` and `lastNightScore` come from one pass
+   over the *same* session (`savedSessions.first(where: { $0.endedAt != nil })`). A tile mixing one
+   night's duration with another night's score is the bug this contract exists to make impossible.
+3. **The score is frozen, not derived, in the extension.** The estimator's input is not in the blob;
+   `SleepPhaseEstimator.swift` stays out of the extension; and a frozen value is harness-assertable.
+   `nil` means "no usable estimate" and renders `No score yet` / `—`, **never** `0`.
+4. **Where the app gets it.** `InsightsStore.score(for:)` — cache-first, at most one phase-estimation
+   run per night per install, the same call the recording card makes. Memoised in `WidgetSync` on
+   `(sessionID, MorningNoteStore.note(for: sessionID)?.rawValue)`, so a publish storm cannot re-run
+   the estimator and a changed note cannot keep the old score.
+5. **A morning note changes the score, so it must reach the tile.** `MorningNoteStore.set/delete`
+   posts `Notification.Name.insightsMorningNoteChanged`; `WidgetSync` observes it and calls
+   `republish()` (which clears the memo). Without this the tile keeps a score the app no longer
+   shows — `restless` is the one input that moves the number after the fact.
+6. **Compatibility is additive only.** New keys are optional; synthesised `Codable` decodes them with
+   `decodeIfPresent`, so a v1 blob renders in a v2 widget as `No score yet`, and a v2 blob renders
+   in a v1 widget (unknown key ignored). Never rename, retype or repurpose an existing key.
+7. **Wire format.** `JSONEncoder`/`JSONDecoder` with `.iso8601` dates (round-1 check 2 asserts the
+   spelling). `lastNightScore` is a plain `Int`; `WidgetStore.save` clamps to `0...100` as defence in
+   depth — the only producer already returns that range — and the harness asserts the clamp.
+
+### W3.2 The command (unchanged)
+
+`WidgetCommand.start|stop`, one item, `takePendingCommand()` removes before acting (round 1 §4). v1
+adds no command: the accessory families press the **same** two intents, because start and stop are
+the only two things a widget may do here.
+
+## W4. Timeline, refresh, staleness, privacy
+
+### W4.1 What triggers a reload (exhaustive)
+
+App → `WidgetCenter.shared.reloadTimelines(ofKind:)` for **both** kinds, from `WidgetSync` only:
+
+| # | Trigger | Why it must reload |
+|---|---|---|
+| 1 | `attach()` on launch | a press that arrived while the app was dead; a snapshot the app never wrote |
+| 2 | any change to `state` / `currentSession` / `savedSessions` | start, stop, arm, disarm, delete, analysis finishing |
+| 3 | `scenePhase → .active` → `republish()` | the score only exists once a chart cache does; a note or a deletion can change it without a state change |
+| 4 | `insightsMorningNoteChanged` | the note changes the score (§W3.1 rule 5) |
+| 5 | after a pending command is drained | the press already changed state (2); this covers the no-op press |
+
+Change gate kept from round 1: `publish()` returns before writing when the new snapshot equals the
+last one it wrote, so a metering tick cannot become a file write plus a reload. `republish()` is the
+only way to force a write, and it re-derives from the manager instead of restoring a captured copy.
+
+### W4.2 The widget's own timeline
+
+| Snapshot state | Entries | Policy |
+|---|---|---|
+| idle (any) | `[now]` | `.after(now + 30 min)` |
+| recording | `[now]` | `.after(now + 30 min)` — the timer is text; the entry exists only so a dead app's tile is re-read |
+| armed | `[now]`, `armedStartsAt + 1 s` (if future), `armedStartsAt + armedGrace + 1 s` (if future) | `.after(now + 30 min)` |
+
+`WidgetBridge.armedGrace: TimeInterval = 2 * 3600` lives in shared code so the provider's entries and
+the overdue rule cannot disagree. No `.never`, no `.atEnd`: a tile must be able to recover from an
+app that died mid-night without the user touching anything.
+
+**No background work**: no `BGAppRefreshTask`, no push, no polling, no `URLSession` in the
+extension. The tile is right because the app writes when things happen, and the two live readouts
+(timer, countdown) are system-drawn.
+
+### W4.3 Staleness, computed at render from `entry.date`
+
+| Signal | Threshold | Effect |
+|---|---|---|
+| age of `lastNightEndedAt` | ended today | dated surfaces say `This morning` |
+| | ended yesterday | `Last night` |
+| | 2…6 calendar days | `N days ago`; wordless surfaces show `—` (Amendment W-1) |
+| | ≥ 7 calendar days | `No recent nights`; duration **and** score drawn on no surface |
+| `armedStartsAt` passed | > `armedGrace` (2 h) | state 7: `Armed night didn't start`, countdown removed — an armed marker outliving its night is a fact the tile must not hide |
+| `WidgetStore.load() == nil` | — | state 2 (`No night yet`), never a blank tile; the app logs the channel so a dead bridge is visible in `-widget.probe` |
+
+Calendar days, not 24-hour windows: a night that ended at 07:00 is `This morning` all day and
+`Last night` after midnight. The 7-day cutoff was chosen over "always show the newest night" because
+two numbers a month apart under the same moon is precisely the confident-but-wrong reading
+`SleepScore` refuses to produce.
+
+### W4.4 Glyphs (monochrome-safe)
+
+The Lock Screen renders accessory widgets in the system's vibrant material, which flattens custom
+gradients — so accessory families carry state by **shape + text**, never by colour, and use only
+`.primary` / `.secondary` styles. No `WidgetTheme.cream` / `gold` / `coral` in those views.
+
+| State | `accessoryCircular` glyph | `accessoryRectangular` |
+|---|---|---|
+| idle, no data | `moon` | text only |
+| idle, with a night | `moon.fill` | text only |
+| armed | `moon.stars.fill` | text only |
+| recording | `waveform` | text only |
+
+All four exist on iOS 17 and must pass `scripts/ios.sh symbols` (the pre-build SF Symbol gate, which
+currently resolves 41 names).
+
+### W4.5 Placeholder and privacy (redaction)
+
+| Concern | Rule |
+|---|---|
+| `placeholder(in:)` | the canonical illustrative night: `7h 13m`, score `92` → `Excellent`. A gallery tile must show the *shape*; these are the only invented values in the feature |
+| `getSnapshot(in:)` | `context.isPreview ? (load() ?? sample) : (load() ?? WidgetSnapshot())` — the gallery may show a sample, a real tile may not promise data nobody recorded |
+| `.privacySensitive()` on | the **score**, the **verdict word**, and — in accessory families only — the **duration**. Not the moon, not the state word, not the armed clock |
+| why exactly that | the Lock Screen is visible without unlocking; the Home Screen is not. A score is a health judgement about its owner; a duration is the feature's headline. Marking the moon too would hide which app the tile belongs to |
+| redacted layout | every value sits in a fixed-height frame and the moon is `.unredacted()`, so the system's bars replace the *number* while the tile keeps its identity and its hit target |
+| accessibility under redaction | redaction is a rendering mode, not a security boundary: the label is built from the same fields, so a label must not speak a score that is drawn as a bar (§W4.6) |
+
+### W4.6 Accessibility labels (exact strings)
+
+| Surface / state | Label |
+|---|---|
+| small, medium — idle with a night | `Sleep Tight. Last night, 7 hours 13 minutes. Score 92 of 100, Excellent. Start recording.` (date word per §W4.3; score clause omitted when `nil`) |
+| small, medium — recording | `Sleep Tight. Recording since 1:12. Stop recording.` |
+| circular — with score | `Sleep Tight. Sleep score 92 of 100, Excellent.` |
+| circular — no score | `Sleep Tight. Last night, 7 hours 13 minutes.` |
+| rectangular — armed | `Sleep Tight. Armed for 00:30, in 1 hour 7 minutes. Start recording now.` |
+| rectangular — aged night | `Sleep Tight. 3 days ago, 7 hours 13 minutes. No score.` |
+
+Durations are spoken as words, never as `7h 13m` (round-1's habit, extended).
+
+## W5. Entitlements, capabilities, Info.plist
+
+| # | Item | State | Evidence / action |
+|---|---|---|---|
+| 1 | App entitlement `keychain-access-groups = [MGUHXFAC67.com.julimuli1997.SleepTracker.shared]` | **required, present** | `ios/SleepTight.entitlements`, written by `scripts/widget-entitlements.sh` — never by hand |
+| 2 | Extension entitlement, same group | **required, present** | `ios/SleepTrackerWidget/SleepTrackerWidget.entitlements` |
+| 3 | App Group `group.com.julimuli1997.SleepTracker` | **blocked — do not add the key** | Both profiles grant no `application-groups` (`security cms -D` on `904a1557…`, `041c1ee8…`, 2026-11-18). Xcode then rewrites the entitlements file to `<dict/>` and the build still succeeds. Upgrade path = portal capability + two keys, zero code (`WidgetStore` picks the container at runtime) |
+| 4 | Extension Info.plist | **required, present**: `NSExtensionPointIdentifier = com.apple.widgetkit-extension`, `CFBundlePackageType = XPC!` | `ios/SleepTrackerWidget/Info.plist` |
+| 5 | Usage-description keys | **none needed** | no microphone, no motion, no HealthKit, no location, no speech in the extension |
+| 6 | HealthKit | **must stay off** | `SleepTightHealthKitEnabled = false`; `ios/SleepTight.healthkit.entitlements` stays `<dict/>`. The widget reads no Health data, so v1 needs no Health capability |
+| 7 | Deployment target | **17.0** on both targets (accessory families need ≥ 16; `.containerBackground` needs ≥ 17) | `ios/project.yml` `options.deploymentTarget` |
+| 8 | New SF Symbols | `moon`, `moon.fill`, `moon.stars.fill`, `waveform` must resolve | `scripts/ios.sh symbols` |
+| 9 | Version keys | **gap to close this round**: `ios/SleepTrackerWidget/Info.plist` hard-codes `0.4.2` / `10`, while `scripts/version.sh check` only compares `VERSION` with `project.yml` | extend `version.sh check` to the widget plist, else the appex ships a stale version string |
+| 10 | Unsigned simulator build | must keep working | `scripts/ios.sh build` (`CODE_SIGNING_ALLOWED=NO`) |
+
+No `Info.plist` key is added by v1. Nothing in §W2 needs a capability the app does not already carry.
+
+## W6. What the implementer touches
+
+### W6.1 Files
+
+| File | Change |
+|---|---|
+| `ios/Shared/WidgetShared.swift` | `+ lastNightScore: Int?`, `+ WidgetBridge.accessoryWidgetKind`, `+ WidgetBridge.armedGrace`, `+ WidgetSnapshot.sample` |
+| `ios/Shared/WidgetCopy.swift` *(new)* | `NightAge` classification + date words + countdown/label strings as pure functions, so copy is harness-assertable without SwiftUI |
+| `ios/SleepTrackerWidget/SleepAccessoryWidget.swift` *(new)* | second `Widget`, kind `SleepAccessoryWidget`, families `[.accessoryCircular, .accessoryRectangular]`, `.containerBackground(for: .widget) { AccessoryWidgetBackground() }`, same provider shape |
+| `ios/SleepTrackerWidget/SleepAccessoryWidgetView.swift` *(new)* | the two accessory layouts (§W2.2), `.privacySensitive()` marks, accessibility labels (§W4.6) |
+| `ios/SleepTrackerWidget/SleepTimeWidgetView.swift` | Amendment W-1 only (`—` for aged nights) |
+| `ios/SleepTrackerWidget/SleepTimeWidget.swift` | timeline entries + 30-min policy (§W4.2), `sample` in `placeholder`/preview |
+| `ios/SleepTracker/Services/WidgetSync.swift` | freeze `lastNightScore` (memoised), `republish()` on `.active`, observe `insightsMorningNoteChanged`, reload **both** kinds |
+| `ios/SleepTracker/SleepTrackerApp.swift` | `republish()` on `scenePhase == .active`, next to the existing `drainCommands()` |
+| `ios/SleepTracker/Services/MorningNoteStore.swift` | post `insightsMorningNoteChanged` from `set`/`delete` |
+| `ios/project.yml` | widget target sources += `SleepTracker/Models/SleepStage.swift`, `SleepTracker/Services/SleepScore.swift` — both `Foundation`-only by design, so the extension gets the real band edges instead of a mirrored copy |
+| `scripts/verify-widget-bridge.swift` | checks W-1…W-6 (§W6.2) |
+| `scripts/check.sh` | `widget-bridge` inputs += the two files above |
+| `scripts/render-widget.swift` | render both accessory families × states → `docs/design/screenshots/widget-accessory-*.png` |
+| `scripts/version.sh` | check the widget `Info.plist` too |
+| `docs/widget.md` | one pointer line to this section; no duplicated content |
+
+### W6.2 Gate additions (`scripts/verify-widget-bridge.swift`, appended after check 5)
+
+| Check | Assertion |
+|---|---|
+| W-1 | score wiring: `92` encodes as an int and round-trips; a blob without the key decodes to `nil` (v1 compatibility); `WidgetStore.save` clamps `101 → 100` and `-1 → 0` |
+| W-2 | age copy at fixed anchors: ended 10 min ago → `This morning`, 20 h → `Last night`, 3 d → `3 days ago`, 7 d → `No recent nights`; wordless surfaces yield `—` at every anchor ≥ 2 d |
+| W-3 | `SleepAccessoryWidget != SleepTimeWidget`, both non-empty; `armedGrace == 7200`; the accessory `StaticConfiguration` is built from the shared kind |
+| W-4 | `SleepScore.band(for:)` reaches the extension's compiled sources: 0…100 sweep covers the four verdict words, with 85/84, 70/69, 55/54 the edges (`verify-sleep-score.swift` stays the formula's floor) |
+| W-5 | the extension compiles **no** `SleepPhaseEstimator`, `InsightsStore`, `AVAudio*`, `CoreMotion` (grep gate, extends round-1 check 8) |
+| W-6 | one wording, widened: the duration string for the same seconds is identical in `WidgetSnapshot.durationLabel`, `SleepSession.durationLabel` and the accessory label (round-1 check 1, kept green) |
+
+### W6.3 Commands
+
+```bash
+scripts/check.sh                     # 11/11 harnesses, widget-bridge grown by checks W-1…W-6
+scripts/ios.sh build && scripts/ios.sh symbols
+scripts/version.sh check
+swiftc -parse-as-library -O -o /tmp/render-widget \
+  scripts/render-widget.swift \
+  ios/SleepTrackerWidget/*.swift ios/Shared/*.swift \
+  ios/SleepTracker/Models/SleepStage.swift ios/SleepTracker/Services/SleepScore.swift \
+  && /tmp/render-widget
+```
+
+## W7. Acceptance (each line checkable)
+
+1. `scripts/ios.sh build` green with `CODE_SIGNING_ALLOWED=NO`; `SleepTracker.app/PlugIns/SleepTrackerWidget.appex` embedded, `ValidateEmbeddedBinary` green.
+2. A signed device build carries `keychain-access-groups` on **both** binaries and neither entitlements file was emptied.
+3. All ten states of §W2.2 render for both accessory families via `render-widget.swift`; the eight round-1 Home Screen stills still render.
+4. Every element in §W2.3 reads its named field; no element reads a view-local constant except the placeholder.
+5. Start and stop from the Lock Screen perform the same command round-trip as the Home Screen: one press, one action (`-widget.probe`).
+6. Killing the app mid-night still expires on its own: past `armedStartsAt + 2 h` the countdown is gone and state 7 renders.
+7. With `lastNightScore == nil` nothing prints `0`: circular shows the duration, rectangular shows `No score yet`.
+8. A night 8 days old renders `No recent nights` on the accessory families and `—` on `systemSmall`; no surface prints its duration.
+9. On a locked device the score, verdict and (accessory) duration are bars; the moon and the state word stay readable.
+10. `scripts/check.sh`, `scripts/ios.sh symbols`, `scripts/version.sh check` all green.
+
+## W8. Out of scope for v1 (explicit)
+
+| Not in v1 | Why |
+|---|---|
+| `accessoryInline` | one unlabelled line: no moon, no state, no date word (§W2.1) |
+| `systemLarge` / `systemExtraLarge` / iPad families | needs the chart, i.e. motion data in the container — the opposite of this contract |
+| Trend / average / phase breakdown / event counts | the snapshot stays six fields; a trend needs history in the blob and its own privacy story |
+| Live Activity / Dynamic Island | `ActivityKit` is round-1 §9's better 6 a.m. stop; a second surface with its own lifecycle, not a widget |
+| Control Center `ControlWidget` (iOS 18) | same bridge, later chrome; 17.0 is the target |
+| Controls beyond start/stop (snooze, "felt rested") | a note is a judgement; the widget's job is the night's state |
+| Push / server-driven refresh | local-first by architecture |
+| `BGAppRefreshTask` | the tile is right without it (§W4.2); battery and review cost for nothing |
+| HealthKit / Apple Sleep comparison | capability off; the tile must not read a source the app itself cannot read |
+| App Group migration | blocked by provisioning (§W5 #3); zero-code upgrade documented |
+| Deep links (`.widgetURL`, `sleeptight://`) | the app registers no URL scheme, and every surface is a button, so nothing needs a link. A scheme is a separate change with its own review |
+| Localisation beyond the app's current English | the app has none yet; two copies of the strings would drift |
+| Pinning the tinted rendering mode on a customised Home Screen | round-1 §9.5 stays open; the accessory families are monochrome-safe by construction (§W4.4) |
+
+## W9. Risks to verify on device (not decidable from a simulator)
+
+| Risk | Why it matters | Cheap probe |
+|---|---|---|
+| A `Button(intent:)` inside the accessory families performs | Lock Screen interactivity is iOS 17+ and per-family; if it does not fire, the fallback is `.widgetURL`, which needs a URL scheme (out of scope) — so v1 would ship a read-only Lock Screen | press both families on the phone, watch `-widget.probe` |
+| The keychain item is readable by the extension before first unlock | `kSecAttrAccessibleAfterFirstUnlock` is why a tile after a reboot shows state 2 instead of crashing | reboot, read the Lock Screen, unlock, read again |
+| `AccessoryWidgetBackground()` against the rectangular system material | a doubled material shows as a grey slab behind the text | device still, both families |
+| The 2-hour armed grace | only a real armed night that fails to start proves it | `-arming.window` override (minutes, not a night) |
