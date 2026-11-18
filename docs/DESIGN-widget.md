@@ -1,8 +1,8 @@
 # The widget, designed — four families, ten states
 
 **Round 2 design** · written 2026-11-18 · against `docs/PLAN.md` §W2.2 (state matrix), §W2.3
-(element → data source), §W4.4 (glyphs), §W4.5 (privacy), §W4.6 (labels) · base `feat/widget`
-@ `adf5c28`
+(element → data source), §W4.4 (glyphs), §W4.5 (privacy), §W4.6 (labels) · landed on `main`
+@ `1561bb5`; the tree is at 0.5.0 (build 14)
 
 This document is the visual half of the widget contract. `docs/widget.md` remains the round-1
 contract for the Home Screen tile; `docs/PLAN.md` §W1–§W8 is the v1 contract for everything. Where
@@ -488,6 +488,13 @@ in the plan; they resolve cells the plan leaves open or fix a legibility defect 
 | **N-7** | Circular uses **optical sizes inside one fixed-height frame**: 20 pt for a number (`92`, `—`), 14 pt for a clock, 13 pt for a timer or duration | a two-glyph number and a seven-glyph timer cannot share a size in 58 × 58. §W4.5 requires a fixed-*height* frame for redaction, not one size; the frame is 20 pt tall in every state | one 15 pt size for everything — the score then loses its position as the headline read |
 | **N-8** | State 6 on small/medium shows the **duration** when there is a previous night, and `Starts 00:30` only when there is none | §W2.2's cell (`Starts 00:30` (duration if there is one)) admits both readings. This one keeps the armed fact in the crescent's gold and never sacrifices a number to a clock the tile can get from the app. Both variants are drawn on the sheets, so the choice is visible rather than assumed | swapping the precedence — the `6b` frame shows what that looks like |
 | **N-9** | `.privacySensitive()` goes on the value slot of **all four** families, though §W4.5 scopes the duration mark to the accessory families | §W2.2 row 9 draws bars on small and medium, so the marks have to exist there for that row to be drawable. The system only applies them in a locked context, which for iOS 17 is the accessory families (plus `systemSmall` on an iPad Lock Screen) — so the Home Screen is unchanged and no extra redaction appears | marking only the accessory views, and accepting that row 9's small/medium cells describe something the code cannot produce |
+| **N-10** | Grace reads as **armed** on every surface (Amendment W-3.1): crescent flat gold, glyph `moon.stars.fill`, press still "start now". One line changes — `accessoryRectangular`'s countdown becomes `Waiting to start`; circular keeps the clock `00:30`; medium's caption becomes `Waiting to start · tap to start now`; small keeps its value slot (fresh duration, else `—`). | The window is a night that is still startable, so `Armed night didn't start` (row 7) is a verdict the tile has not earned yet. A relative countdown is the only string the passing instant falsifies — `in 1 hr, 7 min` becomes `12 min ago`, the wrong tense for an armed night — and rectangular is the only surface that renders one. A clock is not a countdown: `00:30` still names the armed instant. | a fifth state with its own copy — it is row 6 with one line substituted, and `WidgetCopy.State.waiting` already carries it. Giving the small tile the clock is the thinnest cell either way and needs a code change |
+| **N-11** | Armed + previous night ≥ 2 calendar days old: `systemSmall` shows `—` (Amendment W-3.2). **W-1 beats N-8.** N-8's `Starts 00:30` fallback fires only when there is *no* previous night, not when one has been refused; medium keeps the duration with its armed caption, rectangular the countdown, circular the clock. | W-1 amends the round-1 contract; N-8 is a note resolving an open cell, so it cannot reopen a decided rule. On a captionless tile a 3-day-old `7h 13m` reads as last night, which is the lie W-1 exists to prevent; the gold crescent already says *armed*. | a new amendment to W-1 — not a re-reading of N-8. N-8's own wording is unchanged and still governs the case it names (no previous night at all) |
+
+N-10 and N-11 are ratifications, not proposals: they write down the two cells Amendment W-3 decided
+in `docs/PLAN.md` §W2.4, so the design half and the plan half cannot drift apart. Their *overrule by*
+column says what a reversal would cost; a reversal needs an amendment in the plan, not an edit to
+this table.
 
 ---
 

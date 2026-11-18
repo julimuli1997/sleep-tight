@@ -21,6 +21,14 @@ same time. Read this before starting work; append a line when you stop.
 
 ## Entries
 
+- 2026-11-24 — **default (branch audit + docs)**. Audited all 20 remote branches against `main`:
+  15 tips were already ancestors of `main` (deleted, no content lost); 4 hold only superseded code
+  (`feat/widget-headless`'s headless start is `WidgetIntents.openAppWhenRun = false` on `main`, its
+  74×72 idle layout is `WidgetFrame.moonMedium`; `feat/widget-session`'s accented Stop pill is the
+  pill-role resolver) — not merged, pending a decision. `docs/widget-reconcile` **was** landed here
+  as `a53aa2b`, with its readings re-measured at `31eae03` (16/16, widget-bridge 134) instead of
+  carrying Nov-18 numbers. `qa/macos-build-t_6e284177` untouched: its XCUITest filmstrip is still red.
+
 - 2026-11-24 — **default (release)**. All 2026-11-23 lanes landed on `main`: ff to
   `qa/integration-t_6e284177` @ `31eae03` (analyse-card exit, repo cleanup, score v3). Verified
   first, not assumed: macOS runner `qa/macos-build-verify-integration` run **45346596539** green —

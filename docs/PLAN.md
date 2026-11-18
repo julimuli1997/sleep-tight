@@ -411,14 +411,15 @@ surface, and the merge evidence would be runner-produced instead of local.
 
 # Sleep-Tight Widget v1 — scope, data contract and refresh policy
 
-**Widget round 2** · written 2026-11-18 · base branch `feat/widget` @ `adf5c28` · app 0.4.2 (build 10)
+**Widget round 2** · written 2026-11-18 · landed on `main` @ `1561bb5` (round 1 at `adf5c28`, v1 at `8fbae22`) · app 0.4.2 (build 10) then, **0.5.0 (build 14) now**
 
-> **Where this sits.** `docs/widget.md` on `feat/widget` is the round-1 contract: a Home Screen
-> tile with a moon, one number and a start/stop press, on the keychain channel. This section is
-> **v1**: the Lock Screen families, the sleep score, the bedtime countdown, and the timeline,
-> staleness and privacy policy that all four surfaces share. Round 1 stays normative except for
-> the two numbered amendments in §W2.4. If the lane has already landed when work starts, branch
-> from `main` instead: `git merge-base --is-ancestor adf5c28 main && echo merged`.
+> **Where this sits.** `docs/widget.md` is the round-1 contract: a Home Screen tile with a moon,
+> one number and a start/stop press, on the keychain channel. This section is **v1**: the Lock Screen
+> families, the sleep score, the bedtime countdown, and the timeline, staleness and privacy policy
+> that all four surfaces share. Round 1 stays normative except for the numbered amendments in
+> §W2.4. Everything described here is on `main` at `1561bb5`: round 1 entered at `adf5c28`, v1 at
+> `8fbae22`, and the build guard merged at `1561bb5` — `git merge-base --is-ancestor adf5c28 main
+> && echo merged` prints `merged`.
 
 ## W1. What the app actually is (verified today, not assumed)
 
@@ -434,7 +435,7 @@ surface, and the merge evidence would be runner-produced instead of local.
 | Arming policy | `UserDefaults` key `arming.policy` → `ArmingPolicy` → `NightPlan.start` | `Services/ArmingPolicy.swift` |
 | HealthKit | **off**: `SleepTightHealthKitEnabled = false`, `SleepTight.healthkit.entitlements` is `<dict/>`, `HealthSleepStages` never calls it | `ios/project.yml`, `Models`/`Services/HealthSleepStages.swift` |
 | Core Data / SwiftData | none, tree-wide | grep |
-| Round-1 widget | exists on `feat/widget` only: kind `SleepTimeWidget`, families `.systemSmall`/`.systemMedium`, channel = keychain | `ios/Shared/WidgetShared.swift`, `ios/SleepTrackerWidget/SleepTimeWidget.swift` |
+| Round-1 widget | on `main` since `adf5c28`: kind `SleepTimeWidget`, families `.systemSmall`/`.systemMedium`, channel = keychain | `ios/Shared/WidgetShared.swift`, `ios/SleepTrackerWidget/SleepTimeWidget.swift` |
 
 Three consequences shape everything below:
 
@@ -515,6 +516,66 @@ Same honesty rule as `— · No score yet`, applied to the number instead of the
 number of kinds, so every app-driven reload becomes two; WidgetKit's per-widget daily budget
 (~40–70) is the binding constraint, and every real transition is app-driven (§W4.1). Nothing
 user-visible depends on the interval: the timer and the countdown are system-drawn text.
+
+**Amendment W-3 — two cells of §W2.2 that were never decided.** QC found both at `1561bb5`; both
+already behave sensibly; neither was ever written down. Decided here, appended after W-1 and W-2,
+with the shipped rendering unchanged. (Not to be confused with gate check **W-3** in §W6.2, which
+asserts the two widget kinds differ and `armedGrace == 7200` — the W-n namespace has held both
+amendments and checks since W-1.)
+
+**W-3.1 — The 2-hour grace window is state 6 (armed), not state 7 (overdue), on all four
+surfaces.** Row 6 ends at `now < armedStartsAt`; row 7 begins at `now > armedStartsAt +
+armedGrace`. The window between them — `armedStartsAt ≤ now ≤ armedStartsAt + armedGrace` —
+belongs to neither row, which is why the matrix never decided it. It is **armed throughout**: the
+crescent stays flat `Theme.gold` (N-1), the accessory glyph stays `moon.stars.fill`, the press
+still starts the night, and nothing is "overdue" until grace actually expires. Exactly one element
+changes, and only on the surface that owns a *countdown*: `accessoryRectangular`'s second line
+becomes `Waiting to start` in place of `in 1 hr, 7 min`, because `Text(_, style: .relative)` on a
+past instant reads `12 min ago` — the one string the passing instant falsifies. Every other cell
+stays row 6's:
+
+| Surface | Armed, `now < armedStartsAt` (row 6) | Grace, `armedStartsAt ≤ now ≤ start + 2 h` | Why the cell holds |
+|---|---|---|---|
+| `systemSmall` | `Starts 00:30`, or the duration when there is a previous night (N-8; `—` when that night is aged, W-3.2) | the value slot only: the fresh previous night's duration, else `—` | no countdown to go negative and no caption to carry a word; the gold crescent is the armed message |
+| `systemMedium` | value + `Armed · tap to start now` | the same value + `Waiting to start · tap to start now` | the caption is the line this surface can afford, and it is the one that changes |
+| `accessoryCircular` | `moon.stars.fill` + `00:30` | `moon.stars.fill` + `00:30` | the value is the absolute clock, not a countdown: `00:30` still names the armed instant |
+| `accessoryRectangular` | `Armed for 00:30` / `in 1 hr, 7 min` / `Tap to start now` | `Armed for 00:30` / `Waiting to start` / `Tap to start now` | only the relative line is falsified; the header and the hint stay true |
+
+Grace ends at exactly the instant row 7 begins, so there is no third threshold and no schedule
+beyond the two entry dates `WidgetCopy.entryDates` already queues (`armedStartsAt + 1` and
+`armedStartsAt + armedGrace + 1`). Two consequences are recorded rather than left to be
+rediscovered: (a) the grace accessibility label is `Sleep Tight. Waiting to start. Start recording
+now.` on both accessory families, so the clock that `accessoryCircular` draws as its value and
+`accessoryRectangular` draws in its header is not spoken — the one case in the matrix where a label
+drops a value its surface shows. Fixing it is a label change (§W4.6) and belongs with the round-3
+accessibility pass, not with this amendment. (b) `systemSmall` with no usable previous night is
+the thinnest cell of the four — a bare `—` under a gold crescent for the length of the window,
+because neither a stale clock nor a word fits there. Giving it a third string is a new amendment,
+not a re-reading of this one.
+
+**W-3.2 — Armed with a previous night ≥ 2 calendar days old: `systemSmall` shows `—`. Amendment
+W-1 beats design note N-8.** Row 6's small cell is `Starts 00:30` *(duration if there is one)*, and
+N-8 (`docs/DESIGN-widget.md` §9) resolves the parenthesis as "the duration when there is a previous
+night, `Starts 00:30` only when there is none". With a previous night 2–6 calendar days old the two
+rules collide: N-8 says render the duration, W-1 says a wordless surface must not carry an undated
+number. **W-1 wins.** It is an amendment to the round-1 contract; N-8 is a note resolving a cell the
+plan left open; a note cannot reopen a decided rule. N-8's fallback is also conditioned on there
+being *no* previous night — not on one whose number has been refused — so it does not fire and the
+tile does not quietly substitute the clock. The cell is `—`: the armed fact is the gold crescent,
+and the reason the number is missing is that nothing on this surface can date it.
+
+| Surface | Armed + previous night ≥ 2 calendar days old | Rule |
+|---|---|---|
+| `systemSmall` | `—` | W-1 (wordless) beats N-8 |
+| `systemMedium` | duration + `Armed · tap to start now` | row 6 as written; W-1 is scoped to wordless surfaces and this one has a caption |
+| `accessoryCircular` | `00:30` | the clock is row 6's value; the duration is never drawn here while armed |
+| `accessoryRectangular` | `Armed for 00:30` / `in …` / `Tap to start now` | row 6 draws no duration at all |
+
+One consequence is recorded rather than papered over: `systemMedium` is the only surface where a
+2–6-day-old duration renders without an age word *while armed*, because row 6's caption is
+`Armed · tap to start now` and not a date word. That is row 6 as written and W-3.2 does not change
+it — W-1's rule is about a surface with no caption, and medium has one — but an amendment that
+wants `3 days ago` in the armed caption changes row 6, not W-1.
 
 ## W3. Data contract
 
@@ -665,7 +726,7 @@ Durations are spoken as words, never as `7h 13m` (round-1's habit, extended).
 | 6 | HealthKit | **must stay off** | `SleepTightHealthKitEnabled = false`; `ios/SleepTight.healthkit.entitlements` stays `<dict/>`. The widget reads no Health data, so v1 needs no Health capability |
 | 7 | Deployment target | **17.0** on both targets (accessory families need ≥ 16; `.containerBackground` needs ≥ 17) | `ios/project.yml` `options.deploymentTarget` |
 | 8 | New SF Symbols | `moon`, `moon.fill`, `moon.stars.fill`, `waveform` must resolve | `scripts/ios.sh symbols` |
-| 9 | Version keys | **gap to close this round**: `ios/SleepTrackerWidget/Info.plist` hard-codes `0.4.2` / `10`, while `scripts/version.sh check` only compares `VERSION` with `project.yml` | extend `version.sh check` to the widget plist, else the appex ships a stale version string |
+| 9 | Version keys | **closed**: `scripts/version.sh check` now covers `ios/SleepTrackerWidget/Info.plist` as well as `project.yml`, so the appex cannot ship a stale version string. It was written as "gap to close this round" when the plist still hard-coded `0.4.2` / `10` | `scripts/version.sh check` — currently passes at 0.5.0 (build 14) |
 | 10 | Unsigned simulator build | must keep working | `scripts/ios.sh build` (`CODE_SIGNING_ALLOWED=NO`) |
 
 No `Info.plist` key is added by v1. Nothing in §W2 needs a capability the app does not already carry.
@@ -706,7 +767,7 @@ No `Info.plist` key is added by v1. Nothing in §W2 needs a capability the app d
 ### W6.3 Commands
 
 ```bash
-scripts/check.sh                     # 11/11 harnesses, widget-bridge grown by checks W-1…W-6
+scripts/check.sh                     # 16/16 at 31eae03 (15 Swift harnesses + doctor-guard); widget-bridge 134 checks
 scripts/ios.sh build && scripts/ios.sh symbols
 scripts/version.sh check
 swiftc -D WIDGET_RENDER -parse-as-library -O -o /tmp/render-widget \

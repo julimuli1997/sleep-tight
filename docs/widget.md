@@ -3,10 +3,16 @@
 > **Aktualisierung:** Für den iOS-18+-Start ohne App-UI und den getrennten In-App-Start
 > siehe [widget-recording-plan.md](widget-recording-plan.md). Die Tap-Regeln unten sind historisch.
 
-**Round 1** · branch `feat/widget` · VERSION 0.4.2 (build 10) · written 2026-11-18 by the
+**Round 1** · landed on `main` @ `adf5c28` · VERSION 0.4.2 (build 10) · written 2026-11-18 by the
 planning session, next to the scaffold it describes.
 
 For the current four-family widget, see [PLAN.md § Sleep-Tight Widget v1](PLAN.md#sleep-tight-widget-v1) and [DESIGN-widget.md](DESIGN-widget.md).
+
+Every count below is a reading, not a standing claim. §6 and §7 were first measured at `8f3636f`,
+re-measured at `1561bb5` — the merge that landed v1 and the build guard on `main` — and again at
+`31eae03` (0.5.0), where the analyse-card and score-v3 lanes had grown the suite. The harness, the
+symbol list and the screenshot directory keep growing, so a number here is stated *as of* a commit
+and the command's own output is the ledger.
 
 > The brief: *"The widget should follow the same design language as the app, the moon should
 > be the primary front and under it the length of the recording session — basically a more
@@ -27,9 +33,9 @@ section here.
 | The contract | `ios/Shared/` | `WidgetShared.swift` (snapshot, command, channel), `WidgetIntents.swift` (the two App Intents). **Compiled into both targets** — the app and the extension cannot disagree about a key, a value or a command |
 | App side | `Services/WidgetSync.swift` | publishes the snapshot, drains pending presses. The *only* file that knows a widget exists |
 | App side | `Services/WidgetProbe.swift` | `-widget.probe` — the runtime half of the gate (§6) |
-| Gate | `scripts/verify-widget-bridge.swift` | 58 checks, no simulator (§7) |
+| Gate | `scripts/verify-widget-bridge.swift` | 134 checks, no simulator (§7) — as of `31eae03` |
 | Gate | `scripts/widget-entitlements.sh` | restores the two entitlements Xcode rewrites (§3) |
-| Evidence | `docs/design/screenshots/widget-*.png` | the shipping view rendered at both sizes × four states (§6) |
+| Evidence | `docs/design/screenshots/widget-*.png` | the round-1 stills for this contract — two sizes × four states (§6) |
 
 Two lines in `SleepTrackerApp.swift` (`WidgetSync.shared.attach`, `drainCommands()` on
 `scenePhase == .active`) are the entire app integration.
@@ -142,7 +148,7 @@ handover between states, which the app announces anyway.
   so a reader who cannot separate cream from gold still has the timer's form and (medium) the
   caption.
 
-## 6. Evidence ledger (what was actually run)
+## 6. Evidence ledger (what was actually run, re-measured at `31eae03`)
 
 | Claim | How it was proven | Result |
 |---|---|---|
@@ -154,14 +160,14 @@ handover between states, which the app announces anyway.
 | **Start from a press starts a night** | same log | `pressing start the way a widget press does` → `recording, isRecording=true` |
 | **Stop from a press stops it, and the night is saved** | same log | `pressing stop …` → `idle, isRecording=false`, `nights` 2 → 3 |
 | The tile then shows the night's length | same log, after `republish()` | `phase=idle, … lastNight=1s (<1 min)` |
-| The real view renders at both sizes in every state | `scripts/render-widget.swift` (ImageRenderer over the shipping view + theme) | 8 PNGs in `docs/design/screenshots/`, inspected: small = moon over number; medium = moon + number + caption, no clipping |
-| Logic gates | `scripts/check.sh` | **11/11 harnesses**, `widget-bridge` alone = **58 checks** |
-| Symbols and version | `scripts/ios.sh symbols`, `scripts/version.sh check` | 41 symbols resolve; 0.4.2 matches project.yml |
+| The real view renders at both sizes in every state | `scripts/render-widget.swift` (ImageRenderer over the shipping view + theme) | **34** widget stills in `docs/design/screenshots/` as of `31eae03` — 8 Home Screen (small/medium × empty, idle, armed, recording) and 26 accessory (circular/rectangular × the ten states plus `armed-empty`, `no-score`, `waiting`), inspected: small = moon over number; medium = moon + number + caption, no clipping |
+| Logic gates | `scripts/check.sh` | **16/16 checks** as of `31eae03` — `widget-bridge` alone = **134 checks**, `doctor-guard` = 12 assertions. Round 1 read 11/11 and 58; v1 added the accessory families' checks, the build-guard lane added the twelfth, and the analyse-card and score-v3 lanes the remaining four |
+| Symbols and version | `scripts/ios.sh symbols`, `scripts/version.sh check` | **43** symbols resolve as of `1561bb5` — not re-measured at `31eae03`, where the release host had no Xcode and no symbol probe; `scripts/version.sh check` passes: **0.5.0** matches project.yml and the widget `Info.plist` |
 
 Reproduce:
 
 ```bash
-scripts/check.sh                        # 11/11, includes widget-bridge (58)
+scripts/check.sh                        # 16/16 as of 31eae03; widget-bridge 134 checks
 scripts/ios.sh build && scripts/ios.sh symbols
 swiftc -parse-as-library -O -o /tmp/render-widget \
   scripts/render-widget.swift \
@@ -189,7 +195,10 @@ device, and the device build is the round's remaining step (§9).
 ## 7. The gate
 
 `scripts/verify-widget-bridge.swift` compiles the shared code with plain `swiftc` and asserts
-the parts that fail **silently**:
+the parts that fail **silently**. The eight groups below are round 1's; v1 appended six more
+(`docs/PLAN.md` §W6.2, checks W-1…W-6), which is why the harness reports **134 checks as of
+`31eae03`** rather than the 58 this list was written against. The list is a contract, not a count;
+the harness prints its own total at the end of every run.
 
 1. **One wording.** `WidgetSnapshot.durationLabel` equals `SleepSession.durationLabel` at 10
    anchors (0 s, 59 s, 60 s, 3599 s, 3600 s, 3661 s, 7 h 13 m, 8 h, 9 h 59 m) — hand-written
