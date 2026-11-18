@@ -3,6 +3,7 @@
 # iOS build helper — one command per job, no stale project, no stale team.
 #
 #   scripts/ios.sh doctor        what is installed, what is signed, what is connected
+#   scripts/ios.sh doctor --check  same report, but exit 4 on a stale duplicate project
 #   scripts/ios.sh build         simulator build (fast, no signing)
 #   scripts/ios.sh run           build + install + launch in the simulator
 #   scripts/ios.sh run --logs    same, and stream the app's log output
@@ -49,8 +50,10 @@ usage() {
     cat <<'HELP'
 usage: scripts/ios.sh <command> [options]
 
-  doctor            toolchain, signing identity, team mismatch, profile expiry,
-                    connected device, project staleness — run this first
+  doctor [--check]  toolchain, signing identity, team mismatch, profile expiry,
+                    connected device, project staleness or stale copies — run this first
+                    --check: exit 4 if a stale duplicate project exists (informational
+                    otherwise, so a wrapper or CI can gate on the status alone)
   build             simulator build (persistent cache in .build/ios)
   run [--logs]      build + install + launch in the simulator
   device            build + install + launch on the connected iPhone
@@ -135,6 +138,18 @@ project_is_stale() {
     [[ "$IOS_DIR/project.yml" -nt "$PROJECT/project.pbxproj" ]]
 }
 
+# iCloud ("Schreibtisch & Dokumente") drops conflict copies like
+# "ios/SleepTracker 2.xcodeproj" next to the real project — the class of artefact
+# .gitignore already names. Nothing in git points at them, so they are invisible
+# until Xcode opens one: its file list is frozen at the day the copy was made, so
+# every new source is "cannot find 'AppPaths' in scope". The number of red lines
+# is not a measure of the damage — Xcode stops at the first failing compile
+# batch, so the same copy reports 5, 18 or 52 errors on consecutive builds.
+# Name the artefact, not its diagnostics.
+stale_project_copies() {
+    find "$IOS_DIR" -maxdepth 1 -type d -name 'SleepTracker [0-9]*.xcodeproj' -print 2>/dev/null | sort
+}
+
 ensure_xcodegen() {
     command -v xcodegen >/dev/null 2>&1 || die "xcodegen missing — brew install xcodegen"
 }
@@ -202,6 +217,16 @@ physical_device_udid() {
 # --- commands ---------------------------------------------------------------
 
 cmd_doctor() {
+    # Default stays informational and exits 0: doctor is run by hand, and a warning
+    # is not a broken toolchain. `--check` is for wrappers — it turns the one
+    # condition a caller can act on into a status code, and 4 rather than die's 1
+    # keeps "stale copy found" distinguishable from "doctor itself failed".
+    local mode="${1:-}"
+    case "$mode" in
+        ""|--check) ;;
+        *) die "unknown doctor option '$mode' — try: scripts/ios.sh doctor [--check]" ;;
+    esac
+
     log "toolchain"
     local derived_size
     derived_size="$(du -sh "$DERIVED" 2>/dev/null | cut -f1 || true)"
@@ -291,6 +316,20 @@ cmd_doctor() {
 
     log "project state"
     if project_is_stale; then warn "project.yml is newer than project.pbxproj — run: scripts/ios.sh gen"; else ok "project is up to date"; fi
+    local copies count=0
+    while IFS= read -r copies; do
+        [[ -n "$copies" ]] || continue
+        count=$(( count + 1 ))
+        warn "stale duplicate project: ${copies#"$REPO_ROOT"/}"
+        note "frozen file list — building it reports 'cannot find <Type> in scope' for every newer source"
+        note "open ios/SleepTracker.xcodeproj; move the copy out of ios/ (it is gitignored)"
+    done < <(stale_project_copies)
+    (( count )) || ok "no stale duplicate project in ios/"
+    if [[ "$mode" == "--check" ]] && (( count > 0 )); then
+        printf '%sfail%s %s stale duplicate project(s) in ios/ — move them out of ios/ and re-run\n' \
+            "$R" "$N" "$count" >&2
+        exit 4
+    fi
 }
 
 cmd_gen() { gen_if_needed "--force"; }
@@ -422,7 +461,7 @@ cmd_clean() {
 }
 
 case "${1:-help}" in
-    doctor)  cmd_doctor ;;
+    doctor)  shift; cmd_doctor "${1:-}" ;;
     gen)     cmd_gen ;;
     build)   cmd_build ;;
     run)     shift; cmd_run "${1:-}" ;;

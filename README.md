@@ -63,6 +63,7 @@ Was den Aufbau von „Audio-Recorder mit KI" unterscheidet:
 
 ```bash
 scripts/ios.sh doctor     # Xcode, Zertifikat, Team, Profil-Ablauf, Gerät
+scripts/ios.sh doctor --check  # dasselbe, aber Exit 4, wenn eine Stale-Kopie in ios/ liegt
 scripts/ios.sh build      # Simulator-Build (Cache in .build/ios, ~20 s warm)
 scripts/ios.sh device     # bauen + installieren + starten auf dem iPhone
 scripts/ios.sh symbols    # prüft alle SF-Symbolnamen vor dem Ausliefern
@@ -250,7 +251,10 @@ scripts/check.sh payload     # nur die, deren Name passt
 ```
 
 `check.sh` kompiliert jedes Harness mit `swiftc` und lässt es laufen; der Exit-Code ist nur
-dann 0, wenn jedes `ALL PASS` druckt. `scripts/ios.sh build` beweist, dass die App baut —
-das hier beweist, dass die Arithmetik noch das tut, was der README behauptet.
+dann 0, wenn jedes `ALL PASS` druckt — und wenn der Shell-Check `doctor-guard` grün ist:
+`scripts/verify-doctor-guard.sh` legt eine Wegwerf-Kopie `ios/SleepTracker 9.xcodeproj/` an,
+prüft die echte `doctor`-Meldung und räumt sie wieder weg. `scripts/ios.sh build` beweist,
+dass die App baut — das hier beweist, dass die Arithmetik noch das tut, was der README
+behauptet.
 
 Was wo läuft und warum kein Server mehr: `docs/local-first.md`.
