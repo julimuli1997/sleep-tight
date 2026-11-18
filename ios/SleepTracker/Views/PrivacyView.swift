@@ -27,7 +27,7 @@ struct PrivacyView: View {
                 Toggle("Movement data", isOn: $policy.motion)
                 Toggle("Session times", isOn: $policy.sessionTimes)
             } header: {
-                Text("Included in the request")
+                SectionLabel(text: "Included in the request")
             } footer: {
                 VStack(alignment: .leading, spacing: 6) {
                     Text("Transcripts — words recognised in clips. Off, the model only learns that an event happened.")
@@ -37,6 +37,7 @@ struct PrivacyView: View {
                     Text("Session times — when you slept, including night length.")
                 }
             }
+            .formSurface()
 
             Section {
                 Toggle("Relative times only", isOn: $policy.redactTimes)
@@ -44,6 +45,7 @@ struct PrivacyView: View {
             } footer: {
                 Text("Times become offsets like +2h13m from the start of the night instead of clock times, so the model can still reason about ordering without knowing when you sleep.")
             }
+            .formSurface()
 
             if policy.sendsNothing {
                 Section {
@@ -52,8 +54,9 @@ struct PrivacyView: View {
                         systemImage: "exclamationmark.triangle"
                     )
                     .font(.callout)
-                    .foregroundStyle(.orange)
+                    .foregroundStyle(Theme.goldInk)
                 }
+                .formSurface()
             }
 
             Section {
@@ -69,16 +72,19 @@ struct PrivacyView: View {
                 case .saved:
                     Label("Saved", systemImage: "checkmark.circle")
                         .font(.footnote)
-                        .foregroundStyle(.green)
+                        .foregroundStyle(Theme.mint)
                 case .failed(let message):
                     Label(message, systemImage: "xmark.circle")
                         .font(.footnote)
-                        .foregroundStyle(.red)
+                        .foregroundStyle(Theme.coral)
                 }
             } footer: {
                 Text("History → a session → \u{201C}What was sent\u{201D} shows the exact JSON that left the machine.")
             }
+            .formSurface()
         }
+        .scrollContentBackground(.hidden)
+        .background(AppBackground())
         .navigationTitle("What gets sent")
         .navigationBarTitleDisplayMode(.inline)
         .task { refresh() }
@@ -110,6 +116,7 @@ struct PrivacyView: View {
 struct PayloadView: View {
     let payload: JSONValue
     var caption: String = "This is the exact JSON the backend puts on the wire. Fields that are absent were turned off."
+    @Environment(\.colorScheme) private var scheme
 
     var body: some View {
         ScrollView {
@@ -123,11 +130,15 @@ struct PayloadView: View {
                     .textSelection(.enabled)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(12)
-                    .background(Color(.secondarySystemBackground))
-                    .clipShape(RoundedRectangle(cornerRadius: 10))
+                    // The brand's field fill, not `secondarySystemBackground`: this view
+                    // is pushed from a sheet that now sits on the gradient, and an opaque
+                    // system grey was the last block of another palette on it.
+                    .background(Theme.fieldFill(scheme))
+                    .clipShape(RoundedRectangle(cornerRadius: Theme.tileRadius, style: .continuous))
             }
             .padding()
         }
+        .background(AppBackground())
         .navigationTitle("Payload")
         .navigationBarTitleDisplayMode(.inline)
     }

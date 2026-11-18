@@ -62,12 +62,13 @@ struct AISettingsView: View {
                     }
                 }
             } header: {
-                Text("Model")
+                SectionLabel(text: "Model")
             } footer: {
                 // Replaces the generic hint, because at an unencrypted address the generic
                 // one is the only thing on this screen that would still be cheerful.
                 Text(modelFooter)
             }
+            .formSurface()
 
             Section {
                 if hasStoredKey {
@@ -80,13 +81,14 @@ struct AISettingsView: View {
                         .autocorrectionDisabled()
                 }
             } header: {
-                Text("API key")
+                SectionLabel(text: "API key")
             } footer: {
                 // The key footer switches, it does not append: the old sentence promised
                 // the key is "sent only to \(hostLabel)", and under the transport policy it
                 // is not sent there at all.
                 Text(keyFooter)
             }
+            .formSurface()
 
             Section {
                 Button {
@@ -118,21 +120,26 @@ struct AISettingsView: View {
                         ? "Testing uses the saved settings and the stored key."
                         : "Testing uses the saved settings. Save a key first if the provider needs one."))
             }
+            .formSurface()
 
             if let testSummary {
-                Section("Last test") {
+                Section {
                     Text(testSummary)
                         .font(.callout)
                         .foregroundStyle(.secondary)
+                } header: {
+                    SectionLabel(text: "Last test")
                 }
+                .formSurface()
             }
 
             if let errorMessage {
                 Section {
                     Text(errorMessage)
                         .font(.callout)
-                        .foregroundStyle(.red)
+                        .foregroundStyle(Theme.coral)
                 }
+                .formSurface()
             }
 
             Section {
@@ -146,9 +153,13 @@ struct AISettingsView: View {
             } footer: {
                 Text("Choose field by field what leaves this iPhone when a session is analysed.")
             }
+            .formSurface()
         }
+        .scrollContentBackground(.hidden)
+        .background(AppBackground())
         .navigationTitle("AI Model")
         .navigationBarTitleDisplayMode(.inline)
+        .tint(Theme.indigo)
         .task { load() }
         .overlay {
             if isLoading {

@@ -4,6 +4,7 @@ import SwiftUI
 /// with the backend: the app has no server to point at and no account to hold.
 struct SettingsView: View {
     @EnvironmentObject var sessionManager: SleepSessionManager
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     /// The whole settings surface of the feature: one switch.
     private var armingToggle: Binding<Bool> {
@@ -32,12 +33,13 @@ struct SettingsView: View {
                     Section {
                         Toggle("Scheduled nights", isOn: armingToggle)
                     } header: {
-                        Text("Recording")
+                        SectionLabel(text: "Recording")
                     } footer: {
                         Text(sessionManager.armingEnabled
                              ? "Pick the window with the star on the Sleep tab. Off: tapping the moon records immediately."
                              : "Off: tapping the moon starts recording immediately, exactly as before.")
                     }
+                    .formSurface()
 
                     Section {
                         NavigationLink {
@@ -46,17 +48,21 @@ struct SettingsView: View {
                             LabeledContent("AI Model", value: providerSummary)
                         }
                     } header: {
-                        Text("Analysis")
+                        SectionLabel(text: "Analysis")
                     } footer: {
                         Text("A night is analysed on request from the Sleep tab. Only a text payload leaves this iPhone — never the audio.")
                     }
+                    .formSurface()
 
-                    Section("About") {
+                    Section {
                         LabeledContent("Audio detection", value: "Event-based")
                         LabeledContent("Sample rate", value: "16 kHz mono")
                         LabeledContent("Clip duration", value: "30s per event")
                         LabeledContent("Where it stays", value: "This iPhone")
+                    } header: {
+                        SectionLabel(text: "About")
                     }
+                    .formSurface()
                 }
                 .scrollContentBackground(.hidden)
             }
@@ -74,32 +80,70 @@ struct SettingsView: View {
         return "\(config.provider) · \(config.model)"
     }
 
+    /// The identity row, stacked at accessibility sizes.
+    ///
+    /// It was an `HStack` of icon + title + subtitle + `Spacer` + version. At AX5 on a
+    /// 320-pt column the three text runs got ~30 pt each and SwiftUI broke them to one
+    /// character per line — "Sl / ee / p / Tig / ht" next to "0.4. / 1 / (9)". The same
+    /// fault `SessionRowView` was fixed for; this row was missed in that pass and is
+    /// fixed the same way: stack, and give the version its own line.
     private var identity: some View {
-        HStack(spacing: 14) {
-            ZStack {
-                RoundedRectangle(cornerRadius: 15, style: .continuous)
-                    .fill(Theme.accent)
-                    .frame(width: 52, height: 52)
-                    .shadow(color: Theme.indigo.opacity(0.30), radius: 12, y: 5)
-                Image(systemName: "moon.fill")
-                    .font(.system(size: 24))
-                    .foregroundStyle(Theme.cream)
-                    .offset(x: -1)
+        Group {
+            if dynamicTypeSize.isAccessibilitySize {
+                // Icon above the text, not beside it: at AX5 on a 320-pt column the
+                // 52-pt mark plus its spacing leaves ~214 pt for the wordmark, and
+                // "On-device sleep analysis" then truncates mid-word at three lines.
+                // Above it, the text has the full 280 pt.
+                VStack(alignment: .leading, spacing: 10) {
+                    identityMark
+                    identityWordmark(wraps: true)
+                    version
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            } else {
+                HStack(spacing: 14) {
+                    identityMark
+                    identityWordmark(wraps: false)
+                    Spacer(minLength: 8)
+                    version
+                }
             }
-
-            VStack(alignment: .leading, spacing: 3) {
-                Text("Sleep Tight")
-                    .font(.system(.headline, design: .rounded))
-                Text("On-device sleep analysis")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-
-            Spacer(minLength: 8)
-
-            Text(AppVersion.display)
-                .font(.caption.monospacedDigit())
-                .foregroundStyle(.tertiary)
         }
+    }
+
+    private var identityMark: some View {
+        ZStack {
+            RoundedRectangle(cornerRadius: Theme.tileRadius, style: .continuous)
+                .fill(Theme.accent)
+                .frame(width: 52, height: 52)
+                .shadow(color: Theme.indigo.opacity(0.30), radius: 12, y: 5)
+            Image(systemName: "moon.fill")
+                .font(.system(size: 24))
+                .foregroundStyle(Theme.cream)
+                .offset(x: -1)
+        }
+        .accessibilityHidden(true)
+    }
+
+    /// Two runs that may wrap as text, never one character per line: `fixedSize` on the
+    /// vertical axis is what gives them the full width instead of the leftover sliver.
+    private func identityWordmark(wraps: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text("Sleep Tight")
+                .font(.system(.headline, design: .rounded))
+                .lineLimit(wraps ? 2 : 1)
+                .fixedSize(horizontal: false, vertical: true)
+            Text("On-device sleep analysis")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .lineLimit(wraps ? 3 : 1)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    private var version: some View {
+        Text(AppVersion.display)
+            .font(.caption.monospacedDigit())
+            .foregroundStyle(.tertiary)
     }
 }

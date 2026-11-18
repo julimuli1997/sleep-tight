@@ -59,28 +59,31 @@ struct ScheduleSheet: View {
                     Text(tonightText)
                         .font(.system(.subheadline, design: .rounded).weight(.medium))
                 } header: {
-                    Text("Tonight")
+                    SectionLabel(text: "Tonight")
                 } footer: {
                     Text("Until is the hard stop: recording ends there even if the alarm was missed or snoozed. Start after end means the window runs past midnight.")
                 }
+                .formSurface()
 
                 Section {
                     DatePicker("From", selection: windowStartBinding(.weekday), displayedComponents: .hourAndMinute)
                     DatePicker("Until", selection: windowEndBinding(.weekday), displayedComponents: .hourAndMinute)
                 } header: {
-                    Text(governsTonight(.weekday) ? "Mon–Fri · tonight" : "Mon–Fri")
+                    SectionLabel(text: governsTonight(.weekday) ? "Mon–Fri · tonight" : "Mon–Fri")
                 } footer: {
                     Text(groupFooter(.weekday))
                 }
+                .formSurface()
 
                 Section {
                     DatePicker("From", selection: windowStartBinding(.weekend), displayedComponents: .hourAndMinute)
                     DatePicker("Until", selection: windowEndBinding(.weekend), displayedComponents: .hourAndMinute)
                 } header: {
-                    Text(governsTonight(.weekend) ? "Weekend · tonight" : "Weekend")
+                    SectionLabel(text: governsTonight(.weekend) ? "Weekend · tonight" : "Weekend")
                 } footer: {
                     Text(groupFooter(.weekend))
                 }
+                .formSurface()
 
                 Section {
                     Toggle("Alarm", isOn: alarmEnabledBinding)
@@ -88,10 +91,11 @@ struct ScheduleSheet: View {
                         DatePicker("Rings at", selection: alarmBinding, displayedComponents: .hourAndMinute)
                     }
                 } header: {
-                    Text("Wake-up")
+                    SectionLabel(text: "Wake-up")
                 } footer: {
                     Text(alarmFooter)
                 }
+                .formSurface()
 
                 Section {
                     Button {
@@ -118,6 +122,7 @@ struct ScheduleSheet: View {
                         Text("Tapping the moon still records immediately — this only schedules tonight.")
                     }
                 }
+                .formSurface()
             }
             .scrollContentBackground(.hidden)
             .background(AppBackground())

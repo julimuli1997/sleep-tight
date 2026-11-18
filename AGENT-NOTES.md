@@ -21,6 +21,20 @@ same time. Read this before starting work; append a line when you stop.
 
 ## Entries
 
+- 2026-11-18 — **dev-jobs session**. Design-/AX5-Fixes auf `fix/design-language` (0.4.2, Build 10),
+  aufbauend auf dem Review `268f367`. Neu: `Theme.formSurface()` (wirkt nur auf **`Section`**, auf
+  dem `Form` ignoriert SwiftUI es still), `Theme.moon(_ scheme:)`, `SwitcherChevron` (44 pt) für
+  beide Nacht-Pfeile, Radius-Token `innerRadius`/`tileRadius`. History-Zeile ist jetzt `Button` +
+  `navigationDestination(item:)` mit eigenem Chevron und Zeitfenster (der System-Chevron lag
+  außerhalb der Karte). AX5: Sleep-Scroll-Anker `.top`, Settings-Identität gestapelt (Icon über
+  Text), Insights-Switcher gestapelt. `stopSession`-Clip-Adopt setzt im Fehlerfall `clipURL = nil`
+  statt den tmp-Pfad zu persistieren. **Gate:** `check.sh` 10/10, symbols 41, page-end 40,9/49,1 pt,
+  neu mit `cardWidth` im Log (289 = 320-pt-Layout, 358 = Gerät). **Offen:** der Adopt-Fix braucht
+  eine echte Aufnahme als Laufzeitbeweis; AI Model / What gets sent nur statisch geprüft (kein Tap).
+  **Nicht löschen ohne Ersatz:** `-ui.sheet schedule` und `-ui.history session` sind die einzigen
+  Wege, das Night-window-Sheet bzw. Session Detail headless zu fotografieren.
+  `InsightsContent` (1077 Zeilen) ist unangetastet — der Split bleibt eigene Arbeit.
+
 - 2026-11-16 — **dev-jobs session**. Provider resilience slice at `2786c71`, gated by
   QC's `verify-provider-resilience.py` on a signed build: **6/6**, measured before →
   after — `retry-after 3s`: 2 requests, gap **1.0 s → 3.1 s**; `retry-after 1h`:

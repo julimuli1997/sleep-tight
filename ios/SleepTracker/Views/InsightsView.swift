@@ -117,9 +117,12 @@ struct InsightsContent: View {
                             explainerCard
                                 .background(GeometryReader { geo in
                                     Color.clear
-                                        .onAppear { PageEndProbe.lastCard(maxY: geo.frame(in: .global).maxY) }
+                                        .onAppear {
+                                            PageEndProbe.lastCard(maxY: geo.frame(in: .global).maxY,
+                                                                  width: geo.size.width)
+                                        }
                                         .onChange(of: geo.frame(in: .global).maxY) { _, value in
-                                            PageEndProbe.lastCard(maxY: value)
+                                            PageEndProbe.lastCard(maxY: value, width: geo.size.width)
                                         }
                                 })
                         } else if isLoading {
@@ -213,65 +216,67 @@ struct InsightsContent: View {
 
     // MARK: - Night switcher
 
+    /// The two arrows and the night's name.
+    ///
+    /// At accessibility sizes the row becomes a column: three runs on one 311-pt line
+    /// squeezed the date into a hyphenated three-line block between two circles, and the
+    /// gaps collapsed to a couple of points. Stacked, the name gets the full width and the
+    /// arrows get a row of their own — the same rule as `SessionRowView`.
     private var nightSwitcher: some View {
-        HStack(spacing: 12) {
-            Button {
-                step(by: -1)
-            } label: {
-                Image(systemName: "chevron.left")
-                    .font(.system(size: 15, weight: .semibold))
-                    // 36 pt is under the 44-pt target; at accessibility sizes the label
-                    // shrinks further, so the tap target grows with the text.
-                    .frame(width: chevronSide, height: chevronSide)
-                    .background {
-                        Circle()
-                            .fill(Theme.surface(scheme))
-                            .shadow(color: Theme.shadow(scheme), radius: 7, y: 3)
-                    }
-                    .overlay {
-                        Circle().strokeBorder(Theme.hairline(scheme), lineWidth: 1)
-                    }
-            }
-            .buttonStyle(.plain)
-            .disabled(indexOfSelected == 0)
-            .opacity(indexOfSelected == 0 ? 0.35 : 1)
-            .accessibilityLabel("Newer night")
-
-            Menu {
-                ForEach(nights) { night in
-                    Button {
-                        load(sessionID: night.id, resetWindow: true)
-                    } label: {
-                        Text(night.startedAt.formatted(date: .abbreviated, time: .shortened))
+        Group {
+            if dynamicTypeSize.isAccessibilitySize {
+                VStack(alignment: .leading, spacing: 10) {
+                    nightMenu
+                    HStack(spacing: 12) {
+                        newerNight
+                        olderNight
+                        Spacer(minLength: 0)
                     }
                 }
-            } label: {
-                VStack(spacing: 2) {
-                    Text(switcherDate)
-                        .font(.system(.headline, design: .rounded))
-                        .multilineTextAlignment(.center)
-                        .lineLimit(2)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .accessibilityLabel(selected.map { $0.startedAt.formatted(.dateTime.weekday(.wide).month(.wide).day()) } ?? "No night")
-                    Text(switcherSubtitle)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            } else {
+                HStack(spacing: 12) {
+                    newerNight
+                    nightMenu
+                    olderNight
                 }
-                .frame(maxWidth: .infinity)
             }
+        }
+    }
 
-            Button {
-                step(by: 1)
-            } label: {
-                Image(systemName: "chevron.right")
-                    .font(.system(size: 15, weight: .semibold))
-                    .frame(width: chevronSide, height: chevronSide)
-                    .background(Circle().fill(Theme.surface(scheme)))
+    private var newerNight: some View {
+        SwitcherChevron(direction: .newer, isEnabled: indexOfSelected > 0) { step(by: -1) }
+    }
+
+    private var olderNight: some View {
+        SwitcherChevron(
+            direction: .older,
+            isEnabled: selectedSessionID != nil && indexOfSelected < nights.count - 1
+        ) { step(by: 1) }
+    }
+
+    private var nightMenu: some View {
+        Menu {
+            ForEach(nights) { night in
+                Button {
+                    load(sessionID: night.id, resetWindow: true)
+                } label: {
+                    Text(night.startedAt.formatted(date: .abbreviated, time: .shortened))
+                }
             }
-            .buttonStyle(.plain)
-            .disabled(selectedSessionID == nil || indexOfSelected >= nights.count - 1)
-            .opacity(indexOfSelected >= nights.count - 1 ? 0.35 : 1)
-            .accessibilityLabel("Older night")
+        } label: {
+            VStack(spacing: 2) {
+                Text(switcherDate)
+                    .font(.system(.headline, design: .rounded))
+                    .multilineTextAlignment(.center)
+                    .lineLimit(2)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityLabel(selected.map { $0.startedAt.formatted(.dateTime.weekday(.wide).month(.wide).day()) } ?? "No night")
+                Text(switcherSubtitle)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            .frame(maxWidth: .infinity)
         }
     }
 
@@ -282,12 +287,6 @@ struct InsightsContent: View {
     private var switcherDate: String {
         guard let selected else { return "No night" }
         return selected.startedAt.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day())
-    }
-
-    /// 36 pt misses the 44-pt target, and at accessibility sizes the label it steers is
-    /// the only way between nights.
-    private var chevronSide: CGFloat {
-        dynamicTypeSize.isAccessibilitySize ? 44 : 36
     }
 
     static let bottomAnchor = "insights.bottom"
@@ -558,7 +557,7 @@ struct InsightsContent: View {
         }
         .padding(10)
         .background {
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
+            RoundedRectangle(cornerRadius: Theme.tileRadius, style: .continuous)
                 .fill(Theme.fieldFill(scheme))
         }
     }
@@ -594,7 +593,7 @@ struct InsightsContent: View {
         }
         .padding(10)
         .background {
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
+            RoundedRectangle(cornerRadius: Theme.tileRadius, style: .continuous)
                 .fill(Theme.fieldFill(scheme))
         }
     }
@@ -756,14 +755,14 @@ struct InsightsContent: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(9)
         .background {
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
+            RoundedRectangle(cornerRadius: Theme.tileRadius, style: .continuous)
                 .fill(Theme.fieldFill(scheme))
                 .overlay {
-                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    RoundedRectangle(cornerRadius: Theme.tileRadius, style: .continuous)
                         .fill(Theme.phase(phase).opacity(scheme == .dark ? 0.10 : 0.07))
                 }
                 .overlay {
-                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    RoundedRectangle(cornerRadius: Theme.tileRadius, style: .continuous)
                         .strokeBorder(Theme.hairline(scheme), lineWidth: 1)
                 }
         }
@@ -1086,6 +1085,48 @@ struct InsightsContent: View {
         let minutes = Int((seconds / 60).rounded())
         if minutes < 1 { return "<1 min" }
         return minutes >= 60 ? "\(minutes / 60)h \(minutes % 60)m" : "\(minutes) min"
+    }
+}
+
+/// One of the two night arrows.
+///
+/// They were two copies of the same styling that had drifted apart: the left circle
+/// carried a fill *and* a shadow *and* a hairline, the right one only the fill — so on
+/// the light surface one sat flush while the other popped out as a white disc with an
+/// edge, 30 pt apart, doing the same job. One view, one style.
+///
+/// The visual circle stays 36 pt; the target is 44, because this is the only way to
+/// reach the other nights with a finger or a switch and 36 pt is under the minimum.
+private struct SwitcherChevron: View {
+    enum Direction { case newer, older }
+
+    let direction: Direction
+    let isEnabled: Bool
+    let action: () -> Void
+
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: direction == .newer ? "chevron.left" : "chevron.right")
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(Theme.indigo)
+                .frame(width: 36, height: 36)
+                .background {
+                    Circle()
+                        .fill(Theme.surface(scheme))
+                        .shadow(color: Theme.shadow(scheme), radius: 7, y: 3)
+                }
+                .overlay {
+                    Circle().strokeBorder(Theme.hairline(scheme), lineWidth: 1)
+                }
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(!isEnabled)
+        .opacity(isEnabled ? 1 : 0.35)
+        .accessibilityLabel(direction == .newer ? "Newer night" : "Older night")
     }
 }
 

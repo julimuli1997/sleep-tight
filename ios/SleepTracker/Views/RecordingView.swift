@@ -7,7 +7,16 @@ struct RecordingView: View {
     /// Observed so the armed screen can say what happens to a sound that is playing —
     /// "will this wreck my recording?" is answered on the screen that arms the night.
     @ObservedObject private var sounds = SoundPlayer.shared
-    @State private var showSchedule = false
+    @State private var showSchedule: Bool
+
+    init() {
+        // Diagnostic only, inert without the flag: `-ui.sheet schedule` opens the Night
+        // window at launch. A headless simulator has no way to tap the star, so without
+        // this the one sheet the Sleep tab owns could never be captured — the same reason
+        // `-ui.tab`, `-ui.history` and `-ui.sound` exist.
+        _showSchedule = State(initialValue: UserDefaults.standard.string(forKey: "ui.sheet") == "schedule")
+    }
+
     /// The last analysis failure, shown in the card under the moon. Cleared on the
     /// next attempt so a stale message cannot outlive the retry that fixed it.
     @State private var analysisError: String?
@@ -26,6 +35,7 @@ struct RecordingView: View {
     private var isRecording: Bool { sessionManager.isRecording }
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var stripeMarch: CGFloat = 0
 
     var body: some View {
@@ -108,7 +118,14 @@ struct RecordingView: View {
                 // first layout pass. Before, the measured height was taken before
                 // the safe area resolved, so the moon sat off centre until the
                 // first tap forced a re-layout.
-                .defaultScrollAnchor(.center)
+                //
+                // `.center` is only a promise while the content *fits*. From the moment
+                // it is taller than the viewport, "center" means "start in the middle":
+                // at AX5 the page opened on the help text with the moon — the tab's only
+                // control — above the top edge, next to a line that says "Tap the moon to
+                // start". At accessibility sizes the content is always taller than the
+                // viewport, so the first card wins and the moon stays visible.
+                .defaultScrollAnchor(dynamicTypeSize.isAccessibilitySize ? .top : .center)
                 .scrollBounceBehavior(.basedOnSize)
             }
             .navigationTitle("Sleep")
@@ -165,7 +182,7 @@ struct RecordingView: View {
         }
         .padding(14)
         .frame(maxWidth: .infinity)
-        .background(Theme.coral.opacity(0.12), in: RoundedRectangle(cornerRadius: 16))
+        .background(Theme.coral.opacity(0.12), in: RoundedRectangle(cornerRadius: Theme.tileRadius, style: .continuous))
         .transition(.opacity)
     }
 
@@ -178,7 +195,7 @@ struct RecordingView: View {
             .foregroundStyle(.secondary)
             .padding(14)
             .frame(maxWidth: .infinity)
-            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16))
+            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: Theme.tileRadius, style: .continuous))
             .transition(.opacity)
     }
 

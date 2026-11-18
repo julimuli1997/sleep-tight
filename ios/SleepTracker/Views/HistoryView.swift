@@ -20,12 +20,29 @@ struct HistoryView: View {
     /// The batch's own outcome. `sessionManager.storageError` cannot carry it: the next
     /// successful save clears that, and the failure would go silent.
     @State private var deleteNotice: String?
+    /// The night whose detail is open.
+    ///
+    /// The row used to be a `NavigationLink`, which draws the system's disclosure
+    /// chevron *outside* the row's label — and the label is the card, so the chevron
+    /// floated in the gutter next to it and two layers visibly overlapped. A plain
+    /// `Button` plus this state removes the system indicator; the card draws its own
+    /// (see `SessionRowView`), which is the only way both can be one shape.
+    @State private var openNightID: UUID?
 
     init() {
         // Diagnostic only, inert without the flag: `-ui.history graph` opens the graph at
-        // launch, because a headless device cannot be tapped into the second segment.
+        // launch — a headless simulator cannot be tapped into the second segment — and
+        // `-ui.history session` opens the newest night's detail, which is the screen a
+        // row tap reaches. Nothing is captured or claimed without one of them.
         let wantsGraph = UserDefaults.standard.string(forKey: "ui.history") == "graph"
         _mode = State(initialValue: wantsGraph ? .graph : .nights)
+    }
+
+    /// `-ui.history session`: open the newest night's detail on appear. The push is
+    /// `navigationDestination(item:)` now (see `openNightID`), so it needs an end-to-end
+    /// check — a destination attached in the wrong place fails by doing nothing at all.
+    private var opensNewestNight: Bool {
+        UserDefaults.standard.string(forKey: "ui.history") == "session"
     }
 
     var body: some View {
@@ -56,7 +73,9 @@ struct HistoryView: View {
                         }
                         List {
                         ForEach(sessionManager.savedSessions) { session in
-                            NavigationLink(destination: SessionDetailView(session: session)) {
+                            Button {
+                                openNightID = session.id
+                            } label: {
                                 SessionRowView(
                                     session: session,
                                     presence: sessionManager.presence(for: session.id)
@@ -66,6 +85,7 @@ struct HistoryView: View {
                             .listRowBackground(Color.clear)
                             .listRowSeparator(.hidden)
                             .listRowInsets(EdgeInsets(top: 6, leading: 20, bottom: 6, trailing: 20))
+                            .accessibilityHint("Opens this night's details")
                         }
                         .onDelete { indexSet in
                             // Resolve the rows first: every delete removes an element, so
@@ -122,6 +142,20 @@ struct HistoryView: View {
             // A finding chip in a night's detail asks for the graph: same tab, other mode.
             .onChange(of: insights.request) { _, _ in
                 mode = .graph
+            }
+            // The row's own state decides the push: a `NavigationLink` would draw the
+            // system chevron outside the row's label, which is the card.
+            .navigationDestination(item: $openNightID) { id in
+                if let night = sessionManager.savedSessions.first(where: { $0.id == id }) {
+                    SessionDetailView(session: night)
+                }
+            }
+            .onAppear {
+                // See `opensNewestNight`: the sessions are already in memory by the time
+                // this view appears, they are read in the manager's init.
+                if opensNewestNight, openNightID == nil {
+                    openNightID = sessionManager.savedSessions.first?.id
+                }
             }
         }
     }
@@ -188,13 +222,24 @@ struct SessionRowView: View {
                             .fixedSize(horizontal: false, vertical: true)
                     }
                     VStack(alignment: .leading, spacing: 8) {
+                        Text(timeRangeText)
+                            .font(.caption.monospacedDigit())
+                            .foregroundStyle(.secondary)
                         Text(metaText)
                             .font(.caption)
                             .foregroundStyle(.secondary)
                             .lineLimit(2)
                             .fixedSize(horizontal: false, vertical: true)
-                        StatusPill(text: statusText, color: statusColor)
-                            .fixedSize()
+                        // The chevron sits with the pill, not next to the date: on a
+                        // 320-pt column at AX5 the date needs every point it can get, and
+                        // "Wed 18. Nov" truncated to "Wed 18...." the moment the arrow
+                        // shared that line.
+                        HStack(spacing: 8) {
+                            StatusPill(text: statusText, color: statusColor)
+                                .fixedSize()
+                            Spacer(minLength: 0)
+                            chevron
+                        }
                     }
                     // Aligned with the date, not with the icon: the card reads as one
                     // column of facts under the night's name.
@@ -209,6 +254,9 @@ struct SessionRowView: View {
                             .font(.system(.subheadline, design: .rounded).weight(.semibold))
                             // Yields last: the date losing width is what broke the row.
                             .layoutPriority(1)
+                        Text(timeRangeText)
+                            .font(.caption.monospacedDigit())
+                            .foregroundStyle(.secondary)
                         Text(metaText)
                             .font(.caption)
                             .foregroundStyle(.secondary)
@@ -216,20 +264,31 @@ struct SessionRowView: View {
                     Spacer(minLength: 8)
                     StatusPill(text: statusText, color: statusColor)
                         .fixedSize()
+                    chevron
                 }
             }
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 14)
         .background {
-            RoundedRectangle(cornerRadius: 18, style: .continuous)
+            RoundedRectangle(cornerRadius: Theme.innerRadius, style: .continuous)
                 .fill(Theme.surface(colorScheme))
                 .shadow(color: Theme.shadow(colorScheme), radius: 10, y: 4)
         }
         .overlay {
-            RoundedRectangle(cornerRadius: 18, style: .continuous)
+            RoundedRectangle(cornerRadius: Theme.innerRadius, style: .continuous)
                 .strokeBorder(Theme.hairline(colorScheme), lineWidth: 1)
         }
+    }
+
+    /// The card's own disclosure indicator. The row is a `Button`, not a
+    /// `NavigationLink`, so nothing else would draw one — and the system's version lives
+    /// outside the card (see `HistoryView`), which read as two overlapping layers.
+    private var chevron: some View {
+        Image(systemName: "chevron.right")
+            .font(.system(size: 12, weight: .semibold))
+            .foregroundStyle(.tertiary)
+            .accessibilityHidden(true)
     }
 
     @Environment(\.colorScheme) private var colorScheme
@@ -247,6 +306,15 @@ struct SessionRowView: View {
 
     private var dateText: String {
         session.startedAt.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day())
+    }
+
+    /// "00:12–08:03". The row carried only the calendar day, so two nights that both
+    /// began on Mon 16. Nov were two identical lines. The window is already on the
+    /// session; `metaText` still summarises the length.
+    private var timeRangeText: String {
+        let start = session.startedAt.formatted(date: .omitted, time: .shortened)
+        guard let end = session.endedAt else { return "\(start) · recording" }
+        return "\(start)–\(end.formatted(date: .omitted, time: .shortened))"
     }
 
     private var metaText: String {
@@ -381,7 +449,7 @@ struct SessionDetailView: View {
 
     var body: some View {
         List {
-            Section("Session") {
+            Section {
                 LabeledContent("Started", value: session.startedAt.formatted(date: .abbreviated, time: .shortened))
                 if let ended = session.endedAt {
                     LabeledContent("Ended", value: ended.formatted(date: .abbreviated, time: .shortened))
@@ -392,8 +460,11 @@ struct SessionDetailView: View {
                 } label: {
                     Label("View night graph", systemImage: "chart.xyaxis.line")
                 }
+            } header: {
+                SectionLabel(text: "Session")
             }
-            Section("Detected Events (\(session.events.count))") {
+            .formSurface()
+            Section {
                 if session.events.isEmpty {
                     Text("No events detected").foregroundStyle(.secondary)
                 } else {
@@ -407,7 +478,10 @@ struct SessionDetailView: View {
                         .disabled(!playback.isPlayable(event))
                     }
                 }
+            } header: {
+                SectionLabel(text: "Detected Events (\(session.events.count))")
             }
+            .formSurface()
             playerSection
             analysisSection
         }
@@ -508,13 +582,14 @@ struct SessionDetailView: View {
             }
 
             if let errorMessage {
-                Text(errorMessage).font(.caption).foregroundStyle(.red)
+                Text(errorMessage).font(.caption).foregroundStyle(Theme.coral)
             }
         } header: {
-            Text("AI Summary")
+            SectionLabel(text: "AI Summary")
         } footer: {
             Text("Only the fields enabled in Settings → AI Model → What gets sent leave this iPhone.")
         }
+        .formSurface()
     }
 
     @ViewBuilder
@@ -525,12 +600,23 @@ struct SessionDetailView: View {
                 Spacer()
                 Text("\(analysis.qualityScore)/10")
                     .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(analysis.qualityScore >= 7 ? .green : (analysis.qualityScore >= 4 ? .orange : .red))
+                    // The app's own score (`SleepScore.band`) is mint / goldInk / coral.
+                    // This is the *model's* 1–10, a different scale, but painting it with
+                    // `.green/.orange/.red` put a traffic light next to a brand that says
+                    // it has none — 76 read mint on one screen and 8/10 bright green on
+                    // the next. Same bands, brand ink.
+                    .foregroundStyle(qualityColor(analysis.qualityScore))
             }
         } else {
             Label("Not enough evidence for a quality score", systemImage: "questionmark.circle")
                 .font(.footnote).foregroundStyle(.secondary)
         }
+    }
+
+    private func qualityColor(_ score: Int) -> Color {
+        if score >= 7 { return Theme.mint }
+        if score >= 4 { return Theme.goldInk }
+        return Theme.coral
     }
 
     /// Cited index → local event, paired so the chip can show "Event 3" while opening
@@ -629,13 +715,14 @@ struct SessionDetailView: View {
                     subtitle: playback.loadedSubtitle ?? ""
                 )
                 if let message = playback.errorMessage {
-                    Text(message).font(.caption).foregroundStyle(.red)
+                    Text(message).font(.caption).foregroundStyle(Theme.coral)
                 }
             } header: {
-                Text("Replay")
+                SectionLabel(text: "Replay")
             } footer: {
                 Text("Clips are kept on this iPhone: \(ByteCountFormatter.string(fromByteCount: playback.cachedBytes, countStyle: .file)) of 500 MB.")
             }
+            .formSurface()
         }
     }
 

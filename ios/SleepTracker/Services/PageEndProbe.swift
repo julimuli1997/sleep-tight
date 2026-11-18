@@ -15,6 +15,12 @@ import UIKit
 /// true end of the page on first layout — `ScrollViewReader.scrollTo` does not move a
 /// tall lazily-built stack, which is how an earlier probe silently measured the top.
 ///
+/// `cardWidth` is the measured width of the page's content, and it is the field that
+/// makes a run identifiable: `windowWidth` is the *device*, so a `-ui.width 320` run and
+/// a full-width run both logged `windowWidth=375` — the log could not show which layout
+/// the clearance belonged to. The pinned width narrows the layout, not the window, so
+/// only the content's own width can tell the cases apart.
+///
 ///     scripts/verify-page-end.py --app <signed build> --sim <udid>
 enum PageEndProbe {
     static var isEnabled: Bool {
@@ -22,12 +28,14 @@ enum PageEndProbe {
     }
 
     private static var lastCardMaxY: CGFloat = -1
+    private static var lastCardWidth: CGFloat = -1
     private static var barMinY: CGFloat = -1
     private static var barHeight: CGFloat = -1
 
-    static func lastCard(maxY: CGFloat) {
+    static func lastCard(maxY: CGFloat, width: CGFloat) {
         guard isEnabled else { return }
         lastCardMaxY = maxY
+        lastCardWidth = width
         record()
     }
 
@@ -47,9 +55,9 @@ enum PageEndProbe {
         let textSize = window?.traitCollection.preferredContentSizeCategory.rawValue ?? "?"
         let width = window?.bounds.width ?? 0
         let line = String(
-            format: "%@ lastCardMaxY=%.1f barMinY=%.1f barHeight=%.1f clearance=%.1f windowWidth=%.0f textSize=%@\n",
+            format: "%@ lastCardMaxY=%.1f barMinY=%.1f barHeight=%.1f clearance=%.1f windowWidth=%.0f cardWidth=%.0f textSize=%@\n",
             ISO8601DateFormatter().string(from: Date()),
-            lastCardMaxY, barMinY, barHeight, barMinY - lastCardMaxY, width, textSize as NSString
+            lastCardMaxY, barMinY, barHeight, barMinY - lastCardMaxY, width, lastCardWidth, textSize as NSString
         )
         guard let base = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first else { return }
         let url = base.appendingPathComponent("page-end.log")

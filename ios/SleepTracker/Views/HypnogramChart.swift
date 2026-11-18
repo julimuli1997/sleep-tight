@@ -132,9 +132,20 @@ Chart {
                     yEnd: .value("Motion", motionRow.lowerBound + max(0.05, bucket.intensity) * (motionRow.upperBound - motionRow.lowerBound))
                 )
                 .cornerRadius(3)
-                .foregroundStyle(Theme.phase(.deep).opacity(bucket.isBurst ? 0.55 : 0.28))
+                .foregroundStyle(Theme.phase(.deep).opacity(motionOpacity(isBurst: bucket.isBurst)))
             }
         }
+    }
+
+    /// The movement strip is data, not ornament, and the same opacity is not the same
+    /// contrast on the two surfaces. In dark mode the ink (`Theme.indigo`) is the lighter
+    /// colour and 28 % already reads; on the white card it was ~1.4:1 and the strip was a
+    /// smudge that only the burst marks escaped. The light surface has to carry the
+    /// contrast itself, so it gets roughly twice the ink — and the burst/non-burst
+    /// difference stays, because that is the distinction the strip exists for.
+    private func motionOpacity(isBurst: Bool) -> Double {
+        if scheme == .dark { return isBurst ? 0.55 : 0.28 }
+        return isBurst ? 0.78 : 0.50
     }
 
     /// A gap is painted over everything: no phase, no sound, no movement was recorded.

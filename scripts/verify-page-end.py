@@ -7,6 +7,9 @@ applied it. This measures the geometry instead of trusting the number:
     lastCardMaxY  the bottom edge of the page's last card, in global coordinates
     barMinY       the top edge of the pill bar
     clearance     barMinY - lastCardMaxY   — negative means the card is under the bar
+    cardWidth     the measured width of the page content. `windowWidth` is the device
+                  and stays 375 whatever `-ui.width` is pinned to, so it cannot show
+                  which layout a clearance belongs to; `cardWidth` can.
 
 The page is anchored with `.defaultScrollAnchor(.bottom)` behind `-ui.scrollBottom
 YES`, so the capture lands on the true end without scrolling — `ScrollViewReader` does
@@ -110,10 +113,11 @@ def main():
     values = dict(part.split("=", 1) for part in last.split() if "=" in part)
     clearance = float(values.get("clearance", "nan"))
     width = values.get("windowWidth", "?")
+    card = values.get("cardWidth", "?")
     text = values.get("textSize", "?")
     ok = clearance >= args.clearance
-    print(f"{'PASS' if ok else 'FAIL'}  clearance {clearance:.1f} pt at windowWidth={width} "
-          f"textSize={text} (needs >= {args.clearance:.0f})")
+    print(f"{'PASS' if ok else 'FAIL'}  clearance {clearance:.1f} pt at cardWidth={card} "
+          f"(window {width}) textSize={text} (needs >= {args.clearance:.0f})")
     print(f"      {last}")
     return 0 if ok else 1
 

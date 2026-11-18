@@ -26,15 +26,38 @@ enum Theme {
         })
     }
 
+    // Radii, one per role. Before this the surfaces used nine hardcoded numbers (10, 11,
+    // 12, 15, 16, 17, 18, 19, 20) for three jobs, so the same "card" was 18 on a History
+    // row and 20 on a Sound card for no reason anyone could point at. A token that only
+    // one call site reads (`radius` was used by `card()` alone) is not a token, it is a
+    // private constant with public spelling. The pill bar's slot and the armed badge
+    // keep their own numbers: they are chrome drawn inside a 44-pt slot, not surfaces.
+    /// A card: `card()`.
     static let radius: CGFloat = 24
+    /// A block inside a card — rows, secondary buttons, sheet sections.
+    static let innerRadius: CGFloat = 18
+    /// A small tile or chip.
+    static let tileRadius: CGFloat = 12
 
     static var accent: LinearGradient {
         LinearGradient(colors: [indigo, violet], startPoint: .topLeading, endPoint: .bottomTrailing)
     }
 
-    static var moon: LinearGradient {
-        LinearGradient(colors: [Color(red: 1.0, green: 0.996, blue: 0.976), cream, gold],
-                       startPoint: .topLeading, endPoint: .bottomTrailing)
+    /// The crescent's fill. Adaptive, like every other surface token: a fixed
+    /// cream→gold loses its lower horn in light mode, where the crescent sits inside
+    /// the violet bloom on a `#F9F8FF` wash and cream is barely a shade off the
+    /// background. The light stops are one step deeper for the same reason the ink
+    /// accents are — the moon is the Sleep tab's only control, so it has to hold an edge
+    /// at every brightness. (A stroked outline was tried and dropped: an SF Symbol's
+    /// outline sits inside the fill, so it drew a band along the rim instead of a
+    /// contour, and the gradient alone reads better.)
+    static func moon(_ scheme: ColorScheme) -> LinearGradient {
+        let stops: [Color] = scheme == .dark
+            ? [Color(red: 1.0, green: 0.996, blue: 0.976), cream, gold]
+            : [Color(red: 1.000, green: 0.976, blue: 0.886),
+               Color(red: 0.973, green: 0.878, blue: 0.694),
+               Color(red: 0.902, green: 0.741, blue: 0.443)]
+        return LinearGradient(colors: stops, startPoint: .topLeading, endPoint: .bottomTrailing)
     }
 
     /// The moon while it is listening: the same light, warmed up.
@@ -151,6 +174,42 @@ extension View {
     func card(padding: CGFloat = 20) -> some View { modifier(CardStyle(padding: padding)) }
 }
 
+// MARK: - Row surface for Form / List
+
+/// Puts the brand surface under every row of a `Form` or `List`.
+///
+/// The grouped list style fills its rows with `secondarySystemGroupedBackground`:
+/// opaque, adaptive to the *system*, and in dark mode a near-black `#1C1C1E` block
+/// sitting on the violet gradient. `.scrollContentBackground(.hidden)` only hides the
+/// page fill, never the rows — so Settings, AI Model, What gets sent, a session's
+/// detail, a sound's detail and the Night window each read as a different app than the
+/// four screens that use `Theme.card()`. This is the one-line convergence: the same
+/// translucent `Theme.surface` that `card()` fills with, on every row.
+///
+/// Applied to a `Section` it lands on every row inside it; there is no per-section
+/// background API, and a row background is the only hook that also covers the
+/// disclosure indicator (which otherwise floats outside a card drawn in the row's
+/// label — see `SessionRowView`).
+///
+/// The separator is left to the system: it is a hairline in the same adaptive family,
+/// and hiding it merges consecutive rows into one undifferentiated block.
+///
+/// **Apply it to a `Section`, not to the `Form`.** A list-row modifier is collected from
+/// the row's own subtree; set on the `Form` it is silently ignored (measured: the rows
+/// stayed `#1C1C1E` and the screenshot looked unchanged). The page's own fill still needs
+/// `.scrollContentBackground(.hidden)` on the `Form`/`List`.
+private struct FormSurfaceStyle: ViewModifier {
+    @Environment(\.colorScheme) private var scheme
+
+    func body(content: Content) -> some View {
+        content.listRowBackground(Theme.surface(scheme))
+    }
+}
+
+extension View {
+    func formSurface() -> some View { modifier(FormSurfaceStyle()) }
+}
+
 // MARK: - Buttons
 
 struct PrimaryButtonStyle: ButtonStyle {
@@ -163,12 +222,12 @@ struct PrimaryButtonStyle: ButtonStyle {
             .padding(.vertical, 16)
             .foregroundStyle(.white)
             .background {
-                RoundedRectangle(cornerRadius: 17, style: .continuous)
+                RoundedRectangle(cornerRadius: Theme.innerRadius, style: .continuous)
                     .fill(Theme.accent)
                     .opacity(isEnabled ? 1 : 0.45)
             }
             .overlay {
-                RoundedRectangle(cornerRadius: 17, style: .continuous)
+                RoundedRectangle(cornerRadius: Theme.innerRadius, style: .continuous)
                     .strokeBorder(.white.opacity(0.18), lineWidth: 1)
             }
             .shadow(color: Theme.indigo.opacity(configuration.isPressed ? 0.18 : 0.32),
@@ -191,92 +250,6 @@ struct SoftButtonStyle: ButtonStyle {
             }
             .scaleEffect(configuration.isPressed ? 0.97 : 1)
             .animation(.spring(response: 0.25, dampingFraction: 0.75), value: configuration.isPressed)
-    }
-}
-
-// MARK: - Field
-
-struct FieldRow: View {
-    let icon: String
-    let placeholder: String
-    @Binding var text: String
-    var isSecure = false
-    var keyboard: UIKeyboardType = .default
-    var contentType: UITextContentType?
-    @Environment(\.colorScheme) private var scheme
-
-    var body: some View {
-        HStack(spacing: 12) {
-            Image(systemName: icon)
-                .font(.system(size: 15, weight: .medium))
-                .foregroundStyle(Theme.indigo.opacity(0.9))
-                .frame(width: 20)
-
-            Group {
-                if isSecure {
-                    SecureField(placeholder, text: $text)
-                } else {
-                    TextField(placeholder, text: $text)
-                }
-            }
-            .font(.body)
-            .textInputAutocapitalization(.never)
-            .autocorrectionDisabled()
-            .keyboardType(keyboard)
-            .textContentType(contentType)
-        }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 15)
-        .background {
-            RoundedRectangle(cornerRadius: 15, style: .continuous)
-                .fill(Theme.fieldFill(scheme))
-        }
-        .overlay {
-            RoundedRectangle(cornerRadius: 15, style: .continuous)
-                .strokeBorder(Theme.hairline(scheme), lineWidth: 1)
-        }
-    }
-}
-
-// MARK: - Segmented control
-
-/// Two-state pill switch with a sliding thumb — used for Login / Register.
-struct SegmentedToggle: View {
-    @Binding var isSecond: Bool
-    let first: String
-    let second: String
-    @Namespace private var thumb
-    @Environment(\.colorScheme) private var scheme
-
-    var body: some View {
-        HStack(spacing: 4) {
-            segment(first, selected: !isSecond) { isSecond = false }
-            segment(second, selected: isSecond) { isSecond = true }
-        }
-        .padding(4)
-        .background {
-            Capsule().fill(Theme.fieldFill(scheme))
-        }
-    }
-
-    private func segment(_ title: String, selected: Bool, action: @escaping () -> Void) -> some View {
-        Button {
-            withAnimation(.spring(response: 0.32, dampingFraction: 0.78)) { action() }
-        } label: {
-            Text(title)
-                .font(.system(.subheadline, design: .rounded).weight(.semibold))
-                .foregroundStyle(selected ? .white : .secondary)
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 9)
-                .background {
-                    if selected {
-                        Capsule()
-                            .fill(Theme.accent)
-                            .matchedGeometryEffect(id: "thumb", in: thumb)
-                    }
-                }
-        }
-        .buttonStyle(.plain)
     }
 }
 
@@ -325,7 +298,7 @@ struct MoonButton: View {
     @Environment(\.colorScheme) private var scheme
 
     private var fill: AnyShapeStyle {
-        isRecording ? AnyShapeStyle(Theme.listening) : AnyShapeStyle(Theme.moon)
+        isRecording ? AnyShapeStyle(Theme.listening) : AnyShapeStyle(Theme.moon(scheme))
     }
 
     private var halo: Color {
@@ -408,10 +381,10 @@ struct NightWindowButton: View {
     var body: some View {
         Button(action: action) {
             ZStack {
-                RoundedRectangle(cornerRadius: 11, style: .continuous)
+                RoundedRectangle(cornerRadius: Theme.tileRadius, style: .continuous)
                     .fill(isArmed ? AnyShapeStyle(Theme.goldGradient) : AnyShapeStyle(Theme.surface(scheme)))
 
-                RoundedRectangle(cornerRadius: 11, style: .continuous)
+                RoundedRectangle(cornerRadius: Theme.tileRadius, style: .continuous)
                     .strokeBorder(isArmed ? Theme.gold.opacity(0.85) : Theme.hairline(scheme),
                                   lineWidth: 1)
 

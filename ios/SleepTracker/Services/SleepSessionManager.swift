@@ -484,14 +484,7 @@ final class SleepSessionManager: ObservableObject {
                     sessionStart: captureStart,
                     outputDir: FileManager.default.temporaryDirectory
                 )
-                session.events = extracted.map { event in
-                    var copy = event
-                    if let source = event.clipURL,
-                       let managed = try? AudioClipStore.shared.adopt(source, for: event) {
-                        copy.clipURL = managed
-                    }
-                    return copy
-                }
+                session.events = adopt(extracted)
             }
             session.status = "recorded"
             // Insert, never re-insert: a night that is already stored keeps its place.
@@ -519,6 +512,29 @@ final class SleepSessionManager: ObservableObject {
             }
             if currentSession?.id == stoppedID { currentSession = enriched }
             saveSessions()
+        }
+    }
+
+    /// Moves every extracted clip into managed storage, and clears the ones that could
+    /// not be moved.
+    ///
+    /// The clear is the point. `clipURL` is persisted, and the extracted file lives in
+    /// `tmp`, which iOS purges whenever it likes — so a clip that stayed on its tmp path
+    /// became a dangling URL in `sessions.json` after the next cleanup, and the player
+    /// showed a crossed-out waveform with no explanation. `try?` swallowed the adopt
+    /// error and left exactly that. "No clip" is a state the UI already handles; a URL to
+    /// a file that cannot exist is not.
+    private func adopt(_ events: [AudioEvent]) -> [AudioEvent] {
+        events.map { event in
+            var copy = event
+            guard let source = event.clipURL else { return copy }
+            if let managed = try? AudioClipStore.shared.adopt(source, for: event) {
+                copy.clipURL = managed
+            } else {
+                copy.clipURL = nil
+                log.error("clip for event \(event.id.uuidString.prefix(8), privacy: .public) could not be adopted — dropped the URL instead of persisting a tmp path")
+            }
+            return copy
         }
     }
 

@@ -17,6 +17,10 @@ struct SoundsView: View {
     @State private var importError: String?
     /// nil = "runs until I stop it". Default is the one-hour fade from the plan.
     @State private var timerMinutes: Int? = SoundPlayer.defaultTimerMinutes
+    /// The pill bar's measured clearance. This list used to end with the literal
+    /// `120`, and at AX sizes the bar's labels scale past it — the last block then ends
+    /// under the pill, which is the failure `Theme.swift` warns about by name.
+    @Environment(\.barClearance) private var barClearance
 
     private let columns = [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)]
 
@@ -52,7 +56,7 @@ struct SoundsView: View {
                     }
                     .padding(.horizontal, 18)
                     .padding(.top, 8)
-                    .padding(.bottom, 120)
+                    .padding(.bottom, barClearance + 8)
                 }
                 .scrollIndicators(.hidden)
             }
@@ -117,7 +121,7 @@ struct SoundsView: View {
             .frame(maxWidth: .infinity)
             .frame(height: 128)
             .background {
-                RoundedRectangle(cornerRadius: 20, style: .continuous)
+                RoundedRectangle(cornerRadius: Theme.innerRadius, style: .continuous)
                     .strokeBorder(Theme.hairline(scheme), style: StrokeStyle(lineWidth: 1, dash: [5, 4]))
             }
         }
@@ -185,9 +189,9 @@ struct SoundsView: View {
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 10)
-            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: Theme.innerRadius, style: .continuous))
             .overlay {
-                RoundedRectangle(cornerRadius: 18, style: .continuous)
+                RoundedRectangle(cornerRadius: Theme.innerRadius, style: .continuous)
                     .strokeBorder(Theme.hairline(scheme), lineWidth: 1)
             }
         }
@@ -282,12 +286,12 @@ private struct SoundCard: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(14)
             .background {
-                RoundedRectangle(cornerRadius: 20, style: .continuous)
+                RoundedRectangle(cornerRadius: Theme.innerRadius, style: .continuous)
                     .fill(Theme.surface(scheme))
                     .shadow(color: Theme.shadow(scheme), radius: 10, y: 4)
             }
             .overlay {
-                RoundedRectangle(cornerRadius: 20, style: .continuous)
+                RoundedRectangle(cornerRadius: Theme.innerRadius, style: .continuous)
                     .strokeBorder(
                         isCurrent ? Theme.indigo.opacity(0.5) : Theme.hairline(scheme),
                         lineWidth: isCurrent ? 1.5 : 1
@@ -342,10 +346,13 @@ private struct SoundDetailSheet: View {
                         countStyle: .file
                     ))
                 } header: {
-                    Text("Sound")
+                    // "Sound" twice under each other — the navigation title and this
+                    // header said the same word on consecutive lines.
+                    SectionLabel(text: "File")
                 } footer: {
                     Text("The name is yours to change; the file keeps its own identifier so a rename never breaks the library.")
                 }
+                .formSurface()
 
                 Section {
                     HStack {
@@ -359,10 +366,11 @@ private struct SoundDetailSheet: View {
                         Image(systemName: "speaker.wave.3.fill").foregroundStyle(.secondary).font(.caption)
                     }
                 } header: {
-                    Text("Volume")
+                    SectionLabel(text: "Volume")
                 } footer: {
                     Text("Remembered for this sound. New sounds start at 40 % — a waterfall at full volume at 3 a.m. is not a kindness.")
                 }
+                .formSurface()
 
                 Section {
                     Picker("Stops after", selection: $timerMinutes) {
@@ -374,6 +382,7 @@ private struct SoundDetailSheet: View {
                 } footer: {
                     Text("The fade is the last 30 seconds, quiet enough to fall asleep inside it. A recording night stops the sound earlier regardless.")
                 }
+                .formSurface()
 
                 Section {
                     Toggle("Soften the loop point", isOn: $soften)
@@ -381,6 +390,7 @@ private struct SoundDetailSheet: View {
                 } footer: {
                     Text("Crossfades the end into the beginning, so a rain recording that does not loop cleanly cannot click once per pass. Applies the next time you play it.")
                 }
+                .formSurface()
 
                 Section {
                     Toggle("Favourite", isOn: Binding(
@@ -399,6 +409,7 @@ private struct SoundDetailSheet: View {
                         Text("Deleting removes the file from this iPhone. There is no copy anywhere else.")
                     }
                 }
+                .formSurface()
             }
             .scrollContentBackground(.hidden)
             .background(AppBackground())
