@@ -120,5 +120,18 @@ run request-budget \
     scripts/verify-request-budget.swift \
     ios/SleepTracker/Services/RequestBudget.swift
 
+# The widget is a bridge, not a screen: a snapshot the app writes, a command the widget
+# writes, and a palette the extension mirrors. Every one of those fails silently — a
+# renamed key or a fourth phase still draws a tile, just a wrong one — so the shapes,
+# the wire format and the mirrored colours are asserted here rather than eyeballed.
+# The half that needs a device (does the keychain item reach the extension) is
+# `-widget.probe YES`, see docs/widget.md §6.
+run widget-bridge \
+    scripts/verify-widget-bridge.swift \
+    ios/Shared/WidgetShared.swift \
+    ios/SleepTracker/Models/SleepSession.swift \
+    ios/SleepTracker/Services/AudioFeatures.swift
+
+
 printf '%s harness(es) passed, %s failed\n' "$passed" "$failed"
 [[ "$failed" -eq 0 ]]

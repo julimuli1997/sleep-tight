@@ -23,6 +23,16 @@ targets:
     platform: iOS
     sources:
       - path: SleepTracker
+      # The app/widget contract: one file, compiled into both processes so the two
+      # cannot disagree about the container, the file names or a command.
+      - path: Shared
+    # `group.com.julimuli1997.SleepTracker` — the only container the widget can read.
+    # Without it the Home Screen tile has no state at all (docs/widget.md §3).
+    entitlements:
+      path: SleepTight.entitlements
+    dependencies:
+      - target: SleepTrackerWidget
+        embed: true
     # Apple Health cross-check (optional, opt-in in the UI). `com.apple.developer.healthkit`
     # is NOT available with a free Apple ID: measured on this Mac, the signed device build
     # carries only application-identifier / team-identifier / get-task-allow
@@ -64,3 +74,29 @@ targets:
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
         AVAudioSessionCategory: AVAudioSessionCategoryPlayAndRecord
+
+  # The Home Screen tile. Minimal by requirement: the moon, and under it the length of
+  # the night. It owns no recording code — a widget extension cannot open a microphone —
+  # so it asks the app, through one shared state file and one command file (docs/widget.md).
+  SleepTrackerWidget:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: SleepTrackerWidget
+      - path: Shared
+    entitlements:
+      path: SleepTrackerWidget/SleepTrackerWidget.entitlements
+    info:
+      path: SleepTrackerWidget/Info.plist
+      properties:
+        CFBundleDisplayName: Sleep Tight
+        CFBundleShortVersionString: "0.4.2"
+        CFBundleVersion: "10"
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.julimuli1997.SleepTracker.widget
+        # An extension is a guest in the app: no private API, no UIApplication.
+        APPLICATION_EXTENSION_API_ONLY: YES
+        SKIP_INSTALL: YES

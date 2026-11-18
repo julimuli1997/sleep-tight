@@ -21,6 +21,20 @@ same time. Read this before starting work; append a line when you stop.
 
 ## Entries
 
+- 2026-11-18 — **planing-and-scafolding session**. New lane `feat/widget` (worktree
+  `.worktrees/widget`, cut from `main@b1831b7`, gate baseline 10/10 → **11/11**). Home Screen
+  widget: moon + the night's length, tap = start/stop. `ios/Shared/` (compiled into both
+  targets), `ios/SleepTrackerWidget/`, `Services/WidgetSync.swift`, `Services/WidgetProbe.swift`,
+  new harness `scripts/verify-widget-bridge.swift` (58 checks), `scripts/render-widget.swift`
+  and `scripts/widget-entitlements.sh`. Plan + contract + evidence ledger: `docs/widget.md`.
+  **Measured:** App Groups cannot be provisioned on this team (Xcode strips the key and
+  empties the entitlements file) → the bridge is one keychain item, group
+  `MGUHXFAC67.com.julimuli1997.SleepTracker.shared`; signing the app/widget for the simulator
+  really does grant it (`*-Simulated.xcent`), and `-widget.probe stop` on the sim proves
+  press→recording→press→saved night (nights 2→3). **The entitlements files are rewritten to
+  `<dict/>` by any signing run — restore with `scripts/widget-entitlements.sh`, never by hand.**
+  Not proven: Home Screen placement and a real finger press (device, round 2).
+
 - 2026-11-18 — **dev-jobs session**. Design-/AX5-Fixes auf `fix/design-language` (0.4.2, Build 10),
   aufbauend auf dem Review `268f367`. Neu: `Theme.formSurface()` (wirkt nur auf **`Section`**, auf
   dem `Form` ignoriert SwiftUI es still), `Theme.moon(_ scheme:)`, `SwitcherChevron` (44 pt) für

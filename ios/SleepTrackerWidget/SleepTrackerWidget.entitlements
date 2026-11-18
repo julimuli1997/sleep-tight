@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- The same group as the app's entitlements: that pairing is the whole bridge.
+	     A widget extension cannot see the app's container, and this Mac's team cannot
+	     provision an App Group (docs/widget.md §3), so one keychain item is the channel.
+
+	     Written by scripts/widget-entitlements.sh, not by hand: Xcode rewrites this file
+	     to `<dict/>` on any signing run whose profile cannot grant the group. Edit the
+	     script, then re-run it. -->
+	<key>keychain-access-groups</key>
+	<array>
+		<string>MGUHXFAC67.com.julimuli1997.SleepTracker.shared</string>
+	</array>
+</dict>
+</plist>

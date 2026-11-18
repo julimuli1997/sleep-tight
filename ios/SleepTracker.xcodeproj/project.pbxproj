@@ -8,6 +8,7 @@
 
 /* Begin PBXBuildFile section */
 		00A3FDE6E382C6D3C6C7DF6B /* InsightsStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 41468D924349A534959CB493 /* InsightsStore.swift */; };
+		01DFEBE06415952C10698E07 /* WidgetShared.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3BF23A2DA45F09AE67FAF118 /* WidgetShared.swift */; };
 		02930FBBCBB4AB854B3AEC3D /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = E387F2E45980010C92D5E0B8 /* Assets.xcassets */; };
 		0AFA96CDB3FE5C37524EB9A5 /* AudioFeatures.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6708795B5FE5F33893C9BB95 /* AudioFeatures.swift */; };
 		0BC8B659AB32831E53FB880E /* PrivacyView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7FC5F0B7CC65F6848B7AF5D3 /* PrivacyView.swift */; };
@@ -24,18 +25,24 @@
 		284D4610246A521798104C4C /* AppPaths.swift in Sources */ = {isa = PBXBuildFile; fileRef = EA1D64971ED5ABAA4EE47D32 /* AppPaths.swift */; };
 		2B663E999332E16F359177CB /* SoundsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D7CD76956E7DC9E09CF1091C /* SoundsView.swift */; };
 		37207C3B2EC2D0D2A5E774FF /* PageEndProbe.swift in Sources */ = {isa = PBXBuildFile; fileRef = 76CDBBA2F405E35BD031E771 /* PageEndProbe.swift */; };
+		37B7EEDF3324A2AE785BBDED /* WidgetProbe.swift in Sources */ = {isa = PBXBuildFile; fileRef = D365E6421C36CB9A5399631C /* WidgetProbe.swift */; };
 		3FEE04E7CB973D9B7A1B959C /* AppVersion.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0EEA54993D961B7C39D29CC6 /* AppVersion.swift */; };
 		404C9BDC06E4EC93EF66BCB1 /* LLMSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9BE54D854A291BEE8D43CEE7 /* LLMSettings.swift */; };
 		44B4569A09832D41F2F7E2E1 /* SeasonalKit.swift in Sources */ = {isa = PBXBuildFile; fileRef = 26DD3BFCF85404508E9C9D1D /* SeasonalKit.swift */; };
 		4967D232D6BB8D2653AB79AA /* SleepStage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7D5A6EEE4BB1CC2AEE16E8E1 /* SleepStage.swift */; };
+		55A941E54795134467B6C171 /* SleepTimeWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0AE7FDF5BFC441C23D0FACA1 /* SleepTimeWidget.swift */; };
 		55B97F2152BF0B251420B8A5 /* rain.m4a in Resources */ = {isa = PBXBuildFile; fileRef = C798F70D1477294511A2F4C3 /* rain.m4a */; };
+		588F96D91B2A79A262D6764E /* SleepTrackerWidget.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 6E5C3EA05D69B7DD25D78D2E /* SleepTrackerWidget.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		5E65FF84CC0F2F32F5AAD755 /* waves.m4a in Resources */ = {isa = PBXBuildFile; fileRef = A92CBD1DB13CD6CAC0ACB582 /* waves.m4a */; };
 		622241FCF7F3DCC03C0E257B /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F3F8401191FA365EA9DCC98E /* ContentView.swift */; };
+		6337473AAE1175F828F80C76 /* WidgetSync.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1949448D65EE11BF385BFEAD /* WidgetSync.swift */; };
 		68080760DCBA69833DB0DFE1 /* ArmingPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = B29C61B161E7C4D2477920C9 /* ArmingPolicy.swift */; };
 		6B2AAF29D44AB7AA05B11E7A /* ProviderClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4A8C896EF154D4B27300B80D /* ProviderClient.swift */; };
 		6C11B72445A0973AED748B35 /* ClipPlayer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5C42C900E59EF91EC484E766 /* ClipPlayer.swift */; };
 		74157BC6A62CCDEB8157D5CB /* ClipLocator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4FED0ECBC8B6724C904BDE79 /* ClipLocator.swift */; };
 		74CD316CCD72150ECDC524EC /* SleepSessionManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 259B6303A7A65489353DE97A /* SleepSessionManager.swift */; };
+		76C6D65579F3A967CC561B92 /* WidgetIntents.swift in Sources */ = {isa = PBXBuildFile; fileRef = 43464F45BF0B0F2E82604325 /* WidgetIntents.swift */; };
+		7B59A4973AA1D3C60868C9E3 /* WidgetShared.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3BF23A2DA45F09AE67FAF118 /* WidgetShared.swift */; };
 		7C3B3F76621EADDC39AB959C /* SpeechTranscriber.swift in Sources */ = {isa = PBXBuildFile; fileRef = 436CE5AD2ED2008775833DEE /* SpeechTranscriber.swift */; };
 		86E520F5F116D7465E83E735 /* AudioSessionController.swift in Sources */ = {isa = PBXBuildFile; fileRef = AD70CC9DACE5D822EA1CFCA2 /* AudioSessionController.swift */; };
 		8892D2D62D975D90D4894558 /* RequestBudget.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9E5BE9EE1F36A5B9D5C4AF14 /* RequestBudget.swift */; };
@@ -60,6 +67,7 @@
 		D153CEB8BE76C5C4DFDDE320 /* SoundPlayer.swift in Sources */ = {isa = PBXBuildFile; fileRef = F85380E835B952CA3349A9AE /* SoundPlayer.swift */; };
 		D1BC1270111E9C0B98B43EB5 /* Starfield.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA71CD32D273926BB915D523 /* Starfield.swift */; };
 		D6E453652DA2B7EEF6E64998 /* RecordingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 142AFA1ACC003CC57E51FCA2 /* RecordingView.swift */; };
+		DDC9F58D77A635DA5DA157FA /* WidgetIntents.swift in Sources */ = {isa = PBXBuildFile; fileRef = 43464F45BF0B0F2E82604325 /* WidgetIntents.swift */; };
 		E261DE83BBAA8976DA3202A3 /* SleepTimerController.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB0CDB114280DF14975E0511 /* SleepTimerController.swift */; };
 		E2848AC35CBF5E46ACD28957 /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB7386C7CB655DE57C4036AA /* Theme.swift */; };
 		E2BFDAF01CC25E6C2B9022DB /* HistoryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6069E58ECC05BDA94D4960EC /* HistoryView.swift */; };
@@ -71,15 +79,44 @@
 		E8542D8612307376D0149586 /* SleepScore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 321DFF6702AA2BC7924B04A9 /* SleepScore.swift */; };
 		E8D122BFB9B2146E6975A0B2 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 09D57EB69FD9B0EA326AA387 /* SettingsView.swift */; };
 		EDCC5CB55FCEA3DDBF9E0E70 /* SoundLibrary.swift in Sources */ = {isa = PBXBuildFile; fileRef = EA56E23C8658E0C8BB2036EB /* SoundLibrary.swift */; };
+		F1E70B8BAA0DDB8BC3A18657 /* WidgetTheme.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0854275752CAFE7170CE7F78 /* WidgetTheme.swift */; };
+		FA42F9254AC1EDB8F0C645EE /* SleepTimeWidgetView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6828A31ACA1035F6D620A619 /* SleepTimeWidgetView.swift */; };
 /* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		593CD361C745EC9107DCA81F /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 2438F37A12BD59A7D07E4828 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = C62FB55CD09B6886CF587493;
+			remoteInfo = SleepTrackerWidget;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		498DB8AB131E7C5188AC478A /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				588F96D91B2A79A262D6764E /* SleepTrackerWidget.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
 		00D40FFED337449235A281FA /* SleepTracker.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = SleepTracker.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		0854275752CAFE7170CE7F78 /* WidgetTheme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WidgetTheme.swift; sourceTree = "<group>"; };
 		09D57EB69FD9B0EA326AA387 /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
+		0AE7FDF5BFC441C23D0FACA1 /* SleepTimeWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SleepTimeWidget.swift; sourceTree = "<group>"; };
 		0EEA54993D961B7C39D29CC6 /* AppVersion.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppVersion.swift; sourceTree = "<group>"; };
 		109873FCAD3D151AD364D2DD /* SleepSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SleepSession.swift; sourceTree = "<group>"; };
 		142AFA1ACC003CC57E51FCA2 /* RecordingView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecordingView.swift; sourceTree = "<group>"; };
 		18D17EC5627E1D72D167D70D /* StableHash.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StableHash.swift; sourceTree = "<group>"; };
+		1949448D65EE11BF385BFEAD /* WidgetSync.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WidgetSync.swift; sourceTree = "<group>"; };
 		19834CF8D029E8BA699262E7 /* PayloadBuilder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PayloadBuilder.swift; sourceTree = "<group>"; };
 		1E2BF634CC48BBFD5B26087E /* ScheduleSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScheduleSheet.swift; sourceTree = "<group>"; };
 		259B6303A7A65489353DE97A /* SleepSessionManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SleepSessionManager.swift; sourceTree = "<group>"; };
@@ -88,12 +125,15 @@
 		321DFF6702AA2BC7924B04A9 /* SleepScore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SleepScore.swift; sourceTree = "<group>"; };
 		33502BC68AF9FB2C946EA0A7 /* MotionTracker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MotionTracker.swift; sourceTree = "<group>"; };
 		38F7B8CC3218F065893AC6A6 /* MorningNoteStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MorningNoteStore.swift; sourceTree = "<group>"; };
+		3BF23A2DA45F09AE67FAF118 /* WidgetShared.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WidgetShared.swift; sourceTree = "<group>"; };
 		3DF1963E124CE8A5FBD94C9D /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		41468D924349A534959CB493 /* InsightsStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InsightsStore.swift; sourceTree = "<group>"; };
 		415A7B48BEED26587B1EFDCB /* InsightsLayoutProbe.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InsightsLayoutProbe.swift; sourceTree = "<group>"; };
 		41937C2D3F05BA18D8C52A07 /* HypnogramChart.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HypnogramChart.swift; sourceTree = "<group>"; };
+		43464F45BF0B0F2E82604325 /* WidgetIntents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WidgetIntents.swift; sourceTree = "<group>"; };
 		436CE5AD2ED2008775833DEE /* SpeechTranscriber.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpeechTranscriber.swift; sourceTree = "<group>"; };
 		4A8C896EF154D4B27300B80D /* ProviderClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProviderClient.swift; sourceTree = "<group>"; };
+		4B027A968BAD0B3D73E32A82 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		4FED0ECBC8B6724C904BDE79 /* ClipLocator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClipLocator.swift; sourceTree = "<group>"; };
 		518BB3F194F92B81C84D9689 /* LocalSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalSettings.swift; sourceTree = "<group>"; };
 		5C42C900E59EF91EC484E766 /* ClipPlayer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClipPlayer.swift; sourceTree = "<group>"; };
@@ -103,7 +143,9 @@
 		6069E58ECC05BDA94D4960EC /* HistoryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HistoryView.swift; sourceTree = "<group>"; };
 		66D72A6DE5649A70E581DE74 /* ClipPlaybackController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClipPlaybackController.swift; sourceTree = "<group>"; };
 		6708795B5FE5F33893C9BB95 /* AudioFeatures.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AudioFeatures.swift; sourceTree = "<group>"; };
+		6828A31ACA1035F6D620A619 /* SleepTimeWidgetView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SleepTimeWidgetView.swift; sourceTree = "<group>"; };
 		6ACA0B41C9DFEA58B4A66D39 /* ClipPlayerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClipPlayerView.swift; sourceTree = "<group>"; };
+		6E5C3EA05D69B7DD25D78D2E /* SleepTrackerWidget.appex */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = "wrapper.app-extension"; path = SleepTrackerWidget.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		76CDBBA2F405E35BD031E771 /* PageEndProbe.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PageEndProbe.swift; sourceTree = "<group>"; };
 		7861DE5291F0F264556DFD18 /* water.m4a */ = {isa = PBXFileReference; path = water.m4a; sourceTree = "<group>"; };
 		7C2ECDCCC0A545DAACF59C16 /* AudioEventDetector.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AudioEventDetector.swift; sourceTree = "<group>"; };
@@ -113,6 +155,7 @@
 		9BE54D854A291BEE8D43CEE7 /* LLMSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LLMSettings.swift; sourceTree = "<group>"; };
 		9BFC89235D28C9C51B825522 /* BarClearance.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BarClearance.swift; sourceTree = "<group>"; };
 		9E5BE9EE1F36A5B9D5C4AF14 /* RequestBudget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RequestBudget.swift; sourceTree = "<group>"; };
+		A8F6998430C2B072B9856BCF /* SleepTrackerWidget.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = SleepTrackerWidget.entitlements; sourceTree = "<group>"; };
 		A92CBD1DB13CD6CAC0ACB582 /* waves.m4a */ = {isa = PBXFileReference; path = waves.m4a; sourceTree = "<group>"; };
 		AD70CC9DACE5D822EA1CFCA2 /* AudioSessionController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AudioSessionController.swift; sourceTree = "<group>"; };
 		AEF1A593393B9BCC5040FFF5 /* NightScheduler.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NightScheduler.swift; sourceTree = "<group>"; };
@@ -125,6 +168,7 @@
 		CE3CC5BA3ABC14B5AA17A72D /* ArmSafetyNet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ArmSafetyNet.swift; sourceTree = "<group>"; };
 		CF0F567022F5EA0440325094 /* JSONFileStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = JSONFileStore.swift; sourceTree = "<group>"; };
 		D09046D58C01D70F9E419307 /* KeychainHelper.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeychainHelper.swift; sourceTree = "<group>"; };
+		D365E6421C36CB9A5399631C /* WidgetProbe.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WidgetProbe.swift; sourceTree = "<group>"; };
 		D7CD76956E7DC9E09CF1091C /* SoundsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SoundsView.swift; sourceTree = "<group>"; };
 		DA4D8CD6212500BE6CA34BCF /* HealthSleepStages.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HealthSleepStages.swift; sourceTree = "<group>"; };
 		DA71CD32D273926BB915D523 /* Starfield.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Starfield.swift; sourceTree = "<group>"; };
@@ -146,7 +190,9 @@
 		29FE38B5B6020064A0082677 = {
 			isa = PBXGroup;
 			children = (
+				FAF81DB2269F79D6A0BFEF91 /* Shared */,
 				31D96CEB0702F7FD7DF3C203 /* SleepTracker */,
+				6C36E2462DDB88AF68B9D89E /* SleepTrackerWidget */,
 				BBA52AA39BCE769E16831B3C /* Products */,
 			);
 			sourceTree = "<group>";
@@ -210,8 +256,22 @@
 				436CE5AD2ED2008775833DEE /* SpeechTranscriber.swift */,
 				18D17EC5627E1D72D167D70D /* StableHash.swift */,
 				BDB91B594BDA5DAC56249D67 /* TransportPolicy.swift */,
+				D365E6421C36CB9A5399631C /* WidgetProbe.swift */,
+				1949448D65EE11BF385BFEAD /* WidgetSync.swift */,
 			);
 			path = Services;
+			sourceTree = "<group>";
+		};
+		6C36E2462DDB88AF68B9D89E /* SleepTrackerWidget */ = {
+			isa = PBXGroup;
+			children = (
+				4B027A968BAD0B3D73E32A82 /* Info.plist */,
+				0AE7FDF5BFC441C23D0FACA1 /* SleepTimeWidget.swift */,
+				6828A31ACA1035F6D620A619 /* SleepTimeWidgetView.swift */,
+				A8F6998430C2B072B9856BCF /* SleepTrackerWidget.entitlements */,
+				0854275752CAFE7170CE7F78 /* WidgetTheme.swift */,
+			);
+			path = SleepTrackerWidget;
 			sourceTree = "<group>";
 		};
 		B8B5967F40A8CDA15B7A965F /* Views */ = {
@@ -239,6 +299,7 @@
 			isa = PBXGroup;
 			children = (
 				00D40FFED337449235A281FA /* SleepTracker.app */,
+				6E5C3EA05D69B7DD25D78D2E /* SleepTrackerWidget.appex */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -271,6 +332,15 @@
 			path = Resources;
 			sourceTree = "<group>";
 		};
+		FAF81DB2269F79D6A0BFEF91 /* Shared */ = {
+			isa = PBXGroup;
+			children = (
+				43464F45BF0B0F2E82604325 /* WidgetIntents.swift */,
+				3BF23A2DA45F09AE67FAF118 /* WidgetShared.swift */,
+			);
+			path = Shared;
+			sourceTree = "<group>";
+		};
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
@@ -280,10 +350,12 @@
 			buildPhases = (
 				656214C54018BE63E4A1B0C0 /* Sources */,
 				A395083AA521391445DCEA95 /* Resources */,
+				498DB8AB131E7C5188AC478A /* Embed Foundation Extensions */,
 			);
 			buildRules = (
 			);
 			dependencies = (
+				418ED37882C61E427B29F712 /* PBXTargetDependency */,
 			);
 			name = SleepTracker;
 			packageProductDependencies = (
@@ -291,6 +363,23 @@
 			productName = SleepTracker;
 			productReference = 00D40FFED337449235A281FA /* SleepTracker.app */;
 			productType = "com.apple.product-type.application";
+		};
+		C62FB55CD09B6886CF587493 /* SleepTrackerWidget */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 48B77F0EAA106CCCE1DA124B /* Build configuration list for PBXNativeTarget "SleepTrackerWidget" */;
+			buildPhases = (
+				AAFA74F3817418B70BF0A3E4 /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = SleepTrackerWidget;
+			packageProductDependencies = (
+			);
+			productName = SleepTrackerWidget;
+			productReference = 6E5C3EA05D69B7DD25D78D2E /* SleepTrackerWidget.appex */;
+			productType = "com.apple.product-type.app-extension";
 		};
 /* End PBXNativeTarget section */
 
@@ -302,6 +391,10 @@
 				LastUpgradeCheck = 1430;
 				TargetAttributes = {
 					57C5ED71889718FB4C165FA8 = {
+						DevelopmentTeam = MGUHXFAC67;
+						ProvisioningStyle = Automatic;
+					};
+					C62FB55CD09B6886CF587493 = {
 						DevelopmentTeam = MGUHXFAC67;
 						ProvisioningStyle = Automatic;
 					};
@@ -322,6 +415,7 @@
 			projectRoot = "";
 			targets = (
 				57C5ED71889718FB4C165FA8 /* SleepTracker */,
+				C62FB55CD09B6886CF587493 /* SleepTrackerWidget */,
 			);
 		};
 /* End PBXProject section */
@@ -405,10 +499,34 @@
 				D1BC1270111E9C0B98B43EB5 /* Starfield.swift in Sources */,
 				E2848AC35CBF5E46ACD28957 /* Theme.swift in Sources */,
 				B97C8DA51F1D6D0F66CF4533 /* TransportPolicy.swift in Sources */,
+				76C6D65579F3A967CC561B92 /* WidgetIntents.swift in Sources */,
+				37B7EEDF3324A2AE785BBDED /* WidgetProbe.swift in Sources */,
+				01DFEBE06415952C10698E07 /* WidgetShared.swift in Sources */,
+				6337473AAE1175F828F80C76 /* WidgetSync.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		AAFA74F3817418B70BF0A3E4 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				55A941E54795134467B6C171 /* SleepTimeWidget.swift in Sources */,
+				FA42F9254AC1EDB8F0C645EE /* SleepTimeWidgetView.swift in Sources */,
+				DDC9F58D77A635DA5DA157FA /* WidgetIntents.swift in Sources */,
+				7B59A4973AA1D3C60868C9E3 /* WidgetShared.swift in Sources */,
+				F1E70B8BAA0DDB8BC3A18657 /* WidgetTheme.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		418ED37882C61E427B29F712 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = C62FB55CD09B6886CF587493 /* SleepTrackerWidget */;
+			targetProxy = 593CD361C745EC9107DCA81F /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
 		4F0A3D56158C960AD365246D /* Debug */ = {
@@ -482,6 +600,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = SleepTight.entitlements;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				INFOPLIST_FILE = SleepTracker/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -494,10 +613,47 @@
 			};
 			name = Release;
 		};
+		B9D9959B1F3EAC776B80AB82 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = SleepTrackerWidget/SleepTrackerWidget.entitlements;
+				INFOPLIST_FILE = SleepTrackerWidget/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.julimuli1997.SleepTracker.widget;
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		E58C5D414C4950C244FE763A /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = SleepTrackerWidget/SleepTrackerWidget.entitlements;
+				INFOPLIST_FILE = SleepTrackerWidget/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.julimuli1997.SleepTracker.widget;
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
 		F7A08892DD1BC20E2B941C3C /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = SleepTight.entitlements;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				INFOPLIST_FILE = SleepTracker/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -578,6 +734,15 @@
 			buildConfigurations = (
 				4F0A3D56158C960AD365246D /* Debug */,
 				FF01586E63934EE18D6C0654 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		48B77F0EAA106CCCE1DA124B /* Build configuration list for PBXNativeTarget "SleepTrackerWidget" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				B9D9959B1F3EAC776B80AB82 /* Debug */,
+				E58C5D414C4950C244FE763A /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Debug;

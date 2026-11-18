@@ -3,6 +3,7 @@ import SwiftUI
 @main
 struct SleepTrackerApp: App {
     @StateObject private var sessionManager = SleepSessionManager()
+    @Environment(\.scenePhase) private var scenePhase
 
     init() {
         // Diagnostic only: `-alarm.probe YES` schedules a real alarm and writes the
@@ -18,6 +19,16 @@ struct SleepTrackerApp: App {
         WindowGroup {
             ContentView()
                 .environmentObject(sessionManager)
+                // The widget's only two touchpoints in the app: publish what the night
+                // is doing, and perform a press that arrived while we were not running.
+                .task {
+                    WidgetSync.shared.attach(sessionManager)
+                    // `-widget.probe …` only. Inert otherwise; see WidgetProbe.
+                    await WidgetProbe.runIfRequested(manager: sessionManager)
+                }
+                .onChange(of: scenePhase) { _, phase in
+                    if phase == .active { WidgetSync.shared.drainCommands() }
+                }
         }
     }
 }
