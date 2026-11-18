@@ -50,7 +50,7 @@ usage() {
 usage: scripts/ios.sh <command> [options]
 
   doctor            toolchain, signing identity, team mismatch, profile expiry,
-                    connected device, project staleness — run this first
+                    connected device, project staleness or stale copies — run this first
   build             simulator build (persistent cache in .build/ios)
   run [--logs]      build + install + launch in the simulator
   device            build + install + launch on the connected iPhone
@@ -133,6 +133,18 @@ project_team() {
 project_is_stale() {
     [[ ! -f "$PROJECT/project.pbxproj" ]] && return 0
     [[ "$IOS_DIR/project.yml" -nt "$PROJECT/project.pbxproj" ]]
+}
+
+# iCloud ("Schreibtisch & Dokumente") drops conflict copies like
+# "ios/SleepTracker 2.xcodeproj" next to the real project — the class of artefact
+# .gitignore already names. Nothing in git points at them, so they are invisible
+# until Xcode opens one: its file list is frozen at the day the copy was made, so
+# every new source is "cannot find 'AppPaths' in scope". The number of red lines
+# is not a measure of the damage — Xcode stops at the first failing compile
+# batch, so the same copy reports 5, 18 or 52 errors on consecutive builds.
+# Name the artefact, not its diagnostics.
+stale_project_copies() {
+    find "$IOS_DIR" -maxdepth 1 -type d -name 'SleepTracker [0-9]*.xcodeproj' -print 2>/dev/null | sort
 }
 
 ensure_xcodegen() {
@@ -291,6 +303,15 @@ cmd_doctor() {
 
     log "project state"
     if project_is_stale; then warn "project.yml is newer than project.pbxproj — run: scripts/ios.sh gen"; else ok "project is up to date"; fi
+    local copies count=0
+    while IFS= read -r copies; do
+        [[ -n "$copies" ]] || continue
+        count=$(( count + 1 ))
+        warn "stale duplicate project: ${copies#"$REPO_ROOT"/}"
+        note "frozen file list — building it reports 'cannot find <Type> in scope' for every newer source"
+        note "open ios/SleepTracker.xcodeproj; move the copy out of ios/ (it is gitignored)"
+    done < <(stale_project_copies)
+    (( count )) || ok "no stale duplicate project in ios/"
 }
 
 cmd_gen() { gen_if_needed "--force"; }

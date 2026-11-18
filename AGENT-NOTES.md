@@ -21,6 +21,14 @@ same time. Read this before starting work; append a line when you stop.
 
 ## Entries
 
+- 2026-11-18 12:05 — **dev-jobs session**. Build-Reparatur auf `fix/build-errors-18` (Basis `b1831b7`): die
+  „18 neuen Fehler" waren die iCloud-Konfliktkopie `ios/SleepTracker 2.xcodeproj` — gitignored, Dateiliste
+  zehn Quellen alt, jede Zeile `cannot find 'AppPaths' / 'SleepScore' / … in scope`; die Anzahl schwankt je
+  Lauf (5 / 18 / 47 / 52), weil Xcode im ersten fehlgeschlagenen Batch stoppt. Kopie nach
+  `.build/build-errors-18/quarantine/` **verschoben**, nicht gelöscht; `scripts/ios.sh doctor` nennt solche
+  Kopien jetzt. Gate: Debug/Release × Simulator/Gerät grün, `check.sh` 10/10, symbols 41, version ok.
+  **Nicht angetastet:** `design/score-on-graph`, das iPhone (keine Install/Launch-Aktion), `_archive/*`.
+
 - 2026-11-18 — **dev-jobs session**. Design-/AX5-Fixes auf `fix/design-language` (0.4.2, Build 10),
   aufbauend auf dem Review `268f367`. Neu: `Theme.formSurface()` (wirkt nur auf **`Section`**, auf
   dem `Form` ignoriert SwiftUI es still), `Theme.moon(_ scheme:)`, `SwitcherChevron` (44 pt) für
