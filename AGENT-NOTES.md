@@ -21,6 +21,15 @@ same time. Read this before starting work; append a line when you stop.
 
 ## Entries
 
+- 2026-11-18 12:09 — **dev-jobs session**. Follow-up auf `fix/build-errors-18` (Basis `b09e894`, Karte
+  `t_58b7cc48`): `scripts/ios.sh doctor --check` meldet eine Stale-Kopie jetzt per **Exit 4** (4, nicht 1,
+  damit ein Wrapper „Kopie gefunden" von „doctor selbst kaputt" unterscheidet); der Default bleibt informativ
+  mit Exit 0 und unveränderter Ausgabe. Neuer Shell-Check `scripts/verify-doctor-guard.sh` prüft die echte
+  Meldung gegen eine Wegwerf-Kopie `ios/SleepTracker 9.xcodeproj/` (legt an, prüft, räumt per trap weg) und
+  läuft in `check.sh` → **11/11**. Gate: `bash -n` + `shellcheck -S warning` clean; Glob absichtlich
+  kaputt (Leerzeichen weg / `SleepTracker*.xcodeproj`) → 3 bzw. 4 Assertions rot, `check.sh` rot.
+  **Nicht angetastet:** `design/score-on-graph`, das iPhone, `_archive/*`, `main`.
+
 - 2026-11-18 12:05 — **dev-jobs session**. Build-Reparatur auf `fix/build-errors-18` (Basis `b1831b7`): die
   „18 neuen Fehler" waren die iCloud-Konfliktkopie `ios/SleepTracker 2.xcodeproj` — gitignored, Dateiliste
   zehn Quellen alt, jede Zeile `cannot find 'AppPaths' / 'SleepScore' / … in scope`; die Anzahl schwankt je

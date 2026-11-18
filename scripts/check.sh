@@ -6,10 +6,14 @@
 # egress whitelist and the reply validator. All four are deliberately framework-free, so
 # they compile with plain swiftc and run in a second.
 #
+# The last one is shell, not Swift: `scripts/verify-doctor-guard.sh` runs the real
+# `ios.sh doctor` against a throwaway stale copy, because a broken glob there is
+# invisible to every compile-time check and costs a whole debugging round.
+#
 #     scripts/check.sh              # all of them
 #     scripts/check.sh economy      # just the ones whose name matches
 #
-# Exit code is 0 only when every harness prints ALL PASS.
+# Exit code is 0 only when every harness prints ALL PASS and every shell check exits 0.
 set -uo pipefail
 
 cd "$(dirname "${BASH_SOURCE[0]}")/.." || exit 1
@@ -34,6 +38,23 @@ run() {
         return
     fi
     if "$OUT/$name"; then
+        passed=$((passed + 1))
+    else
+        failed=$((failed + 1))
+    fi
+    printf '\n'
+}
+
+# Shell checks have nothing to compile — the script either exits 0 or it does not.
+# They report their own assertions, so there is no ALL PASS line to grep for.
+run_shell() {
+    local name="$1"
+    shift
+    if [[ -n "$filter" && "$name" != *"$filter"* ]]; then
+        return
+    fi
+    printf '==> %s\n' "$name"
+    if "$@"; then
         passed=$((passed + 1))
     else
         failed=$((failed + 1))
@@ -120,5 +141,11 @@ run request-budget \
     scripts/verify-request-budget.swift \
     ios/SleepTracker/Services/RequestBudget.swift
 
-printf '%s harness(es) passed, %s failed\n' "$passed" "$failed"
+# The stale-copy guard in `doctor` is shell, so it cannot have a swiftc harness: a
+# glob that misses "SleepTracker 2.xcodeproj" (or one that starts matching the real
+# project) would keep every harness above green while the next build failure was
+# diagnosed as "cannot find 'AppPaths' in scope" again. This one runs the command.
+run_shell doctor-guard scripts/verify-doctor-guard.sh
+
+printf '%s check(s) passed, %s failed\n' "$passed" "$failed"
 [[ "$failed" -eq 0 ]]

@@ -3,6 +3,7 @@
 # iOS build helper — one command per job, no stale project, no stale team.
 #
 #   scripts/ios.sh doctor        what is installed, what is signed, what is connected
+#   scripts/ios.sh doctor --check  same report, but exit 4 on a stale duplicate project
 #   scripts/ios.sh build         simulator build (fast, no signing)
 #   scripts/ios.sh run           build + install + launch in the simulator
 #   scripts/ios.sh run --logs    same, and stream the app's log output
@@ -49,8 +50,10 @@ usage() {
     cat <<'HELP'
 usage: scripts/ios.sh <command> [options]
 
-  doctor            toolchain, signing identity, team mismatch, profile expiry,
+  doctor [--check]  toolchain, signing identity, team mismatch, profile expiry,
                     connected device, project staleness or stale copies — run this first
+                    --check: exit 4 if a stale duplicate project exists (informational
+                    otherwise, so a wrapper or CI can gate on the status alone)
   build             simulator build (persistent cache in .build/ios)
   run [--logs]      build + install + launch in the simulator
   device            build + install + launch on the connected iPhone
@@ -214,6 +217,16 @@ physical_device_udid() {
 # --- commands ---------------------------------------------------------------
 
 cmd_doctor() {
+    # Default stays informational and exits 0: doctor is run by hand, and a warning
+    # is not a broken toolchain. `--check` is for wrappers — it turns the one
+    # condition a caller can act on into a status code, and 4 rather than die's 1
+    # keeps "stale copy found" distinguishable from "doctor itself failed".
+    local mode="${1:-}"
+    case "$mode" in
+        ""|--check) ;;
+        *) die "unknown doctor option '$mode' — try: scripts/ios.sh doctor [--check]" ;;
+    esac
+
     log "toolchain"
     local derived_size
     derived_size="$(du -sh "$DERIVED" 2>/dev/null | cut -f1 || true)"
@@ -312,6 +325,11 @@ cmd_doctor() {
         note "open ios/SleepTracker.xcodeproj; move the copy out of ios/ (it is gitignored)"
     done < <(stale_project_copies)
     (( count )) || ok "no stale duplicate project in ios/"
+    if [[ "$mode" == "--check" ]] && (( count > 0 )); then
+        printf '%sfail%s %s stale duplicate project(s) in ios/ — move them out of ios/ and re-run\n' \
+            "$R" "$N" "$count" >&2
+        exit 4
+    fi
 }
 
 cmd_gen() { gen_if_needed "--force"; }
@@ -443,7 +461,7 @@ cmd_clean() {
 }
 
 case "${1:-help}" in
-    doctor)  cmd_doctor ;;
+    doctor)  shift; cmd_doctor "${1:-}" ;;
     gen)     cmd_gen ;;
     build)   cmd_build ;;
     run)     shift; cmd_run "${1:-}" ;;
