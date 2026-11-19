@@ -25,12 +25,12 @@ each of those, including the one place the platform refuses the request (§1.2, 
 |---|---|
 | The idle tile is a **labelled start button**, not a moon with a number | The moon says which app; it does not say what a tap does. Every idle variant now carries a verb: `Start recording` or `Open & start`. |
 | Two idle labels, chosen by a capability field the app publishes | A start that cannot avoid the foreground must not be labelled as if it can. `Start recording` is reserved for a device-proven background start; everything else says `Open & start` (§1.2). |
-| The active tile carries **state, elapsed time, source, stop** — and the open link | The timer is the fact; `Listening` is the state; `Stop` is the action; `Open` is the way into the app. |
+| The active tile carries **state, elapsed time, session title, stop** — and the open link | The timer is the fact; `Session active` is the state; `Sleep session` is what is running; `Stop` is the action; `Open` is the way into the app. |
 | **No double tap.** A 44 × 44 `Open` link instead | WidgetKit delivers taps to `Button`/`Toggle` only; it has no tap count, no gesture and no second-tap callback (§1.3). |
 | **No optimistic "Recording" tile** | A tile that says Recording before the microphone is open is the one lie this feature cannot afford. The system's pressed state is the only immediate feedback. |
-| The moon stays on medium, and is **dropped from small while live** | At 158 pt, a moon plus a timer plus a state row plus a stop control is 138 pt of content in a 126 pt live area. The timer is the front while the night runs; the night canvas and the coral keep the identity (§3.2). |
+| The moon stays on medium, and is **dropped from small while live** | At 158 pt, a moon plus a timer plus a state row plus a stop control is ~147 pt of content in a 126 pt live area. The timer is the front while the night runs; the night canvas and the coral keep the identity (§3.2). |
 | **No paused state** | The app has no paused state. A fourth phase would decode as "recording but stopped" — a night the user cannot stop from the Home Screen (`widget.md` §7 check 4). |
-| Live Activity is **not** this round | Its 8-hour ceiling is shorter than a normal night, and it cannot start the microphone either (§1.5). |
+| Live Activity is **not shipped for the nightly flow** | The iOS 18 background start requires one, but its 8-hour ceiling is shorter than a normal night, so the Home Screen widget stays canonical (§1.5). |
 
 The compromise is named plainly because the user asked for the opposite: **on every
 configuration that exists today, starting a recording makes the app come forward.** The
@@ -38,8 +38,11 @@ microphone is only available to the app's own process, and iOS will not let a wi
 process open it. The design's job is to make that unavoidable foreground moment honest and
 brief — app opens *directly into the running session*, never to a home screen with a
 second tap — and to make every surface *after* the start work without the app. If the
-technical spike proves a background start on iOS 18+, the label flips to `Start recording`
-and the same tile starts without any UI; nothing else in this document changes.
+technical spike proves a background start on iOS 18+ **for a bounded session**, the label
+flips to `Start recording` and the same tile starts without any UI. A full night is not such
+a session: the background path requires an authorized Live Activity, and its 8-hour ceiling
+is shorter than a normal night (§1.5), so the nightly flow keeps `Open & start`. Nothing else
+in this document changes.
 
 ---
 
@@ -74,7 +77,7 @@ That leaves exactly two honest behaviours:
 
 | Capability | Label on the idle tile | What the tap does | When it is allowed |
 |---|---|---|---|
-| `background` | `Start recording` | The intent runs in the app's process without presenting UI and starts the capture. | Only after the device proves it: mic opens, audio session activates, no app scene appears, and the snapshot reaches the widget. Until then this is a promise the design must not make. |
+| `background` | `Start recording` | The intent runs in the app's process without presenting UI and starts the capture. | Only after the device proves it: mic opens, audio session activates, no app scene appears, the snapshot reaches the widget, **and** an authorized Live Activity covers the session. A session longer than the activity's 8-hour cap is not eligible (§1.5). Until then this is a promise the design must not make. |
 | `inApp` | `Open & start` | The app comes forward **directly into the running session** and starts on arrival. No home screen, no second tap, no confirmation dialog. | Default. Also forced by iOS 17, by an undetermined permission, and by any failed background attempt. |
 
 The user's "should not open the app" is satisfied completely in the `background` column and
@@ -108,19 +111,23 @@ an active media session. The live timer needs none of them: `Text(start, style: 
 redrawn by the system, second by second, with the extension asleep. §4.4 spends the budget
 accordingly.
 
-### 1.5 Live Activity: why it is not the answer this round
+### 1.5 Live Activity: required for the background path, not for a full night
 
-A Live Activity can be active for **8 hours** and stays on the Lock Screen for up to 4 more.
-A sleep night is 7–9 hours; a 7 h 13 m night is fine, an 8 h 20 m night is not. The system
-would end the activity mid-night while the capture continues — a "session ended" signal
-that is false. Starting one also requires the app in the foreground (iOS 16.1–17), and iOS
-18 push-to-start requires a server, which a local-first app does not have.
+The iOS 18 background path the spike proposes is **not a bare intent**: it combines
+`AudioRecordingIntent` with `LiveActivityIntent` and requests a Live Activity from the app
+process. Apple caps a Live Activity at **8 hours active** (and 12 hours on the Lock Screen).
+A night is 7–9 hours; a 7 h 13 m night fits, an 8 h 20 m night does not, and the system
+would end the activity mid-night while the capture continues. The spike's own release rule
+is therefore: **for full nights, offer only the in-app start.**
 
-It is also **not a workaround for the microphone**: a Live Activity cannot open a capture
-from the background either. If a Live Activity is added later it is a *second view of the
-same session* (Lock Screen + Dynamic Island), never the only place to stop, and it must
-hand off to the widget at the 8-hour mark. This round designs the widget; §11 keeps the
-Live Activity as an explicit open item.
+That is the rule this design follows. `capability.startMode` is `.inApp` for the nightly
+flow even on iOS 18+, and the background path is reserved for a bounded session that fits
+the activity's lifetime — not a product feature today (§4.2). The design does not treat the
+Live Activity as a workaround for the microphone; it is the execution context the
+background start needs, and it cannot outlive its 8-hour cap. The Home Screen widget remains
+the canonical session surface; a Live Activity, when it ships, is a second view of the same
+session (Lock Screen + Dynamic Island) with a handoff to the widget at the 8-hour mark, never
+the only place to stop.
 
 ---
 
@@ -231,7 +238,7 @@ shorter, so it cannot clip where the measured one fits.
 
 ```
 ┌──────────────────────────┐  16
-│  ● Listening        ↗    │  6 pt coral dot · 11 pt · open link 44×44
+│  ● Session active        ↗    │  6 pt coral dot · 11 pt · open link 44×44
 │       3:41:22     30 pt  │  Text(startedAt, style: .timer)
 │      since 01:12  11 pt  │  cream 0.72
 │    ( ■ Stop )     104×36 │  coral fill, night ink
@@ -241,7 +248,7 @@ shorter, so it cannot clip where the measured one fits.
 
 | Element | Value | Source |
 |---|---|---|
-| state row | 6 pt dot `Theme.coral` + `Listening` 11 pt semibold cream 0.92, tracking 0.3, left at x 10 | `isRecording` |
+| state row | 6 pt dot `Theme.coral` + `Session active` 11 pt semibold cream 0.92, tracking 0.3, left at x 10 | `isRecording` |
 | timer | 30 pt semibold cream, `monospacedDigit`, h 35, centred | `startedAt` |
 | meta | 11 pt medium cream 0.72, centred: `since 01:12` | `startedAt` + `Text(_, style: .time)` |
 | stop | 104 × 36 pill, r 18, fill `Theme.coral`, ink `Theme.night0`, `stop.fill` 12 + `Stop` 13 semibold | intent |
@@ -249,9 +256,9 @@ shorter, so it cannot clip where the measured one fits.
 | layout | 0 / 4 / 4 / 10 pt gaps; timer + meta + stop centred |  |
 
 **No moon in this state.** It is a deliberate subtraction, not an oversight: 52 pt of
-moon + 35 pt timer + 14 pt state + 36 pt stop + gaps = 145 pt against a 126 pt live area.
-Something has to go, and the moon is the only element that carries no live fact. The
-coral stop pill and the night canvas keep the tile recognisable; the moon returns the
+moon + 35 pt timer + 14 pt state + 36 pt stop + ~10 pt of gaps = ~147 pt against a 126 pt
+live area. Something has to go, and the moon is the only element that carries no live fact.
+The coral stop pill and the night canvas keep the tile recognisable; the moon returns the
 moment the night ends.
 
 ### 3.3 `systemMedium` — idle
@@ -284,10 +291,10 @@ glyph), pill unchanged. `idle.blocked` / `idle.failed` / `idle.bridge`: §3.5.
 
 ```
 ┌──────────────────────────────────────────────┐  16
-│  ◗ 60×58     ● Listening          ( ■ Stop )  │  stop 70×44, top-right
-│              3:41:22       32 pt              │
-│              since 01:12 · iPhone mic        │  11 pt
-│                                    ↗ Open     │  open 44×44, bottom-right
+│  ◗ 60×58    ● Session active     ( ■ Stop )   │  stop 70×44, top-right
+│             3:41:22       32 pt               │
+│             Sleep session · since 01:12       │  11 pt
+│                                  ↗ Open       │  open 44×44, bottom-right
 └──────────────────────────────────────────────┘
                    338 × 158
 ```
@@ -295,9 +302,9 @@ glyph), pill unchanged. `idle.blocked` / `idle.failed` / `idle.bridge`: §3.5.
 | Element | Value | Source |
 |---|---|---|
 | moon | 60 × 58, coral `listeningGradient`, x 0, centred | `isRecording` |
-| state row | dot 6 + `Listening` 11 pt cream 0.92, left at x 76 | `isRecording` |
+| state row | dot 6 + `Session active` 11 pt cream 0.92, left at x 76 | `isRecording` |
 | timer | 32 pt semibold cream, left at x 76, h 38 | `startedAt` |
-| meta | 11 pt medium cream 0.72: `since 01:12 · iPhone mic` | `startedAt` + literal source |
+| meta | 11 pt medium cream 0.72: `Sleep session · since 01:12` | `startedAt` + literal title |
 | stop | 70 × 44 pill, r 22, top-right (x 236, y 0), same fill/ink as small | intent |
 | open | glyph 11 + `Open` 11 pt cream 0.72 inside a 44 × 44 box, bottom-right at (278, 98) | link |
 | layout | moon fixed 60; text column 156; right rail 70; stop at the top, open at the bottom, 38 pt between their targets |  |
@@ -318,7 +325,7 @@ tile never looks like a different app when something goes wrong.
 | **`I3` blocked** | moon 46 dim; `Microphone off` 16 pt; `Turn it on in Sleep Tight` 11 pt; pill `Open app` (open glyph) | moon 60 dim; `Microphone off` 22 pt; caption `Turn it on in Sleep Tight`; pill `Open app` |
 | **`I4` failed** | moon 46 dim; `Couldn't start` 18 pt; `Open to try again` 11 pt; pill `Open & start` (mic glyph) | moon 60 dim; `Couldn't start` 24 pt; `Open Sleep Tight to try again`; pill `Open & start` |
 | **`I5` bridge** | moon 46 dim; `Can't sync` 18 pt; `Open Sleep Tight` 11 pt; pill `Open app` | moon 60 dim; `Can't sync` 24 pt; `Open Sleep Tight to reconnect`; pill `Open app` |
-| **`A3` stale** | moon 46 dim; `Still listening?` 16 pt; `Open to check` 11 pt; pill `Open app` | moon 60 dim; `Still listening?` 22 pt; `Open Sleep Tight to check`; pill `Open app` |
+| **`A3` stale** | moon 46 dim; `Still recording?` 16 pt; `Open to check` 11 pt; pill `Open app` | moon 60 dim; `Still recording?` 22 pt; `Open Sleep Tight to check`; pill `Open app` |
 
 Rules:
 
@@ -357,8 +364,8 @@ caption already names the action; adding a pill would crowd a state that works.
 
 - **No brand colour survives `.vibrant`.** The dot is white, the timer is `.primary`, the
   secondary line is `.secondary`. No coral, no gold, no open link.
-- **`accessoryRectangular` active:** line 1 `● Listening` (dot 5 pt white 0.92 + 12 pt
-  `.secondary`), line 2 timer 19 pt `.primary`, line 3 `since 01:12 · tap to stop` 11 pt
+- **`accessoryRectangular` active:** line 1 `● Session active` (dot 5 pt white 0.92 + 12 pt
+  `.secondary`), line 2 timer 19 pt `.primary`, line 3 `Sleep session · tap to stop` 11 pt
   `.secondary`. The whole tile is the stop button.
 - **`accessoryCircular` active:** fixed `waveform` glyph 24 pt + timer 13 pt, unchanged
   from `DESIGN-widget.md`; the whole tile is the stop button.
@@ -385,40 +392,40 @@ stretched medium; this document deliberately does not guess it.
 
 | # | What the user sees | Snapshot field | Render | If missing |
 |---|---|---|---|---|
-| 1 | `Listening` + coral dot | `phase == .recording` | static; dot is decoration, word is the state | — (this field defines the state) |
+| 1 | `Session active` + coral dot | `phase == .recording` | static; dot is decoration, word is the state | — (this field defines the state) |
 | 2 | `3:41:22` | `startedAt: Date` | `Text(startedAt, style: .timer)`, 30/32 pt, `monospacedDigit` | `A2`: value becomes `Recording` at 20/22 pt, no timer |
 | 3 | `since 01:12` | `startedAt` | `Text("since \(startedAt, style: .time)")`, 11 pt | omitted in `A2` |
-| 4 | `iPhone mic` (medium only) | none — a literal | `since 01:12 · iPhone mic`, 11 pt | never; it is the app's one source |
+| 4 | `Sleep session` (medium only) | none — a literal title | `Sleep session · since 01:12`, 11 pt | never; it is the session's name |
 | 5 | `Stop` | `phase == .recording` | coral pill + `stop.fill` | — (no stop is not an option while recording) |
 | 6 | `↗ Open` / glyph | none — a link | §5.3 | — |
 | 7 | stale warning | `lastHeartbeatAt: Date?` (proposed) + `startedAt` | `A3` if heartbeat > 30 min or start > 14 h | without the field, only the 14 h cap applies |
 
-**Not on the tile:** the score, last night's duration, event count, transcript, session
-title, and the armed clock. The active tile has one job — *is it running, how long, stop
-it* — and every extra fact steals from the timer.
+**Not on the tile:** the score, last night's duration, event count, transcript, and the
+armed clock. The active tile has one job — *is it running, how long, stop it* — and every
+extra fact steals from the timer.
 
-**Small shows the start time, not the source.** `since 01:12 · iPhone mic` measures 109 of
+**Small shows the start time, not the title.** `Sleep session · since 01:12` measures 118 of
 126 pt — it would fit, but only edge to edge under a 30 pt timer, and the small tile's
-126 pt is already spent on state, timer and stop. The source is a medium fact; the start
+126 pt is already spent on state, timer and stop. The title is a medium fact; the start
 time is the small one. The requirement's "title or source" is met on the active state as a
 whole, and the small tile still says *which* session with `since 01:12`.
 
 **Privacy: the active tile is not redacted.** The v1 `WidgetAction` marks the whole tile
 `.privacySensitive()`, which was right for a score and is wrong for a live session. When
 `A1` ships, the mark moves to `lastNightScore` / `lastNightSeconds` only: the timer, the
-state word, the source and the stop control stay legible. A hidden stop button on a locked
-Lock Screen is a privacy bug — it hides the one control the person needs.
+state word, the session title and the stop control stay legible. A hidden stop button on a
+locked Lock Screen is a privacy bug — it hides the one control the person needs.
 
-**On "session title or source".** The product has no per-night title; History dates nights
-by their start. Inventing one on the widget would add a field the app cannot fill
-truthfully. The source line is the second half of the requirement, and it is true: the
-capture comes from the phone's microphone, so the tile says `since 01:12 · iPhone mic`. If a title
-is ever added to `SleepSession`, the slot is line 3 leading, before the source; the source
-never moves.
+**On "session title or source".** The product has no per-night title, but it does have a
+name for the thing being recorded: a `SleepSession`. The active tile says `Sleep session`
+on medium, which is the truthful title the app can fill without a new data concept; the
+start time dates it. The source (the phone's microphone) needs no word on a device that has
+one. If a per-night title is ever added to `SleepSession`, it replaces the literal in the
+same slot; the layout does not move.
 
 ### 4.2 Snapshot v2 — the only additions
 
-The bridge stays tiny (`widget.md` §1). Three fields, all optional, all with a safe default:
+The bridge stays tiny (`widget.md` §1). Six fields, all optional, all with a safe default:
 
 ```swift
 struct WidgetCapability: Codable, Equatable {
@@ -426,11 +433,14 @@ struct WidgetCapability: Codable, Equatable {
     enum Microphone: String, Codable { case granted, denied, undetermined }
     var startMode: StartMode
     var microphone: Microphone
+    /// ActivityAuthorizationInfo().areActivitiesEnabled at publish time.
+    var liveActivities: Bool
 }
 
 struct WidgetSnapshot: Codable, Equatable {
     // … v1 fields unchanged …
-    var capability: WidgetCapability?      // nil ⇒ .inApp / .undetermined
+    var capability: WidgetCapability?      // nil ⇒ .inApp / .undetermined / no LA
+    var sessionID: UUID?                   // the session a stop command must match
     var lastStartFailureAt: Date?          // nil ⇒ no failure
     var lastHeartbeatAt: Date?             // nil ⇒ A3 via the 14 h cap only
 }
@@ -440,6 +450,8 @@ struct WidgetSnapshot: Codable, Equatable {
 |---|---|---|---|---|
 | `capability.startMode` | `WidgetSync.publish()` | every publish, every app activation, after a permission result | `.inApp` | picks `Start recording` vs `Open & start`; **the safe default is the honest label** |
 | `capability.microphone` | same | same | `.undetermined` | turns the idle tile into `Microphone off` instead of a start that will fail |
+| `capability.liveActivities` | same | same | `false` | the background path needs an authorized Live Activity; without it the label must be `Open & start` |
+| `sessionID` | `WidgetSync` | when a session starts | `nil` | a late stop must not end the *next* night; the app ignores a stop whose id does not match |
 | `lastStartFailureAt` | the start intent (app process) or `WidgetSync` | when a background start cannot complete | `nil` | the 10-minute `Couldn't start` state |
 | `lastHeartbeatAt` | `WidgetSync` | at most every 10 min while recording | `nil` | lets `A3` tell a running night from a killed app |
 
@@ -453,7 +465,8 @@ Wire format, exactly:
   "lastNightSeconds": 25980,
   "lastNightEndedAt": "2026-11-18T07:03:11Z",
   "lastNightScore": 92,
-  "capability": { "startMode": "inApp", "microphone": "granted" },
+  "capability": { "startMode": "inApp", "microphone": "granted", "liveActivities": false },
+  "sessionID": "6F0C2A4E-3B7D-4C1A-9E52-1D8A7B3C5E90",
   "lastStartFailureAt": null,
   "lastHeartbeatAt": "2026-11-19T04:52:00Z"
 }
@@ -467,15 +480,27 @@ Rules:
    capability says so.
 2. **`startMode == .background` is a claim the app must have proved.** It is not "iOS 18
    is installed". The spike's device result is the only thing that may set it. The effective
-   idle label is `Start recording` only when
-   `startMode == .background && microphone == .granted`; every other combination, including
-   a background mode with an undetermined permission, is `Open & start`.
-3. **`microphone` is refreshed, not remembered.** The user can change it in Settings while
+   idle label is `Start recording` only when **all four** hold:
+   `startMode == .background`, `microphone == .granted`, `liveActivities == true`, and the
+   expected session fits the activity's 8-hour lifetime. Every other combination, including
+   a background mode with an undetermined permission or a full night, is `Open & start`.
+   For the nightly flow the last condition is false by definition, so the label is
+   `Open & start` on every shipping configuration today.
+3. **A background failure is not silently converted into an app launch.** The user pressed
+   `Start recording`; if that path fails, the tile says `Couldn't start` and offers
+   `Open & start` as a *separate* action. It never switches to an app-opening tap behind the
+   same finger.
+4. **`microphone` is refreshed, not remembered.** The user can change it in Settings while
    the app is closed; `WidgetSync` re-reads `AVAudioApplication.shared.recordPermission` on
-   every activation and publishes.
-4. **The failure is cleared, not overwritten.** A successful start, a successful stop, or
+   every activation and publishes. `liveActivities` re-reads
+   `ActivityAuthorizationInfo().areActivitiesEnabled` at the same moment.
+5. **The failure is cleared, not overwritten.** A successful start, a successful stop, or
    the app becoming active sets `lastStartFailureAt = nil` and republishes.
-5. **Heartbeat writes are change-gated separately.** The heartbeat must not make
+6. **`sessionID` makes a late stop harmless.** The stop command carries the id it saw; the
+   app stops only if that id is the current session. Without it, a stop pressed after the
+   night ended and a new one began would end the new night — the one irreversible mistake
+   this tile can make.
+7. **Heartbeat writes are change-gated separately.** The heartbeat must not make
    `publish()` write on every metering tick; a 10-minute timer is enough. If that timer is
    judged too expensive in review, drop `lastHeartbeatAt` and keep only the 14 h cap in
    `A3` — but do not keep a stale state that cannot tell a dead app from a live one.
@@ -512,16 +537,21 @@ Rules:
 - **On start**, the app writes `phase = .recording` and `startedAt` in the same transaction
   that opens the capture, then reloads. The tile must never show a start that failed.
 
-### 4.5 Live Activity considerations (recorded, not shipped)
+### 4.5 Live Activity considerations
 
+- **It is required for the background path, not a decoration.** The spike's iOS 18 mechanism
+  is `AudioRecordingIntent` + `LiveActivityIntent` + `Activity.request(...)`; without an
+  authorized activity the app process cannot be woken to start the capture. `capability.liveActivities`
+  exists so the tile never offers a start that the missing activity makes impossible.
 - **8 h ceiling** (12 h including the Lock Screen tail) is shorter than a normal night. It
-  cannot be the canonical "session active" surface; the Home Screen widget is.
+  cannot be the canonical "session active" surface; the Home Screen widget is. That is why
+  the nightly flow stays `Open & start` (§1.5).
 - **Starting requires the app foreground** on iOS 16.1–17; iOS 18 push-to-start needs a
   server. Local-first refuses that.
-- **A Live Activity intent runs in the app's process** (`LiveActivityIntent`), which would
-  give a no-launch stop from the Lock Screen — but the locked-device authentication rule
-  still applies, and the 8 h cap still ends it mid-night. If it ships later, it is a second
-  view of the same session with a scheduled handoff at 8 h, never the only stop.
+- **A Live Activity intent runs in the app's process** (`LiveActivityIntent`), which gives a
+  no-launch stop from the Lock Screen — but the locked-device authentication rule still
+  applies, and the 8 h cap still ends it mid-night. If it ships later, it is a second view of
+  the same session with a scheduled handoff at 8 h, never the only stop.
 
 ---
 
@@ -542,6 +572,11 @@ The primary zone is one `Button(intent:)` wrapped around the tile's content, exa
 the top-right (small) or bottom-right (medium) corner belongs to the link and every other
 pixel belongs to start/stop. No time window, no double-tap heuristic, no second tap.
 
+**The button must fill the tile.** `contentShape(Rectangle())` on the label is what makes
+the padding part of the target. Anything the button does not cover becomes the system's
+default app launch — the exact failure the user reported. The link is the only deliberate
+opening area; there is no bare `widgetURL` on the tile.
+
 ### 5.2 Tap per state — the unambiguous table
 
 | State | Primary press | Open link | Locked device |
@@ -551,8 +586,8 @@ pixel belongs to start/stop. No time window, no double-tap heuristic, no second 
 | `I3` mic off | `OpenAppIntent` — opens the app on the Sleep tab with the permission card; **no start attempt** | none | n/a |
 | `I4` start failed | `OpenAndStartIntent` — the honest retry; never silently retries the background path | none | n/a |
 | `I5` bridge | `OpenAppIntent` — opens the app to repair the channel | none | n/a |
-| `A1` / `A2` | `StopRecordingIntent` — stops in the app's process, **no scene**; the night is saved | `Link("sleeptight://session")` — opens the Sleep tab on the live session | buttons inactive until unlock |
-| `A3` stale | `OpenAppIntent` — the app must reconcile a session the widget can no longer trust | `Link("sleeptight://session")` | buttons inactive until unlock |
+| `A1` / `A2` | `StopRecordingIntent` — stops in the app's process, **no scene**; the night is saved | `Link("sleeptight://recording")` — opens the Sleep tab on the live session | buttons inactive until unlock |
+| `A3` stale | `OpenAppIntent` — the app must reconcile a session the widget can no longer trust | `Link("sleeptight://recording")` | buttons inactive until unlock |
 | `W1` armed | `StartNowIntent` — starts now (opens the app when `inApp`) | none | same |
 | `W2` waiting | `StartNowIntent` | none | same |
 | `W3` overdue | **no intent** — the whole tile is `Link("sleeptight://sleep")` | the whole tile | opens app |
@@ -583,9 +618,11 @@ care which API wins — it cares that the label matches the behaviour.
 - **What it says.** Medium: `↗ Open` at 11 pt cream 0.72 inside its 44 pt box, no fill, no
   border. Small: glyph only, same 0.72. It is deliberately quieter than the stop; it is an
   exit, not an action.
-- **What it links to.** `sleeptight://session` when a session is live; `sleeptight://sleep`
+- **What it links to.** `sleeptight://recording` when a session is live; `sleeptight://sleep`
   for the idle/error states if an open link is ever added there. The app registers the
-  scheme in `CFBundleURLTypes` and routes in `.onOpenURL` to the Sleep tab. No new screen.
+  scheme in `CFBundleURLTypes` and routes in `.onOpenURL` to the Sleep tab. The route checks
+  the current state: if the session has ended, it shows the normal recording screen and
+  **never starts a new night**. No new screen.
 - **Fallback if `Link` cannot coexist with the primary `Button` on the target OS:** a
   second `Button(intent: OpenAppIntent())` with `openAppWhenRun = true`. Apple discourages
   intents that only open the app, so this is a fallback, not the design.
@@ -650,15 +687,16 @@ Date words on medium: `This morning` (ended today), `Last night` (ended yesterda
 
 | Surface | Strings |
 |---|---|
-| small | `Listening` · `3:41:22` · `since 01:12` · `Stop` · open glyph (a11y: `Open the current session in Sleep Tight.`) |
-| medium | `Listening` · `3:41:22` · `since 01:12 · iPhone mic` · `Stop` · `Open` |
-| rectangular | `Listening` · `3:41:22` · `since 01:12 · tap to stop` |
+| small | `Session active` · `3:41:22` · `since 01:12` · `Stop` · open glyph (a11y: `Open the current session in Sleep Tight.`) |
+| medium | `Session active` · `3:41:22` · `Sleep session · since 01:12` · `Stop` · `Open` |
+| rectangular | `Session active` · `3:41:22` · `Sleep session · tap to stop` |
 | circular | `3:41` / `3:41:22` (13 pt) under the `waveform` glyph — no words |
 | `A2` unknown start | small: `Recording` / `Open to check` / `Stop`; medium: `Recording` / `Open to check` / `Stop`; rectangular: `Recording` / `Open to check` |
-| `A3` stale | small: `Still listening?` / `Open to check` / `Open app`; medium: `Still listening?` / `Open Sleep Tight to check` / `Open app`; no stop, because the app may not be alive to take it |
+| `A3` stale | small: `Still recording?` / `Open to check` / `Open app`; medium: `Still recording?` / `Open Sleep Tight to check` / `Open app`; no stop, because the app may not be alive to take it |
 
-The word is **`Listening`**, not "Recording": it is the app's word on `RecordingView`, and
-the tile must not describe the same night with a second vocabulary (`widget.md` §2).
+The state word is **`Session active`** — the user's phrase and the English equivalent of the
+spike's "Session aktiv". It is a status word, not the app screen's warmer "Listening": the
+tile states the machine state without interpretation. `Sleep session` names what is running;
 `Stop` is the button; the accessibility label is the sentence.
 
 ### 6.3 Forbidden strings
@@ -667,7 +705,7 @@ the tile must not describe the same night with a second vocabulary (`widget.md` 
 |---|---|
 | `Double tap to open` | The platform cannot do it (§1.3). |
 | `Start recording` on an `inApp` tile | It opens the app; the label must say so. |
-| `Listening · tap to stop` on the active tile | It was a caption doing a button's job; a real `Stop` replaces it. |
+| `tap to stop` on the Home Screen active tile | It was a caption doing a button's job; a real `Stop` replaces it. The Lock Screen rectangular keeps the phrase because it has no labelled button. |
 | `Paused` | No such phase (`widget.md` §7 check 4). |
 | `0` for a missing score or a missing duration | `—` is the refusal (`DESIGN-widget.md` Amendment W-1). |
 | `No night yet` when the channel is unavailable | That is `I5`, not empty. |
@@ -769,9 +807,11 @@ does not care which path started the night.
 ### 7.4 Stop, step by step
 
 1. Tap the stop pill/tile. System dims it.
-2. `StopRecordingIntent` (`openAppWhenRun = false`) writes `stop` and posts Darwin; it does
-   **not** open the app.
-3. The app, alive on the audio session, drains the command and stops; the night is saved.
+2. `StopRecordingIntent` (`openAppWhenRun = false`) writes `stop` **with the `sessionID` it
+   saw** and posts Darwin; it does **not** open the app.
+3. The app, alive on the audio session, drains the command and stops **only if the id
+   matches the current session**; the night is saved. A late stop from a previous night is
+   discarded, not applied to the new one.
 4. `WidgetSync` writes `phase=idle`, the new duration and end date, and reloads.
 5. The tile shows `I1` with the night's length under the moon — the receipt.
 
@@ -800,8 +840,8 @@ launch. Meanwhile the tile shows `A3` after the heartbeat window, not a fake sto
 |---|---|---|---|
 | `wTimerSmall` | 30 pt semibold, rounded, mono digits | small | `3:41:22` |
 | `wTimerMedium` | 32 pt semibold, rounded, mono digits | medium | `3:41:22` |
-| `wState` | 11 pt semibold, rounded, tracking 0.3 | small, medium | `Listening` |
-| `wMeta` | 11 pt medium, rounded, cream 0.72 | small, medium | `since 01:12`, `since 01:12 · iPhone mic` |
+| `wState` | 11 pt semibold, rounded, tracking 0.3 | small, medium | `Session active` |
+| `wMeta` | 11 pt medium, rounded, cream 0.72 | small, medium | `since 01:12`, `Sleep session · since 01:12` |
 | `wActionSmall` | 12 pt semibold, rounded | small | pill label |
 | `wActionMedium` | 13 pt semibold, rounded | medium | pill label |
 | `wErrorSmall` | 16 pt (mic off) / 18 pt (failed, bridge) semibold | small | error value |
@@ -836,6 +876,7 @@ above. Percentages are of the live width each string sits in.
 | small action in-app | `Open & start` + mic | 12 | 102 | 126 | 81 % |
 | small caption | `Opens Sleep Tight` | 11 | 82 | 126 | 65 % |
 | small meta | `since 01:12` | 11 | 51 | 126 | 40 % |
+| small state | `Session active` | 11 | 65 | 126 | 52 % |
 | small mic value | `Microphone off` | 16 | 106 | 126 | 84 % |
 | small mic caption | `Turn it on in Sleep Tight` | 11 | 109 | 126 | **87 %** |
 | small failed value | `Couldn't start` | 18 | 109 | 126 | 87 % |
@@ -845,10 +886,12 @@ above. Percentages are of the live width each string sits in.
 | medium in-app caption | `Opens Sleep Tight and starts listening` | 11 | 167 | 212 | 79 % |
 | medium timer | `3:41:22` | 32 | 102 | 156 | 65 % |
 | medium timer (worst) | `12:59:59` | 32 | 118 | 156 | 76 % |
-| medium meta | `since 01:12 · iPhone mic` | 11 | 109 | 156 | 70 % |
+| medium state | `Session active` | 11 | 65 | 156 | 42 % |
+| medium meta | `Sleep session · since 01:12` | 11 | 118 | 156 | 76 % |
 | medium mic value | `Microphone off` | 22 | 146 | 212 | 69 % |
 | medium failed value | `Couldn't start` | 24 | 145 | 212 | 68 % |
-| small empty value | `No night yet` | 20 | 104 | 126 | 83 % |
+| rect line 3 | `Sleep session · tap to stop` | 11 | 114 | 138 | 83 % |
+| small empty value | `No night yet` | 20 | 105 | 126 | 83 % |
 
 The tightest cells are the small action pill at 90 % and the small error captions at 87 %.
 All keep `lineLimit(1)` and `minimumScaleFactor(0.9)`; nothing truncates at the reference
@@ -867,7 +910,7 @@ bounded by the format, not by the content: every digit is tabular.
 | night ink `#0B0D26` on coral stop fill | 7.07 : 1 | AAA |
 | cream on coral stop fill | 2.59 : 1 | **rejected** — the stop label is night ink |
 
-The one visual consequence is worth stating: `Listening` is cream, not coral. The dot and
+The one visual consequence is worth stating: `Session active` is cream, not coral. The dot and
 the stop fill carry the live colour; the word carries the state. That is also why the stop
 button is the only coral surface on the tile — one live colour, used once.
 
@@ -885,15 +928,15 @@ it loses its label.
 
 | File | Change |
 |---|---|
-| `ios/Shared/WidgetShared.swift` | add `WidgetCapability` (`startMode`, `microphone`), `lastStartFailureAt`, `lastHeartbeatAt`; defaults; keep the v1 decoder working |
-| `ios/Shared/WidgetIntents.swift` | `StartInBackgroundIntent` (`openAppWhenRun = false` plus the app-process mechanism the spike proves — an extension-process intent cannot start the mic), `OpenAndStartIntent` (`true`), `StopRecordingIntent` (unchanged), `OpenAppIntent` (`true`, fallback for the link), `StartNowIntent` for armed |
+| `ios/Shared/WidgetShared.swift` | add `WidgetCapability` (`startMode`, `microphone`, `liveActivities`), `sessionID`, `lastStartFailureAt`, `lastHeartbeatAt`; defaults; keep the v1 decoder working |
+| `ios/Shared/WidgetIntents.swift` | `StopRecordingIntent` (unchanged), `OpenAndStartIntent` (`true`), `OpenAppIntent` (`true`, fallback for the link), `StartNowIntent` for armed. **Do not add `StartInBackgroundIntent` until the spike's device test passes**; when it does, it needs the app-process mechanism (`AudioRecordingIntent` + `LiveActivityIntent`) and an authorized Live Activity, and it stays unavailable for full nights (§1.5). |
 | `ios/Shared/WidgetCopy.swift` | add `capability`, `startFailure`, `isStale`, the active/stale/blocked/failed/bridge copy; keep the ten-state derivation |
 | `ios/SleepTrackerWidget/WidgetAction.swift` | primary `Button` for every state except `W3`; `Link` overlay for the open corner; `.privacySensitive()` moves from the whole tile to the last-night value/score so the live state stays legible |
-| `ios/SleepTrackerWidget/SleepTimeWidgetView.swift` | idle action pill; active layout (no moon on small, moon on medium); error skeletons; remove `Listening · tap to stop` |
+| `ios/SleepTrackerWidget/SleepTimeWidgetView.swift` | idle action pill; active layout (no moon on small, moon on medium); error skeletons; remove the old `tap to stop` caption |
 | `ios/SleepTrackerWidget/SleepAccessoryWidgetView.swift` | active dot/timer line; whole-tile stop intent; no open link |
 | `ios/SleepTrackerWidget/WidgetTheme.swift` | no new colours; the stop uses `coral` and `night0` |
-| `ios/SleepTracker/Services/WidgetSync.swift` | publish capability on attach/activation/permission change; write and clear `lastStartFailureAt`; heartbeat every 10 min while recording; keep the change-gated writer |
-| `ios/SleepTracker/SleepTrackerApp.swift` / `MainTabView` | register `sleeptight`; `.onOpenURL` routes `session` and `sleep` to the Sleep tab; consume the intent's `pendingRoute` on activation; refresh permission on activation |
+| `ios/SleepTracker/Services/WidgetSync.swift` | publish capability (including `liveActivities`) on attach/activation/permission change; write and clear `lastStartFailureAt`; write `sessionID` and the heartbeat every 10 min while recording; keep the change-gated writer |
+| `ios/SleepTracker/SleepTrackerApp.swift` / `MainTabView` | register `sleeptight`; `.onOpenURL` routes `recording` and `sleep` to the Sleep tab; consume the intent's `pendingRoute` on activation; refresh permission on activation |
 | `ios/SleepTracker/Info.plist` / `project.yml` | `CFBundleURLTypes` with the `sleeptight` scheme |
 | `scripts/verify-widget-bridge.swift` | §10 checks |
 | `docs/design/widget/states/` | the sheet, generator and renders (§10.2) |
@@ -901,32 +944,45 @@ it loses its label.
 `SleepSessionManager` must stay widget-free (`widget.md` §7 check 8). The app-side start and
 stop stay in `WidgetSync`; the widget never imports audio.
 
+**Not in this round:** the Live Activity and the iOS 18 background start. The app publishes
+`capability.liveActivities = false` and `startMode = .inApp` until the spike's device test
+passes, which keeps every idle tile on `Open & start`. The snapshot fields and the
+`StartInBackgroundIntent` seam are added now so enabling the path later is a capability
+change, not a redesign — but no full night should ever be started through it while the
+activity's 8-hour cap is shorter than the night.
+
 ---
 
 ## 10. Gate and acceptance
 
 ### 10.1 Checks to add to `verify-widget-bridge.swift`
 
-1. **Snapshot v2 round-trip** with `capability`, `lastStartFailureAt`, `lastHeartbeatAt`.
+1. **Snapshot v2 round-trip** with `capability` (including `liveActivities`), `sessionID`,
+   `lastStartFailureAt`, `lastHeartbeatAt`.
 2. **A v1 payload decodes** with `capability == nil` and renders `Open & start`
    (the honest default), not `Start recording`.
-3. **Capability labels:** `.background` → `Start recording`; `.inApp` → `Open & start`;
+3. **Capability labels:** `.background` + `microphone == .granted` +
+   `liveActivities == true` → `Start recording`; every other combination → `Open & start`;
    `nil` → `Open & start`.
 4. **`microphone == .denied`** on idle → `Microphone off` / `Open app`; on recording it
    does **not** override `A1`.
 5. **`lastStartFailureAt`** within 600 s → `Couldn't start`; at 601 s → `I1`.
 6. **`A2`**: `phase=recording`, `startedAt=nil` → `Recording`, no timer, stop present.
-7. **`A3`**: heartbeat older than 30 min → `Still listening?` with no stop; at 14 h since
+7. **`A3`**: heartbeat older than 30 min → `Still recording?` with no stop; at 14 h since
    `startedAt` the same, even without a heartbeat.
 8. **`paused` is refused** (existing check 4; keep it).
 9. **Intent flags:** background start `openAppWhenRun == false` **and** the app-process
    mechanism (an extension-process intent cannot open the mic); open-and-start `true`;
    stop `false`; overdue has no intent.
-10. **No forbidden string** in the extension: `Double tap`, `tap to stop` on the active
-    tile, `Paused`, `Start recording` on the `inApp` path.
+10. **No forbidden string** in the extension: `Double tap`, `tap to stop` on the Home
+    Screen active tile, `Paused`, `Start recording` on the `inApp` path.
 11. **The open link** has a 44 × 44 frame and a non-empty accessibility label.
 12. **The active timer** is `Text(_, style: .timer)` and the extension contains no
     per-second `Timer`/`TimelineReload`.
+13. **A stop with a mismatched `sessionID` is ignored**; a stop with no id still stops the
+    current session (v1 compatibility).
+14. **The tile has no bare `widgetURL`**: every pixel is either the primary `Button` with
+    `contentShape(Rectangle())` or the open `Link`.
 
 ### 10.2 Stills and the sheet
 
@@ -951,8 +1007,9 @@ then capture the sections `small`, `medium`, `tap`, `lockcard` at 2× (1400 px v
       tile shows `A1` within 1.2 s.
 - [ ] On every `inApp` configuration, the label is `Open & start`, and the app lands on the
       running session — not on a home screen and not on a second tap.
-- [ ] The active tile shows `Listening`, a live timer, `since HH:MM` (+ `· iPhone mic` on medium),
-      and a `Stop` control; the timer does not reload the timeline.
+- [ ] The active tile shows `Session active`, a live timer, `since HH:MM` (small) or
+      `Sleep session · since HH:MM` (medium), and a `Stop` control; the timer does not
+      reload the timeline.
 - [ ] `Stop` saves the night and returns the tile to `I1` with the new duration, without
       bringing the app forward.
 - [ ] The open link opens the session; `Double tap` appears nowhere.
@@ -968,17 +1025,20 @@ then capture the sections `small`, `medium`, `tap`, `lockcard` at 2× (1400 px v
 
 ## 11. Open items, and what needs a device
 
-1. **Does a background start work on iOS 18+?** The spike's device result decides
-   `capability.startMode`. Until then the app publishes `.inApp` and every idle tile says
-   `Open & start`. This is the one item that flips a label; it changes no layout.
+1. **Does a background start work on iOS 18+?** The spike's device test decides
+   `capability.startMode` *and* requires an authorized Live Activity. For a full night the
+   activity's 8-hour cap makes that path ineligible, so the nightly flow stays `.inApp` and
+   every idle tile says `Open & start`. This is the one item that flips a label; it changes
+   no layout.
 2. **Heartbeat cadence.** 10 minutes is the proposal; if it costs too much, drop
-   `lastHeartbeatAt` and keep only the 14 h cap. Do not ship `A3` without a truthful source.
+   `lastHeartbeatAt` and keep only the 14 h cap. Do not ship `A3` without a truthful signal.
 3. **Lock Screen stop and authentication.** Buttons are inactive on a locked device. QA
    should expect an unlock prompt on the Lock Screen, not a one-touch stop.
 4. **`Link` beside a `Button` in one tile.** If iOS 17 refuses it, use the
    `OpenAppIntent` fallback; verify on the device, not only in the simulator.
-5. **Live Activity.** Deferred (§4.5); its 8 h ceiling and foreground-start rule make it a
-   complement, not the session surface.
+5. **Live Activity.** Required for the iOS 18 background path, not shipped for the nightly
+   flow because of its 8 h ceiling (§1.5). If it is added for shorter sessions, it is a
+   second view of the same session with a handoff to the widget at 8 h, never the only stop.
 6. **`systemLarge`.** Not offered; if requested, it needs its own layout rather than a
    stretched medium.
 
@@ -993,6 +1053,12 @@ then capture the sections `small`, `medium`, `tap`, `lockcard` at 2× (1400 px v
   reload. <https://developer.apple.com/documentation/widgetkit/displaying-dynamic-dates>
 - Apple, *Displaying live data with Live Activities* — 8 h active, 12 h on the Lock Screen.
   <https://developer.apple.com/documentation/activitykit/displaying-live-data-with-live-activities>
+- Apple, `AudioRecordingIntent` — the iOS 18 intent that signals microphone recording and
+  lets the system wake the app process for a widget start.
+  <https://developer.apple.com/documentation/appintents/audiorecordingintent>
+- Apple, `LiveActivityIntent` — runs the intent in the app's process; what the background
+  start and its Live Activity rely on.
+  <https://developer.apple.com/documentation/appintents/liveactivityintent>
 - Apple, `AVAudioSession.ErrorCode.cannotStartRecording` — a recording started from the
   background fails; it can only continue. <https://developer.apple.com/documentation/coreaudiotypes/avaudiosession/errorcode/cannotstartrecording>
 - Apple, *Linking to specific app scenes from your widget or Live Activity* — `Link` vs

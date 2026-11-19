@@ -128,7 +128,7 @@ def small_tile(kind):
                      weight=500, opacity=0.72, track=0.1)
     elif kind == "active":
         body += dot()
-        body += text(10, 0, 84, 14, "Listening", 11, C["cream"], align="left",
+        body += text(10, 0, 84, 14, "Session active", 11, C["cream"], align="left",
                      opacity=0.92, track=0.3)
         body += text(0, 19, 126, 35, "3:41:22", 30, C["cream"], track=0.1)
         body += text(0, 57, 126, 13, "since 01:12", 11, C["cream"], weight=500,
@@ -198,10 +198,10 @@ def medium_tile(kind):
     elif kind == "active":
         body += moon(0, 34, 60, 58, tint="live")
         body += dot(x=76)
-        body += text(86, 0, 120, 14, "Listening", 11, C["cream"], align="left",
+        body += text(86, 0, 120, 14, "Session active", 11, C["cream"], align="left",
                      opacity=0.92, track=0.3)
         body += text(76, 18, 156, 38, "3:41:22", 32, C["cream"], align="left", track=0.1)
-        body += text(76, 60, 156, 13, "since 01:12 · iPhone mic", 11, C["cream"],
+        body += text(76, 60, 156, 13, "Sleep session · since 01:12", 11, C["cream"],
                      weight=500, align="left", opacity=0.72, track=0.1)
         body += pill(236, 0, 70, 44, "Stop", C["coral"], C["night0"],
                      lambda c: stop_svg(13, c), size=13)
@@ -269,7 +269,7 @@ def build():
                      tile(*medium_tile("idle"), w=338, h=158)),
         "idle-inapp": cell("Idle · in-app start", "The honest label for iOS 17 today",
                            tile(*medium_tile("idle-inapp"), w=338, h=158)),
-        "active": cell("Session active", "Timer, source, one stop control, one open link",
+        "active": cell("Session active", "Timer, session, one stop control, one open link",
                        tile(*medium_tile("active"), w=338, h=158)),
         "mic": cell("Mic off", "One action: open the app",
                     tile(*medium_tile("mic"), w=338, h=158)),
@@ -277,12 +277,13 @@ def build():
 
     rect_body = (
         f'<div style="position:absolute;left:0;top:0;display:flex;align-items:center;gap:5px">'
-        f'{dot(5, "rgba(255,255,255,0.92)")}'
+        f'<i style="width:5px;height:5px;border-radius:50%;background:rgba(255,255,255,0.92);'
+        f'flex:none"></i>'
         f'<span style="font-size:12px;line-height:13px;font-weight:500;'
-        f'color:rgba(255,255,255,0.62);letter-spacing:0.2px">Listening</span></div>'
+        f'color:rgba(255,255,255,0.62);letter-spacing:0.2px">Session active</span></div>'
         + text(0, 15, 138, 23, "3:41:22", 19, "rgba(255,255,255,0.97)", align="left",
                track=0.1)
-        + text(0, 38, 138, 12, "since 01:12 · tap to stop", 11,
+        + text(0, 38, 138, 12, "Sleep session · tap to stop", 11,
                "rgba(255,255,255,0.62)", weight=500, align="left")
     )
     circ_body = (
@@ -327,7 +328,7 @@ const strings = [
   ["small idle action", 12, 600, "Start recording"],
   ["small inapp action", 12, 600, "Open & start"],
   ["small inapp caption", 11, 500, "Opens Sleep Tight"],
-  ["small active state", 11, 600, "Listening"],
+  ["small active state", 11, 600, "Session active"],
   ["small active timer", 30, 600, "3:41:22"],
   ["small active meta", 11, 500, "since 01:12"],
   ["small active stop", 13, 600, "Stop"],
@@ -339,18 +340,21 @@ const strings = [
   ["medium inapp action", 13, 600, "Open & start"],
   ["medium inapp caption", 11, 500, "Opens Sleep Tight and starts listening"],
   ["medium active timer", 32, 600, "3:41:22"],
-  ["medium active meta", 11, 500, "since 01:12 · iPhone mic"],
+  ["medium active meta", 11, 500, "Sleep session · since 01:12"],
+  ["medium active state", 11, 600, "Session active"],
+  ["rect line 3", 11, 500, "Sleep session · tap to stop"],
   ["medium active stop", 13, 600, "Stop"],
   ["medium mic value", 22, 600, "Microphone off"],
   ["medium failed value", 24, 600, "Couldn't start"],
   ["small worst value", 30, 600, "10h 45m"],
   ["small worst timer", 30, 600, "12:59:59"],
   ["small empty value", 22, 600, "No night yet"],
+  ["small empty value 20", 20, 600, "No night yet"],
   ["medium worst value", 38, 600, "10h 45m"],
   ["medium worst timer", 32, 600, "12:59:59"],
   ["medium date word", 11, 500, "This morning"],
   ["medium empty value", 24, 600, "Start a night"],
-  ["small meta source", 11, 500, "since 01:12 · iPhone"],
+  ["small meta since", 11, 500, "since 01:12"],
   ["medium empty caption", 11, 500, "Turn it on in Sleep Tight"],
 ];
 const c = document.createElement('canvas').getContext('2d');
@@ -389,6 +393,7 @@ figcaption span {{ font-size:11px; line-height:15px; font-weight:400;
   color:rgba(255,250,236,0.5); }}
 .cell.wide figcaption {{ max-width:338px; }}
 .tile {{ box-shadow:0 18px 40px rgba(0,0,0,0.45); }}
+.tile.rect, .tile.circ {{ box-shadow:none; }}
 .mk {{ -webkit-mask:url(data:image/png;base64,{MOON}) center/contain no-repeat;
   mask:url(data:image/png;base64,{MOON}) center/contain no-repeat; display:block; }}
 .lockscreen {{ display:flex; gap:44px; align-items:center; padding:34px 40px;
@@ -436,8 +441,8 @@ figcaption span {{ font-size:11px; line-height:15px; font-weight:400;
 
 <section id="lock"><h2>Lock Screen<span>accessory families · no brand colour, no open chip</span></h2>
 <div class="lockscreen" id="lockcard">{rect_tile(rect_body)}{circular_tile(circ_body)}</div>
-<div class="wallnote">The dot is white here: .vibrant flattens coral. The word “Listening”
-carries the state, the timer carries the fact.</div>
+<div class="wallnote">The dot is white here: .vibrant flattens coral. The words “Session active”
+carry the state, the timer carries the fact.</div>
 </section>
 
 <h2>What is fixed, and what the copy may not say</h2>
