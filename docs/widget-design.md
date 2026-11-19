@@ -885,8 +885,8 @@ above. Percentages are of the live width each string sits in.
 | small value | `7h 13m` | 30 | 95 | 126 | 75 % |
 | small value (worst) | `10h 45m` | 30 | 110 | 126 | **87 %** |
 | small timer (worst) | `12:59:59` | 30 | 110 | 126 | **87 %** |
-| small action | `Start recording` + mic | 12 | 113 | 126 | **90 %** |
-| small action in-app | `Open & start` + mic | 12 | 102 | 126 | 81 % |
+| small action (inside the 112 pt pill) | `Start recording` + mic | 12 | 95 | 112 | 85 % |
+| small action in-app (108 pt pill) | `Open & start` + mic | 12 | 84 | 108 | 78 % |
 | small caption | `Opens Sleep Tight` | 11 | 82 | 126 | 65 % |
 | small meta | `since 01:12` | 11 | 51 | 126 | 40 % |
 | small state | `Session active` | 11 | 65 | 126 | 52 % |
@@ -895,7 +895,7 @@ above. Percentages are of the live width each string sits in.
 | small failed value | `Couldn't start` | 18 | 109 | 126 | 87 % |
 | medium value | `7h 13m` | 38 | 120 | 212 | 57 % |
 | medium value (worst) | `10h 45m` | 38 | 139 | 212 | 66 % |
-| medium action | `Start recording` + mic | 13 | 121 | 212 | 57 % |
+| medium action (inside the 130 pt pill) | `Start recording` + mic | 13 | 103 | 130 | 79 % |
 | medium in-app caption | `Opens Sleep Tight and starts listening` | 11 | 167 | 212 | 79 % |
 | medium timer | `3:41:22` | 32 | 102 | 156 | 65 % |
 | medium timer (worst) | `12:59:59` | 32 | 118 | 156 | 76 % |
@@ -906,10 +906,11 @@ above. Percentages are of the live width each string sits in.
 | rect line 3 | `Sleep session · tap to stop` | 11 | 114 | 138 | 83 % |
 | small empty value | `No night yet` | 20 | 105 | 126 | 83 % |
 
-The tightest cells are the small action pill at 90 % and the small error captions at 87 %.
-All keep `lineLimit(1)` and `minimumScaleFactor(0.9)`; nothing truncates at the reference
-size, and the 375 × 812 class (155 pt wide, 123 live) still fits because the widths are
-bounded by the format, not by the content: every digit is tabular.
+The tightest cells are the small error captions at 87 %, the rectangular line 3 at 83 %
+and the small empty value at 83 %. All keep `lineLimit(1)` and `minimumScaleFactor(0.9)`;
+nothing truncates at the reference size, and the 375 × 812 class (155 pt wide, 123 live)
+still fits because the widths are bounded by the format, not by the content: every digit
+is tabular.
 
 ### 8.3 Contrast
 
