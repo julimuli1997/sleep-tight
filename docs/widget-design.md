@@ -1082,7 +1082,9 @@ four 2× captures:
 
 Regenerate: `cd docs/design/widget/states && python3 gen-states.py && open states.html`,
 then capture the sections `small`, `medium`, `tap`, `lockcard` at 2× (1400 px viewport, DPR
-2). The generator is the geometry source; every number in §8 exists once in it.
+2). The generator is the geometry source; every number in §3 and §8 exists once in it. Its
+body is drawn inside the 16 pt inset, so its content-space numbers are the tile coordinates
+of §3 minus 16 (see that folder's `README.md`).
 
 ### 10.3 The developer's acceptance checklist
 
