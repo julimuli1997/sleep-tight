@@ -21,6 +21,13 @@ same time. Read this before starting work; append a line when you stop.
 
 ## Entries
 
+- 2026-11-19 — **quality-control (Gate t_e6f3cdf4)**. `feat/widget-session-t_e8bea420` = the
+  `widget-session.patch` of cdf75fc on origin/main 6d70883 (patch-id equal), pushed after: check.sh
+  12/12 (123 asserts), signed iOS + simulator builds (0 warnings, appex embedded, one keychain group),
+  simulator `-widget.probe stop` (start → snapshot → stale stop ignored → matching stop idle + night
+  saved), renderer small/medium. **Not executed:** a real WidgetKit tap and real mic audio (phone was
+  locked, no Simulator GUI); the app is installed on the iPhone for that tap.
+
 - 2026-11-19 — **dev-jobs**. `feat/widget-session-t_e8bea420`: full-night `Open & start`
   runs the existing recorder in the foreground; active Home Screen tiles separate Stop from Open.
   No background start or Live Activity. Test physical WidgetKit press delivery before release.
