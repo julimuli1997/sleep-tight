@@ -353,7 +353,9 @@ These keep `DESIGN-widget.md`'s layouts and copy. Only two things change:
    `Armed · tap to start now`.
 2. **`W3` overdue has no intent.** Its whole tile is a `Link` to the app; `Tap to open`
    remains the copy. Tapping a warning must never silently start a recording — that is
-   the rule `WidgetAction` already encodes.
+   the rule `WidgetAction` already encodes. The armed `StartNowIntent` must also check the
+   clock inside `perform()` and refuse once the grace window is over, so a tile that has
+   not reloaded yet cannot start a night from a tap that was meant to open the app.
 
 The armed tile gets **no action pill**. Its number is a time or a length and its medium
 caption already names the action; adding a pill would crowd a state that works.
@@ -617,7 +619,9 @@ care which API wins — it cares that the label matches the behaviour.
   stop target.
 - **What it says.** Medium: `↗ Open` at 11 pt cream 0.72 inside its 44 pt box, no fill, no
   border. Small: glyph only, same 0.72. It is deliberately quieter than the stop; it is an
-  exit, not an action.
+  exit, not an action. Small drops the word because 44 pt is the whole corner and a word
+  there would compete with `Session active`; the medium teaches the glyph, and the glyph is
+  the system's own `arrow.up.forward.app`, not an invention.
 - **What it links to.** `sleeptight://recording` when a session is live; `sleeptight://sleep`
   for the idle/error states if an open link is ever added there. The app registers the
   scheme in `CFBundleURLTypes` and routes in `.onOpenURL` to the Sleep tab. The route checks
@@ -829,6 +833,10 @@ launch. Meanwhile the tile shows `A3` after the heartbeat window, not a fake sto
   exactly once with `takePendingCommand()`.
 - **Start is idempotent:** if `phase == .recording`, a second start does nothing. A rapid
   double press must not create two nights.
+- **A stale tap cannot open the app.** The primary zone is a `Button` in every state, so a
+  tap on a tile that has not reloaded yet runs the previous state's intent (start), which
+  is idempotent — never the system's default app launch. The link is the only opening
+  element.
 - **Stop is idempotent:** `SleepSessionManager.stopSession()` guards on `state`, and a
   second stop is a no-op.
 - **The snapshot is the only truth.** A tile optimistically drawn as recording before the
