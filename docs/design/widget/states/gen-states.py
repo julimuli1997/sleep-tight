@@ -109,7 +109,11 @@ def pill(x, y, w, h, label, fill, ink, icon, icon_color=None, border=None,
 
 
 def small_tile(kind):
-    """158 x 158; live 126 x 126 at (16,16)."""
+    """158 x 158; live 126 x 126 at (16,16).
+
+    Coordinates below are CONTENT-relative (origin at the 16,16 inset). The document
+    publishes tile coordinates, i.e. these numbers + 16 on both axes.
+    """
     body = ""
     chip = ""
     if kind == "idle":

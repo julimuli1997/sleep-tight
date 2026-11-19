@@ -1,15 +1,26 @@
 # The widget's two jobs: start a night, and show the night that is running
 
-**Round 3 design** · written 2026-11-19 · base `main` @ `1561bb5` · extends
-[DESIGN-widget.md](DESIGN-widget.md) (the four families), amends [widget.md](widget.md)
-§2/§4 for the tile's copy and tap model.
+**Round 3 design** · written 2026-11-19 · rev 2 (review round 1) · base `origin/main` @
+`0abe0fb` · extends [DESIGN-widget.md](DESIGN-widget.md) (the four families), amends
+[widget.md](widget.md) §2/§4 for the tile's copy and tap model.
 
 This is the state-and-interaction contract for the widget's idle and **session active**
 states. A developer should be able to build every state, every string and every tap from
 this file without asking a design question. Where this file and `widget.md` disagree about
-the idle or recording tile, this file is newer and wins; the armed/overdue states, the
-bridge, the privacy rules and the ten-state matrix in `widget.md` / `DESIGN-widget.md`
-stand unchanged except where §3.6 says otherwise.
+the idle or recording tile, this file is newer and wins. The armed/overdue states (§3.6),
+the privacy rules (§4.1) and the ten-state matrix in `docs/PLAN.md` **§W2.2** stand
+unchanged — with exactly one exception, declared next.
+
+**Amendment R3-1 — state 10 draws `I5`, not `≡ 2`.** `DESIGN-widget.md` §0.1 (round 2,
+written before `WidgetCopy.State` had a bridge case) rules that the dead channel —
+state 10 of §W2.2 — *is by definition* state 2 and draws it as `≡ 2`, i.e. `No night yet`.
+That ruling assumed an unreadable channel and an empty night are the same fact. They are
+not: `I5` fires when `WidgetStore.activeChannel == .unavailable` at render time, and at
+that moment the tile cannot tell "no night was ever recorded" from "the store could not be
+read". `No night yet` asserts the first; §2.3 refuses exactly that lie. So state 10 renders
+**`I5` — `Can't sync`** (§3.5), and the `≡ 2` row in `DESIGN-widget.md` §0.1 is superseded
+for every family. The matrix cell in `PLAN.md` §W2.2 is not touched — only this document's
+mapping of it (§2.2). Nothing else in round 2 changes, and no layout or token moves.
 
 **What the user asked for, in their words:** the widget is *"non descriptive"*; it *"just
 starts the recording and opens the app"*; it should *"function as a start button with
@@ -99,6 +110,10 @@ pretend. It replaces the gesture with a visible, labelled **`Open` link** (§5.3
 - `systemSmall`: a 13 pt `arrow.up.forward.app` glyph in the top-right, 44 × 44 target.
 - `systemMedium`: the same glyph plus the word `Open`, bottom-right, 44 × 44 target.
 
+The link is drawn **only while a session is live** (`A1`, `A2`, `A3`); the idle and armed
+tiles have no second target at all, because their primary press already does the one thing
+they exist for (§5.1).
+
 The word "double tap" appears nowhere in the UI. The link is the accessible equivalent, and
 if a future OS adds a real double-tap API the link stays as the fallback for VoiceOver and
 for people who cannot double-tap.
@@ -161,7 +176,7 @@ stoppable even if the permission was revoked behind the app's back. `idle.blocke
 applies when nothing is recording. `I5` wins over everything because the tile has no
 truthful state to draw.
 
-### 2.2 Mapping onto the ten states in `widget.md` §2.2
+### 2.2 Mapping onto the ten states in `docs/PLAN.md` §W2.2
 
 | v1 state | This document |
 |---|---|
@@ -175,7 +190,12 @@ truthful state to draw.
 | 7 armed-overdue | `W3` |
 | 8 recording | **`A1`** — this document's main change |
 | 9 redacted | `S9`, unchanged |
-| 10 dead channel | `I5` |
+| 10 dead channel | **`I5`** — Amendment R3-1; round 2's `≡ 2` is withdrawn |
+
+Only row 10 departs from round 2. Row 2 (`no data`) still maps to `I2`, because its
+predicate is the phase, not the read. A developer porting round 2's tile therefore changes
+exactly one branch: `WidgetStore.activeChannel == .unavailable` must render `I5`
+(`Can't sync`), never `I2` (`No night yet`).
 
 ### 2.3 Refused states
 
@@ -197,9 +217,17 @@ truthful state to draw.
 
 Geometry, type and colour come from `DESIGN-widget.md` §2 unless a token is added in §8.
 The reference canvas is 393 × 852 pt; `systemSmall` is 158 × 158 with a 126 × 126 live area
-at a 16 pt inset; `systemMedium` is 338 × 158 with a 306 × 126 live area. Every `left` and
-`right` below is `leading` and `trailing` in code: the tile mirrors for RTL, and the mirror
-is not a separate layout.
+at a 16 pt inset; `systemMedium` is 338 × 158 with a 306 × 126 live area.
+
+**One frame for every number in §3 and §5.** All `x` / `y` values are **tile coordinates**:
+origin at the tile's top-left corner, x right, y down, measured outside the 16 pt inset. The
+live area is `(16, 16, 126, 126)` on small and `(16, 16, 306, 126)` on medium, so `x 16`
+means "flush with the inset" and `x 142` on small means "16 pt in from the right edge".
+Nothing below is content-relative, including the two open-link boxes, which hang in the
+tile's outer corner on purpose. In SwiftUI this is `.padding(16)` on the content plus the two
+absolutely-positioned overlay targets — the numbers convert by adding 16 to the padded
+frame, never by measuring from the padded origin. Every `left`/`right` is `leading`/`trailing`
+in code: the tile mirrors for RTL, and the mirror is not a separate layout.
 
 ![The small states](design/widget/states/states-small@2x.png)
 
@@ -219,22 +247,25 @@ is not a separate layout.
 
 | Element | Value | Source |
 |---|---|---|
-| moon | 52 × 50, `WidgetTheme.moonGradient`, halo violet 0.45 | `phase == .idle` |
-| value | 30 pt semibold, cream, `monospacedDigit`, h 35, y 58 | `lastNightSeconds` via `durationLabel` |
-| action pill | 112 × 24, r 12, fill `cream @0.10`, stroke `cream @0.22`, mic 11 pt + label 12 pt semibold | capability (§4.2) |
+| moon | 52 × 50 at (53, 20), `WidgetTheme.moonGradient`, halo violet 0.45 | `phase == .idle` |
+| value | 30 pt semibold, cream, `monospacedDigit`, 126 × 35 box at (16, 74), centred | `lastNightSeconds` via `durationLabel` |
+| action pill | 112 × 24 at (23, 113), r 12, fill `cream @0.10`, stroke `cream @0.22`, mic 11 pt + label 12 pt semibold | capability (§4.2) |
 | layout | centred, 4 pt / 4 pt gaps; no caption |  |
 
-The action pill is the affordance, not the hit area: **the whole tile is the button**
-except the open link (§5). On `idle.empty`, the value is `No night yet` at 20 pt and the
-pill is unchanged. On `idle.blocked` / `idle.failed`, see §3.5.
+The action pill is the affordance, not the hit area: **the whole tile is the button**, with no
+reserved corner (§5.1 — the open link exists only on the live tiles). On `idle.empty`, the
+value is `No night yet` at 20 pt and the pill is unchanged. On `idle.blocked` /
+`idle.failed`, see §3.5.
 
 The moon shrinks from round 1's 66 to 52 because the tile now has a third element. It is
 still the largest thing on the tile; the number is still the second.
 
 The **in-app variant adds a caption** (`Opens Sleep Tight`), so it gives up 2 pt of moon
-(46 instead of 52) and 2 pt of value (28 instead of 30) to keep the same 16 pt inset. The
-background variant above is the one measured in §8.2; the in-app variant's strings are
-shorter, so it cannot clip where the measured one fits.
+(46 × 44 at (56, 17)) and 2 pt of value (28 pt, 126 × 33 box at (16, 64)) to keep the same
+16 pt inset, then puts the 108 × 24 pill at (25, 100) and the 11 pt caption at
+(16, 126, 126, 13) — the caption's baseline is the last live row, 3 pt above the inset's
+bottom edge. The background variant above is the one measured in §8.2; the in-app variant's
+strings are shorter, so it cannot clip where the measured one fits.
 
 ### 3.2 `systemSmall` — session active
 
@@ -250,12 +281,12 @@ shorter, so it cannot clip where the measured one fits.
 
 | Element | Value | Source |
 |---|---|---|
-| state row | 6 pt dot `Theme.coral` + `Session active` 11 pt semibold cream 0.92, tracking 0.3, left at x 10 | `isRecording` |
-| timer | 30 pt semibold cream, `monospacedDigit`, h 35, centred | `startedAt` |
-| meta | 11 pt medium cream 0.72, centred: `since 01:12` | `startedAt` + `Text(_, style: .time)` |
-| stop | 104 × 36 pill, r 18, fill `Theme.coral`, ink `Theme.night0`, `stop.fill` 12 + `Stop` 13 semibold | intent |
-| open | glyph only, top-right, 44 × 44 target at (114, 1) | link |
-| layout | 0 / 4 / 4 / 10 pt gaps; timer + meta + stop centred |  |
+| state row | 6 pt dot `Theme.coral` at (16, 23); `Session active` 11 pt semibold cream 0.92, tracking 0.3, box (26, 16, 84, 14) — flush left with the inset | `isRecording` |
+| timer | 30 pt semibold cream, `monospacedDigit`, 126 × 35 box at (16, 35), centred | `startedAt` |
+| meta | 11 pt medium cream 0.72, centred in the 126 pt live width at y 73: `since 01:12` | `startedAt` + `Text(_, style: .time)` |
+| stop | 104 × 36 pill, r 18, at (27, 96), fill `Theme.coral`, ink `Theme.night0`, `stop.fill` 12 + `Stop` 13 semibold | intent |
+| open | glyph only, 44 × 44 target at (114, 1) — the tile's outer corner, 1 pt above the inset, right edge flush | link |
+| layout | 126 pt live width; the four boxes sit at y 16 / 35 / 73 / 96 as above (state → timer → meta → stop), nothing else moves |  |
 
 **No moon in this state.** It is a deliberate subtraction, not an oversight: 52 pt of
 moon + 35 pt timer + 14 pt state + 36 pt stop + ~10 pt of gaps = ~147 pt against a 126 pt
@@ -284,14 +315,16 @@ stop stays. It is a defensive branch, not a state the app should ever publish.
 
 | Element | Value | Source |
 |---|---|---|
-| moon | 74 × 72, x 0, vertically centred | `phase == .idle` |
-| line 1 | 11 pt medium cream 0.72: `Last night` / `This morning` / `3 days ago` / `No recent nights` / `No night yet` | `lastNightEndedAt` + `Calendar` |
-| value | 38 pt semibold cream, left at x 94 (moon 74 + 20) | `lastNightSeconds` |
-| action pill | 28 pt tall, r 14, same fill/stroke as small, mic 12 + label 13 semibold | capability |
-| layout | `HStack(spacing: 20)`, text block `VStack(alignment: .leading, spacing: 2)` |  |
+| moon | 74 × 72 at (16, 42), `x 16` = the inset, vertically centred in the 126 pt live height | `phase == .idle` |
+| line 1 | 11 pt medium cream 0.72, box (110, 32, 212, 13): `Last night` / `This morning` / `3 days ago` / `No recent nights` / `No night yet` | `lastNightEndedAt` + `Calendar` |
+| value | 38 pt semibold cream, box (110, 47, 212, 45), left-aligned at x 110 (inset 16 + moon 74 + 20) | `lastNightSeconds` |
+| action pill | 130 × 28 at (110, 100), r 14, same fill/stroke as small, mic 12 + label 13 semibold | capability |
+| layout | moon column ends at x 90; `HStack(spacing: 20)`, text block `VStack(alignment: .leading, spacing: 2)` |  |
 
 `idle.empty` on medium: line 1 `No night yet`, value `—` at 38 pt (Amendment W-1's refusal
-glyph), pill unchanged. `idle.blocked` / `idle.failed` / `idle.bridge`: §3.5.
+glyph), pill unchanged. The in-app variant narrows the pill to 120 pt and adds
+`Opens Sleep Tight and starts listening` at (110, 126, 212, 13); nothing above it moves.
+`idle.blocked` / `idle.failed` / `idle.bridge`: §3.5.
 
 ### 3.4 `systemMedium` — session active
 
@@ -307,13 +340,13 @@ glyph), pill unchanged. `idle.blocked` / `idle.failed` / `idle.bridge`: §3.5.
 
 | Element | Value | Source |
 |---|---|---|
-| moon | 60 × 58, coral `listeningGradient`, x 0, centred | `isRecording` |
-| state row | dot 6 + `Session active` 11 pt cream 0.92, left at x 76 | `isRecording` |
-| timer | 32 pt semibold cream, left at x 76, h 38 | `startedAt` |
-| meta | 11 pt medium cream 0.72: `Sleep session · since 01:12` | `startedAt` + literal title |
-| stop | 70 × 44 pill, r 22, top-right (x 236, y 0), same fill/ink as small | intent |
-| open | glyph 11 + `Open` 11 pt cream 0.72 inside a 44 × 44 box, bottom-right at (278, 98) | link |
-| layout | moon fixed 60; text column 156; right rail 70; stop at the top, open at the bottom, 38 pt between their targets |  |
+| moon | 60 × 58 at (16, 50), coral `listeningGradient`, centred in the live height | `isRecording` |
+| state row | dot 6 pt at (92, 23); `Session active` 11 pt cream 0.92, box (102, 16, 120, 14) | `isRecording` |
+| timer | 32 pt semibold cream, box (92, 34, 156, 38), left-aligned | `startedAt` |
+| meta | 11 pt medium cream 0.72, box (92, 76, 156, 13): `Sleep session · since 01:12` | `startedAt` + literal title |
+| stop | 70 × 44 pill, r 22, at (252, 16) — the top of the right rail, 16 pt in from both the top and right edges (252 + 70 = 322) | intent |
+| open | glyph 11 + `Open` 11 pt cream 0.72 inside a 44 × 44 box at (278, 98) — bottom-right corner, 16 pt above the bottom edge | link |
+| layout | moon column 16…76; text column starts at x 92, 156 wide; right rail x 252…322; stop at the top, open at the bottom, 38 pt of vertical air between their two targets (y 60 → y 98) |  |
 
 The medium tile keeps the moon because it has 306 pt of width; the moon and the timer can
 share the tile without either becoming decoration. Stop sits at the top of the right rail
@@ -406,7 +439,7 @@ stretched medium; this document deliberately does not guess it.
 | 4 | `Sleep session` (medium only) | none — a literal title | `Sleep session · since 01:12`, 11 pt | never; it is the session's name |
 | 5 | `Stop` | `phase == .recording` | coral pill + `stop.fill` | — (no stop is not an option while recording) |
 | 6 | `↗ Open` / glyph | none — a link | §5.3 | — |
-| 7 | stale warning | `lastHeartbeatAt: Date?` (proposed) + `startedAt` | `A3` if heartbeat > 30 min or start > 14 h | without the field, only the 14 h cap applies |
+| 7 | stale warning | `lastHeartbeatAt: Date?` — part of snapshot v2, not a maybe | `A3` if heartbeat > 30 min, or start > 14 h | `nil` (every v1 payload, and any publish where the heartbeat timer did not run) ⇒ the 14 h cap is the only trigger; the *state* is conditional on the field, the *field* is not conditional |
 
 **Not on the tile:** the score, last night's duration, event count, transcript, and the
 armed clock. The active tile has one job — *is it running, how long, stop it* — and every
@@ -512,9 +545,11 @@ Rules:
    night ended and a new one began would end the new night — the one irreversible mistake
    this tile can make.
 7. **Heartbeat writes are change-gated separately.** The heartbeat must not make
-   `publish()` write on every metering tick; a 10-minute timer is enough. If that timer is
-   judged too expensive in review, drop `lastHeartbeatAt` and keep only the 14 h cap in
-   `A3` — but do not keep a stale state that cannot tell a dead app from a live one.
+   `publish()` write on every metering tick; a 10-minute timer is enough. `lastHeartbeatAt`
+   ships in v2 — it is not a maybe, so `A3`'s 30-minute clause is implementable as written.
+   What stays conditional is the *runtime*: if the timer is ever dropped, the field simply
+   stays `nil` and `A3` degrades to the 14 h cap rather than disappearing. Either signal is
+   acceptable; a stale state with neither is not.
 
 ### 4.3 The fields the tile must *not* use
 
@@ -572,16 +607,27 @@ Rules:
 
 ### 5.1 Zones
 
-| Family | Primary zone | Open link | Size of the open target |
-|---|---|---|---|
-| `systemSmall` | the whole tile except the top-right corner | `arrow.up.forward.app` 13 pt, no word | 44 × 44 at (114, 1) |
-| `systemMedium` | the whole tile except the bottom-right corner | `arrow.up.forward.app` 11 + `Open` 11 pt | 44 × 44 at (278, 98) |
-| `accessory*` | the whole tile | none | — |
+| Family | Primary zone | Open link | Size and position of the open target | Exists on |
+|---|---|---|---|---|
+| `systemSmall` | the whole tile except the top-right corner | `arrow.up.forward.app` 13 pt, no word | 44 × 44 at (114, 1) | `A1`, `A2`, `A3` only |
+| `systemMedium` | the whole tile except the bottom-right corner | `arrow.up.forward.app` 11 + `Open` 11 pt | 44 × 44 at (278, 98) | `A1`, `A2`, `A3` only |
+| `accessory*` | the whole tile | none | — | never |
+
+**The corner exists only where §5.2 gives it a job.** It is drawn on the three states that
+have a session to open — `A1`, `A2`, `A3`. On `I1`, `I2`, `I4`, `W1` and `W2` the corner
+belongs to the primary button: there is no second target, no `Link`, and the hit area is the
+full 158 × 158 (or 338 × 158) rectangle. On `I3` and `I5` the primary press *itself* opens
+the app, so a second opening control would be redundant; on `W3` the whole tile is the link.
+(On `A3` the primary opens the app to reconcile while the link deep-links to the session
+route — the one state where the two openings differ in destination; §5.2.) Building an idle
+tile with a reserved corner would ship a dead 44 pt square exactly where the thumb lands
+when reaching for the start pill.
 
 The primary zone is one `Button(intent:)` wrapped around the tile's content, exactly as
-`WidgetAction` does today. The open link is a `Link` drawn **above** it in the `ZStack`, so
-the top-right (small) or bottom-right (medium) corner belongs to the link and every other
-pixel belongs to start/stop. No time window, no double-tap heuristic, no second tap.
+`WidgetAction` does today. Where the open link exists, it is a `Link` drawn **above** the
+button in the `ZStack`, so the top-right (small) or bottom-right (medium) corner belongs to
+the link and every other pixel belongs to start/stop. No time window, no double-tap
+heuristic, no second tap.
 
 **The button must fill the tile.** `contentShape(Rectangle())` on the label is what makes
 the padding part of the target. Anything the button does not cover becomes the system's
@@ -632,7 +678,9 @@ care which API wins — it cares that the label matches the behaviour.
   there would compete with `Session active`; the medium teaches the glyph, and the glyph is
   the system's own `arrow.up.forward.app`, not an invention.
 - **What it links to.** `sleeptight://recording` when a session is live; `sleeptight://sleep`
-  for the idle/error states if an open link is ever added there. The app registers the
+  for the idle/error states *if* an open link is ever added there — today none is (§5.1
+  draws the corner only on `A1`–`A3`), so the idle/error destination exists for a future
+  larger tile, not for the shipping ones. The app registers the
   scheme in `CFBundleURLTypes` and routes in `.onOpenURL` to the Sleep tab. The route checks
   the current state: if the session has ended, it shows the normal recording screen and
   **never starts a new night**. No new screen.
@@ -719,6 +767,7 @@ tile states the machine state without interpretation. `Sleep session` names what
 |---|---|
 | `Double tap to open` | The platform cannot do it (§1.3). |
 | `Start recording` on an `inApp` tile | It opens the app; the label must say so. |
+| `Start recording.` in an `I1`/`I2` VoiceOver label on `inApp` | The same lie, spoken. The visible pill and the spoken label come from one source (§6.4). |
 | `tap to stop` on the Home Screen active tile | It was a caption doing a button's job; a real `Stop` replaces it. The Lock Screen rectangular keeps the phrase because it has no labelled button. |
 | `Paused` | No such phase (`widget.md` §7 check 4). |
 | `0` for a missing score or a missing duration | `—` is the refusal (`DESIGN-widget.md` Amendment W-1). |
@@ -731,18 +780,25 @@ tile states the machine state without interpretation. `Sleep session` names what
 |---|---|
 | `I1`, background | `Sleep Tight. Last night, 7 hours 13 minutes. Start recording.` |
 | `I1`, in-app | `Sleep Tight. Last night, 7 hours 13 minutes. Open Sleep Tight and start recording.` |
-| `I2` empty | `Sleep Tight. No night recorded yet. Start recording.` |
+| `I2` empty, background | `Sleep Tight. No night recorded yet. Start recording.` |
+| `I2` empty, in-app | `Sleep Tight. No night recorded yet. Open Sleep Tight and start recording.` |
 | `I3` mic off | `Sleep Tight. Microphone access is off. Open Sleep Tight to turn it on.` |
 | `I4` failed | `Sleep Tight. The recording couldn't start. Open Sleep Tight and start recording.` |
 | `I5` bridge | `Sleep Tight. The widget can't read the current state. Open Sleep Tight.` |
 | `A1` | `Sleep Tight. Recording since 1:12 AM. Stop recording.` (the elapsed time is spoken by the timer's own value where VoiceOver exposes it; do not compose a second, stale duration) |
 | `A2` | `Sleep Tight. Recording. Stop recording.` |
 | `A3` | `Sleep Tight. The recording may have ended. Open Sleep Tight to check.` |
-| `W1` / `W2` | as in `DESIGN-widget.md` §8, with `Start recording now.` |
+| `W1` / `W2` | as in `DESIGN-widget.md` §8, with `Start recording now.` — on **both** paths: this tap really does start the night (`StartNowIntent` starts it, and on `startMode == .inApp` opens the app straight into the running session). It is not a background-only claim, and it is never used on `I1`/`I2` |
 | `W3` | `Sleep Tight. Armed night didn't start. Open Sleep Tight.` |
 | Open link | `Open the current session in Sleep Tight.` |
 | `Stop` pill | visible `Stop`, accessibility label `Stop recording.` |
 | Dot | `.accessibilityHidden(true)`; the word is the state |
+
+The deck obeys one rule: **a label must be true of the tap it is attached to.** On the only
+configuration that ships today (`startMode == .inApp`), `I1` and `I2` say *open and start*;
+only `W1`/`W2` — where the tap starts the night without a second press — may say *start now*.
+If the background path is ever proved, the background rows above become reachable and no
+other string changes.
 
 ### 6.5 Accessibility rules that go with the deck
 
@@ -994,21 +1050,23 @@ activity's 8-hour cap is shorter than the night.
    does **not** override `A1`.
 5. **`lastStartFailureAt`** within 600 s → `Couldn't start`; at 601 s → `I1`.
 6. **`A2`**: `phase=recording`, `startedAt=nil` → `Recording`, no timer, stop present.
-7. **`A3`**: heartbeat older than 30 min → `Still recording?` with no stop; at 14 h since
-   `startedAt` the same, even without a heartbeat.
+7. **`A3`**: heartbeat older than 30 min → `Still recording?` with no stop (this clause
+   runs only when `lastHeartbeatAt != nil`); at 14 h since `startedAt` the same, even without
+   a heartbeat.
 8. **`paused` is refused** (existing check 4; keep it).
 9. **Intent flags:** background start `openAppWhenRun == false` **and** the app-process
    mechanism (an extension-process intent cannot open the mic); open-and-start `true`;
    stop `false`; overdue has no intent.
 10. **No forbidden string** in the extension: `Double tap`, `tap to stop` on the Home
     Screen active tile, `Paused`, `Start recording` on the `inApp` path.
-11. **The open link** has a 44 × 44 frame and a non-empty accessibility label.
+11. **The open link**, on the states that have one (§5.1), has a 44 × 44 frame and a
+    non-empty accessibility label.
 12. **The active timer** is `Text(_, style: .timer)` and the extension contains no
     per-second `Timer`/`TimelineReload`.
 13. **A stop with a mismatched `sessionID` is ignored**; a stop with no id still stops the
     current session (v1 compatibility).
 14. **The tile has no bare `widgetURL`**: every pixel is either the primary `Button` with
-    `contentShape(Rectangle())` or the open `Link`.
+    `contentShape(Rectangle())` or — on `A1`/`A2`/`A3` only — the open `Link`.
 
 ### 10.2 Stills and the sheet
 
@@ -1056,8 +1114,10 @@ then capture the sections `small`, `medium`, `tap`, `lockcard` at 2× (1400 px v
    activity's 8-hour cap makes that path ineligible, so the nightly flow stays `.inApp` and
    every idle tile says `Open & start`. This is the one item that flips a label; it changes
    no layout.
-2. **Heartbeat cadence.** 10 minutes is the proposal; if it costs too much, drop
-   `lastHeartbeatAt` and keep only the 14 h cap. Do not ship `A3` without a truthful signal.
+2. **Heartbeat cadence.** 10 minutes, and `lastHeartbeatAt` ships in v2 (§4.2 rule 7) — so
+   this is a runtime question, not a schema one: if the timer proves too expensive, the
+   field stays `nil` and `A3` falls back to the 14 h cap. Never ship `A3` with neither
+   signal.
 3. **Lock Screen stop and authentication.** Buttons are inactive on a locked device. QA
    should expect an unlock prompt on the Lock Screen, not a one-touch stop.
 4. **`Link` beside a `Button` in one tile.** If iOS 17 refuses it, use the

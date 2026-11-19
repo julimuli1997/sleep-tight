@@ -4,6 +4,12 @@ Source for `docs/widget-design.md` §3 (layouts) and §5 (tap model). **1 CSS px
 The type is the app's SF Pro Rounded; the crescent is the real `moon.fill` mask extracted
 at 512 px (`g-moon-fill.png`, same file as `../g-moon-fill.png`).
 
+**Coordinates.** The tile body in this generator is drawn inside the 16 pt content inset, so
+its numbers are *content-relative*. `docs/widget-design.md` publishes **tile coordinates**:
+add 16 to both axes. The tap overlays at the bottom of `build()` are already in tile
+coordinates (small open link `114, 1`; medium stop `252, 16`, open link `278, 98`), which is
+why they use the raw `left`/`top` and not the content helpers.
+
 ## Rebuild
 
 ```bash
