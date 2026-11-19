@@ -581,7 +581,7 @@ opening area; there is no bare `widgetURL` on the tile.
 
 | State | Primary press | Open link | Locked device |
 |---|---|---|---|
-| `I1` / `I2`, `capability.startMode == .background` | `StartInBackgroundIntent` — starts the capture in the app's process, **no scene** | none (no session to open) | n/a (Home Screen) |
+| `I1` / `I2`, `capability.startMode == .background` | `StartInBackgroundIntent` — starts the capture in the app's process, **no scene** (not enabled until §11.1) | none (no session to open) | n/a (Home Screen) |
 | `I1` / `I2`, `startMode == .inApp` | `OpenAndStartIntent` — opens the app **directly into the running session** and starts | none | n/a |
 | `I3` mic off | `OpenAppIntent` — opens the app on the Sleep tab with the permission card; **no start attempt** | none | n/a |
 | `I4` start failed | `OpenAndStartIntent` — the honest retry; never silently retries the background path | none | n/a |
@@ -820,6 +820,11 @@ launch. Meanwhile the tile shows `A3` after the heartbeat window, not a fake sto
 
 ### 7.5 Idempotency and ordering
 
+- **Command wire format.** The command item becomes a small envelope:
+  `{"kind":"start"}` or `{"kind":"stop","sessionID":"6F0C…"}`. The decoder still accepts
+  the v1 bare strings `"start"` and `"stop"`; a legacy `"stop"` stops the current session
+  (there is only one). The new form is what makes a late stop harmless. `widget.md` §7
+  check 3 is amended, not deleted: the two legacy strings must still decode.
 - **Command before notification** (existing invariant, `widget.md` §4). A press is drained
   exactly once with `takePendingCommand()`.
 - **Start is idempotent:** if `phase == .recording`, a second start does nothing. A rapid
@@ -928,7 +933,7 @@ it loses its label.
 
 | File | Change |
 |---|---|
-| `ios/Shared/WidgetShared.swift` | add `WidgetCapability` (`startMode`, `microphone`, `liveActivities`), `sessionID`, `lastStartFailureAt`, `lastHeartbeatAt`; defaults; keep the v1 decoder working |
+| `ios/Shared/WidgetShared.swift` | add `WidgetCapability` (`startMode`, `microphone`, `liveActivities`), `sessionID`, `lastStartFailureAt`, `lastHeartbeatAt`; add the command envelope while still decoding the v1 strings; keep the v1 snapshot decoder working |
 | `ios/Shared/WidgetIntents.swift` | `StopRecordingIntent` (unchanged), `OpenAndStartIntent` (`true`), `OpenAppIntent` (`true`, fallback for the link), `StartNowIntent` for armed. **Do not add `StartInBackgroundIntent` until the spike's device test passes**; when it does, it needs the app-process mechanism (`AudioRecordingIntent` + `LiveActivityIntent`) and an authorized Live Activity, and it stays unavailable for full nights (§1.5). |
 | `ios/Shared/WidgetCopy.swift` | add `capability`, `startFailure`, `isStale`, the active/stale/blocked/failed/bridge copy; keep the ten-state derivation |
 | `ios/SleepTrackerWidget/WidgetAction.swift` | primary `Button` for every state except `W3`; `Link` overlay for the open corner; `.privacySensitive()` moves from the whole tile to the last-night value/score so the live state stays legible |
@@ -957,8 +962,10 @@ activity's 8-hour cap is shorter than the night.
 
 ### 10.1 Checks to add to `verify-widget-bridge.swift`
 
-1. **Snapshot v2 round-trip** with `capability` (including `liveActivities`), `sessionID`,
-   `lastStartFailureAt`, `lastHeartbeatAt`.
+1. **Snapshot and command v2 round-trip:** `capability` (including `liveActivities`),
+   `sessionID`, `lastStartFailureAt`, `lastHeartbeatAt`, and the command envelope. The two
+   v1 command strings `"start"` / `"stop"` still decode (the old gate assertion is amended,
+   not removed).
 2. **A v1 payload decodes** with `capability == nil` and renders `Open & start`
    (the honest default), not `Start recording`.
 3. **Capability labels:** `.background` + `microphone == .granted` +
