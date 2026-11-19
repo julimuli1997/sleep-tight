@@ -50,8 +50,8 @@ in this document changes.
 
 The facts below are not preferences. They are what WidgetKit and ActivityKit allow on
 iOS 17 (the project's deployment target), checked against Apple's documentation on
-2026-11-19. The technical spike in `docs/widget-recording-plan.md` owns the *mechanism*;
-this section owns the *consequences for the design*.
+2026-11-19. The technical spike's plan (`docs/widget-recording-plan.md`, landing with the
+implementation) owns the *mechanism*; this section owns the *consequences for the design*.
 
 ### 1.1 What a widget can do
 
@@ -197,7 +197,9 @@ truthful state to draw.
 
 Geometry, type and colour come from `DESIGN-widget.md` §2 unless a token is added in §8.
 The reference canvas is 393 × 852 pt; `systemSmall` is 158 × 158 with a 126 × 126 live area
-at a 16 pt inset; `systemMedium` is 338 × 158 with a 306 × 126 live area.
+at a 16 pt inset; `systemMedium` is 338 × 158 with a 306 × 126 live area. Every `left` and
+`right` below is `leading` and `trailing` in code: the tile mirrors for RTL, and the mirror
+is not a separate layout.
 
 ![The small states](design/widget/states/states-small@2x.png)
 
@@ -260,6 +262,10 @@ moon + 35 pt timer + 14 pt state + 36 pt stop + ~10 pt of gaps = ~147 pt against
 live area. Something has to go, and the moon is the only element that carries no live fact.
 The coral stop pill and the night canvas keep the tile recognisable; the moon returns the
 moment the night ends.
+
+`A2` (a recording without a usable `startedAt`) uses the same skeleton with `Recording` at
+20 pt (small) / 22 pt (medium) in the value slot and `Open to check` in the meta slot; the
+stop stays. It is a defensive branch, not a state the app should ever publish.
 
 ### 3.3 `systemMedium` — idle
 
@@ -1079,8 +1085,9 @@ then capture the sections `small`, `medium`, `tap`, `lockcard` at 2× (1400 px v
   background fails; it can only continue. <https://developer.apple.com/documentation/coreaudiotypes/avaudiosession/errorcode/cannotstartrecording>
 - Apple, *Linking to specific app scenes from your widget or Live Activity* — `Link` vs
   `widgetURL`. <https://developer.apple.com/documentation/widgetkit/linking-to-specific-app-scenes-from-your-widget-or-live-activity>
-- The technical spike for the start mechanism: `docs/widget-recording-plan.md`
-  (interim answer, 2026-11-19: no double tap; separate explicit open link; start/stop as
-  their own intent buttons; an honest `In App starten` for iOS 17 and for a failed or
-  unpermitted start; `systemSmall` + `systemMedium` first; background app-process start on
-  iOS 18+ unproven on device).
+- The technical spike for the start mechanism: `docs/widget-recording-plan.md` (landing
+  with the implementation; interim answer, 2026-11-19: no double tap; separate explicit
+  open link; start/stop as their own intent buttons; an honest `In App starten` for iOS 17
+  and for a failed or unpermitted start; `systemSmall` + `systemMedium` first; the iOS 18+
+  background path needs `AudioRecordingIntent` + `LiveActivityIntent` + an authorized Live
+  Activity, unproven on device and capped at 8 h).
