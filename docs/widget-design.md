@@ -442,7 +442,7 @@ struct WidgetCapability: Codable, Equatable {
     var startMode: StartMode
     var microphone: Microphone
     /// ActivityAuthorizationInfo().areActivitiesEnabled at publish time.
-    var liveActivities: Bool
+    var liveActivities: Bool = false
 }
 
 struct WidgetSnapshot: Codable, Equatable {
@@ -485,7 +485,10 @@ Rules:
 1. **An absent capability is not an error.** A v1 snapshot decodes with `nil` and must
    render `Open & start`. That is the migration story: install the new app, the first
    publish upgrades the payload, the widget moves to `Start recording` only if the
-   capability says so.
+   capability says so. `WidgetCapability` decodes field by field with `decodeIfPresent`, so
+   a payload that has `startMode` but not yet `liveActivities` yields `false`, and one with
+   no `microphone` yields `.undetermined` — never a failed decode and never a false
+   "granted".
 2. **`startMode == .background` is a claim the app must have proved.** It is not "iOS 18
    is installed". The spike's device result is the only thing that may set it. The effective
    idle label is `Start recording` only when **all four** hold:
