@@ -21,6 +21,10 @@ same time. Read this before starting work; append a line when you stop.
 
 ## Entries
 
+- 2026-11-19 — **dev-jobs (t_f82cf6ee)**. Widget session lane landed on `main` at certified build tip
+  `57357a9ae241adf438c63e42dde6826e0a0fe2ed` (0.4.3 build 11, plus this ledger entry). Physical
+  WidgetKit press delivery and real microphone audio remain unvalidated.
+
 - 2026-11-19 — **quality-control (Gate t_e6f3cdf4)**. `feat/widget-session-t_e8bea420` = the
   `widget-session.patch` of cdf75fc on origin/main 6d70883 (patch-id equal), pushed after: check.sh
   12/12 (123 asserts), signed iOS + simulator builds (0 warnings, appex embedded, one keychain group),
