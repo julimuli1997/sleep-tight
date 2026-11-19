@@ -687,6 +687,7 @@ code's literals. `🎙` marks the `mic.fill` glyph in a pill and `↗` the
 | `I4` failed | `Couldn't start` / `Open to try again` / `Open & start` | `Couldn't start` / `Open Sleep Tight to try again` / `Open & start` | clears after 10 min |
 | `I5` bridge | `Can't sync` / `Open Sleep Tight` / `Open app` | `Can't sync` / `Open Sleep Tight to reconnect` / `Open app` | never "no night yet" |
 | `W1` armed | `Starts 00:30` or `7h 13m` | `Armed for 00:30` / `in 1 hr, 7 min` / `Tap to start now` | unchanged |
+| `W2` waiting | `—` or last night's duration | `Waiting to start · tap to start now` | unchanged from v1 |
 | `W3` overdue | `7h 13m` | `Armed night didn't start` / `Tap to open` | untouched tap = open |
 
 Date words on medium: `This morning` (ended today), `Last night` (ended yesterday),
