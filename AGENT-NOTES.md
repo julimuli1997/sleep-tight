@@ -21,6 +21,10 @@ same time. Read this before starting work; append a line when you stop.
 
 ## Entries
 
+- 2026-11-19 — **dev-jobs**. `feat/widget-session-t_e8bea420`: full-night `Open & start`
+  runs the existing recorder in the foreground; active Home Screen tiles separate Stop from Open.
+  No background start or Live Activity. Test physical WidgetKit press delivery before release.
+
 - 2026-11-18 — **dev-jobs**. `feat/widget-v1` adds the two Lock Screen families to the existing extension,
   freezes the score in the app, and preserves the shared keychain group through XcodeGen. Previews and
   the renderer exercise all four sizes; leave actual lock/VoiceOver/press behaviour to device QA.

@@ -50,9 +50,9 @@ enum WidgetPreviewCases {
     let entry = WidgetPreviewCases.fresh
     return VStack {
         SleepTimeWidgetView(entry: entry, familyOverride: .systemSmall)
-            .padding(16).frame(width: 158, height: 158).background(WidgetTheme.NightBackground())
+            .frame(width: 158, height: 158).background(WidgetTheme.NightBackground())
         SleepTimeWidgetView(entry: entry, familyOverride: .systemMedium)
-            .padding(16).frame(width: 338, height: 158).background(WidgetTheme.NightBackground())
+            .frame(width: 338, height: 158).background(WidgetTheme.NightBackground())
         HStack {
             SleepAccessoryWidgetView(entry: entry, layoutOverride: .circular)
                 .padding(7).frame(width: 72, height: 72).background(AccessoryWidgetBackground())

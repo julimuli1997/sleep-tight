@@ -3,21 +3,25 @@ import Foundation
 import Combine
 import WidgetKit
 import OSLog
+import AVFoundation
+import UIKit
 
 private let log = Logger(subsystem: "com.julimuli1997.SleepTracker", category: "widget")
 
 /// The app's half of the widget: it publishes what the night is doing and performs the
 /// one thing a button press can mean.
 ///
-/// This is deliberately the *only* file in the app that knows a widget exists
-/// (`SleepTrackerApp` calls `attach`, `SleepSessionManager` is untouched). Deleting the
-/// feature is deleting the extension target plus this file — no state machine, no
-/// recording path, no store learns a new concept (docs/widget.md §8).
+/// Owns widget publication and routing. The app UI and intents use the same manager;
+/// the manager itself does not know about WidgetKit or the shared store.
 @MainActor
-final class WidgetSync {
+final class WidgetSync: ObservableObject {
     static let shared = WidgetSync()
 
-    private weak var manager: SleepSessionManager?
+    private(set) lazy var manager = SleepSessionManager()
+    @Published private(set) var isOpeningAndStarting = false
+    @Published private(set) var sleepRoute: UUID?
+    private var lastStartFailureAt: Date?
+    private var heartbeat: AnyCancellable?
     private var cancellables = Set<AnyCancellable>()
     /// The last snapshot written. A `@Published` storm (level, motion, event count) must
     /// not turn into a file write plus a timeline reload on every metering tick.
@@ -32,10 +36,10 @@ final class WidgetSync {
 
     private init() {}
 
-    /// Called once, from the app's root view. Idempotent.
-    func attach(_ manager: SleepSessionManager) {
-        guard self.manager == nil else { return }
-        self.manager = manager
+    /// Idempotent whether called first by an intent or a scene.
+    func attach() {
+        guard !observingCommands else { return }
+        let manager = self.manager
         log.notice("widget bridge attached on channel \(WidgetStore.activeChannel.rawValue, privacy: .public)")
 
         manager.$state
@@ -70,26 +74,97 @@ final class WidgetSync {
         if !drainCommands() { publish() }
     }
 
+    // MARK: - Foreground routing
+
+    func open(_ url: URL) {
+        guard url == WidgetBridge.recordingURL || url == WidgetBridge.sleepURL else { return }
+        sleepRoute = UUID()
+    }
+
+    func didBecomeActive() {
+        attach()
+        lastStartFailureAt = nil
+        manager.refreshMicrophonePermission()
+        if !drainCommands() { republish() }
+    }
+
+    /// A foreground intent calls the recorder directly; it never queues a start for later.
+    func openAndStart(armedDeadline: Date?) async {
+        guard !isOpeningAndStarting else { return }
+        isOpeningAndStarting = true
+        sleepRoute = UUID()
+        defer { isOpeningAndStarting = false }
+        attach()
+
+        // On cold launch the intent can arrive before the scene is ready for audio.
+        let clock = ContinuousClock()
+        let deadline = clock.now + .seconds(3)
+        while UIApplication.shared.applicationState != .active {
+            guard clock.now < deadline else {
+                manager.errorMessage = "Couldn't start while Sleep Tight was opening. Try again."
+                lastStartFailureAt = Date()
+                publish()
+                return
+            }
+            do { try await Task.sleep(for: .milliseconds(50)) } catch { return }
+        }
+
+        if !manager.isRecording {
+            if let armedDeadline,
+               manager.armedPlan?.start != armedDeadline || Date() > armedDeadline.addingTimeInterval(WidgetBridge.armedGrace) {
+                republish()
+                return
+            }
+            if manager.armedPlan != nil { manager.startNow() }
+            else { await manager.startSession() }
+        }
+        if manager.isRecording { lastStartFailureAt = nil }
+        else if manager.errorMessage != nil { lastStartFailureAt = Date() }
+        publish()
+    }
+
     // MARK: - Publishing
 
     /// Writes the snapshot if it changed, then asks WidgetKit to redraw.
     ///
     /// The write is unconditional of the reload: a snapshot that says "recording" with
     /// no file behind it is what a stale tile looks like, and the app is the only writer.
-    func publish() {
-        guard let manager else { return }
+    func publish(updateHeartbeat: Bool = false) {
         var snapshot = WidgetSnapshot()
+        let previous = lastPublished
+        let microphone: WidgetCapability.Microphone
+        switch AVAudioApplication.shared.recordPermission {
+        case .granted: microphone = .granted
+        case .denied: microphone = .denied
+        default: microphone = .undetermined
+        }
+        snapshot.capability = WidgetCapability(microphone: microphone)
 
         switch manager.state {
         case .recording:
             snapshot.phase = .recording
             snapshot.startedAt = manager.currentSession?.startedAt
+            snapshot.sessionID = manager.currentSession?.id
+            if updateHeartbeat || previous?.sessionID != snapshot.sessionID || previous?.lastHeartbeatAt == nil {
+                snapshot.lastHeartbeatAt = Date()
+            } else {
+                snapshot.lastHeartbeatAt = previous?.lastHeartbeatAt
+            }
+            lastStartFailureAt = nil
+            if heartbeat == nil {
+                heartbeat = Timer.publish(every: 10 * 60, on: .main, in: .common).autoconnect().sink { [weak self] _ in
+                    Task { @MainActor in self?.publish(updateHeartbeat: true) }
+                }
+            }
         case .armed(let plan):
             snapshot.phase = .armed
             snapshot.armedStartsAt = plan.start
         case .idle:
             snapshot.phase = .idle
         }
+
+        if snapshot.phase != .recording { heartbeat = nil }
+        snapshot.lastStartFailureAt = lastStartFailureAt
 
         if let last = manager.savedSessions.first(where: { $0.endedAt != nil }), let ended = last.endedAt {
             snapshot.lastNightSeconds = max(0, Int(ended.timeIntervalSince(last.startedAt)))
@@ -132,37 +207,21 @@ final class WidgetSync {
         publish()
     }
 
-    /// Performs every pending press, oldest first, then re-publishes so the tile
-    /// reflects the new truth immediately rather than at the next timeline.
+    /// Unscoped v1 commands decode, but neither can safely be applied to a later night.
     @discardableResult
     func drainCommands() -> Bool {
-        guard let manager else { return false }
-        var drained = false
-        while let command = WidgetStore.takePendingCommand() {
-            drained = true
-            switch command {
-            case .start:
-                guard !manager.isRecording else { continue }
-                if manager.armedPlan != nil {
-                    // Armed and asked to start: "Start now" is the path that keeps the
-                    // night's identity (armedAt, window) instead of opening a second one.
-                    manager.startNow()
-                    log.notice("widget: start-now honoured on an armed night")
-                } else {
-                    log.notice("widget: starting a night")
-                    Task { await manager.startSession() }
-                }
-            case .stop:
-                guard manager.isRecording else { continue }
-                log.notice("widget: stopping the night")
-                manager.stopSession()
-            }
+        guard let command = WidgetStore.takePendingCommand() else { return false }
+        stop(command)
+        return true
+    }
+
+    func stop(_ command: WidgetCommand) {
+        if manager.isRecording && command.matchesRecording(manager.currentSession?.id) {
+            log.notice("widget: stopping the night")
+            lastStartFailureAt = nil
+            manager.stopSession()
         }
-        if drained {
-            // A no-op press still needs a reload if it came from an older entry.
-            republish()
-        }
-        return drained
+        publish()
     }
 
     /// A Darwin notification, because the widget cannot call into the app: while a night

@@ -13,14 +13,13 @@ import OSLog
 ///
 /// ```
 /// -widget.probe YES       channel, snapshot round-trip, exactly-once command drain
-/// -widget.probe start     the same, then request(.start) and report the resulting state
-/// -widget.probe stop      the same, then request(.stop) and report the resulting state
+/// -widget.probe start     the same, then run the foreground start intent
+/// -widget.probe stop      the same, then test a stale and a matching stop command
 /// ```
 ///
-/// Inert without the argument, exactly like `-alarm.probe` and `-ui.scrollBottom`. It
-/// performs the command **through the same path a widget button press takes** —
-/// `WidgetStore.request` + `drainCommands()` — so a green run means the button semantics
-/// work, not that a shortcut around them does.
+/// Inert without the argument, exactly like `-alarm.probe` and `-ui.scrollBottom`.
+/// It exercises the intent's app implementation and the stop mailbox locally, not
+/// WidgetKit's delivery or whether iOS opens the app when a widget is tapped.
 ///
 /// Read the log back with:
 ///
@@ -51,19 +50,26 @@ enum WidgetProbe {
 
         switch mode {
         case "start":
-            await press(.start, manager: manager)
+            await start()
             record("after start: \(describe(manager))")
         case "stop":
-            // `stop` only means something while a night runs, and a relaunch always
-            // starts idle — so start one through the same press path first. Two presses,
-            // one log: the second one is the a.m. gesture.
-            await press(.start, manager: manager)
+            // Start one through the intent first, then check the current and stale IDs.
+            await start()
             record("after the start press: \(describe(manager))")
-            guard manager.isRecording else {
+            guard manager.isRecording, let sessionID = manager.currentSession?.id else {
                 record("start did not take — stop not attempted")
                 break
             }
-            await press(.stop, manager: manager)
+            let liveSnapshot = WidgetStore.load()
+            record("active snapshot matches recorder: \(liveSnapshot?.phase == .recording && liveSnapshot?.sessionID == sessionID && liveSnapshot?.startedAt != nil ? "yes" : "NO")")
+            await start()
+            record("repeat start preserved session: \(manager.currentSession?.id == sessionID ? "yes" : "NO")")
+            WidgetStore.request(.stopSession(UUID()))
+            WidgetSync.shared.drainCommands()
+            record("after stale stop: \(describe(manager))")
+            WidgetStore.request(.stopSession(sessionID))
+            // Let Darwin deliver the matching stop; do not drain it explicitly.
+            try? await Task.sleep(for: .seconds(2))
             record("after the stop press: \(describe(manager))")
         default:
             break
@@ -104,22 +110,14 @@ enum WidgetProbe {
         let first = WidgetStore.takePendingCommand()
         let second = WidgetStore.takePendingCommand()
         record("command pending after request: \(pending ? "yes" : "NO")")
-        record("first take: \(first?.rawValue ?? "nil")")
-        record("second take: \(second?.rawValue ?? "nil (correct: exactly once)")")
+        record("first take is legacy start: \(first == .start ? "yes" : "NO")")
+        record("second take is nil: \(second == nil ? "yes" : "NO")")
         record("pending after take: \(WidgetStore.hasPendingCommand() ? "STILL SET" : "cleared")")
     }
 
-    /// One press, exactly as the widget performs it: write the command, then let the
-    /// app's Darwin observer / activation drain do the rest. The probe never calls
-    /// `startSession` itself — that would prove the probe can record, not the button.
-    private static func press(_ command: WidgetCommand, manager: SleepSessionManager) async {
-        record("pressing \(command.rawValue) the way a widget press does")
-        WidgetStore.request(command)
-        WidgetSync.shared.drainCommands()
-        // `startSession()` is async and the drain fires it off; give the audio session a
-        // moment to open before reporting, otherwise the log says "idle" about a night
-        // that is in fact starting.
-        try? await Task.sleep(nanoseconds: 2_000_000_000)
+    private static func start() async {
+        do { _ = try await StartRecordingIntent().perform() }
+        catch { record("start intent failed: \(error.localizedDescription)") }
     }
 
     // MARK: - Reporting

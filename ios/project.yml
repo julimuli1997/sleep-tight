@@ -30,6 +30,7 @@ targets:
       base:
         # An input, not a generated plist: XcodeGen must not erase the shared group.
         CODE_SIGN_ENTITLEMENTS: SleepTight.entitlements
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) SLEEP_TRACKER_APP"
     dependencies:
       - target: SleepTrackerWidget
         embed: true
@@ -44,6 +45,9 @@ targets:
       path: SleepTracker/Info.plist
       properties:
         CFBundleDisplayName: Sleep Tight
+        CFBundleURLTypes:
+          - CFBundleURLName: com.julimuli1997.SleepTracker
+            CFBundleURLSchemes: [sleeptight]
         CFBundleShortVersionString: &appVersion "0.4.2"
         CFBundleVersion: &appBuild "10"
         UILaunchScreen:

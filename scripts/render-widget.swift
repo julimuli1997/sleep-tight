@@ -44,9 +44,10 @@ struct RenderWidget {
             ("armed-empty", .init(date: now, snapshot: .init(phase: .armed, armedStartsAt: start))),
             ("waiting", .init(date: start.addingTimeInterval(1), snapshot: armed)),
             ("overdue", .init(date: start.addingTimeInterval(WidgetBridge.armedGrace + 1), snapshot: armed)),
-            ("recording", .init(date: now, snapshot: .init(phase: .recording, startedAt: now.addingTimeInterval(-13_282)))),
+            ("recording", .init(date: now, snapshot: .init(phase: .recording, startedAt: now.addingTimeInterval(-13_282),
+                                                          sessionID: UUID()))),
             ("redacted", WidgetPreviewCases.fresh),
-            ("dead-channel", .init(date: now, snapshot: .init())),
+            ("dead-channel", .init(date: now, snapshot: .init(), channelAvailable: false)),
             ("no-score", .init(date: now, snapshot: missingScore)),
         ]
         let surfaces = [
@@ -79,7 +80,6 @@ struct RenderWidget {
     private static func tile(entry: SleepTimeEntry, surface: Surface) -> some View {
         if let family = surface.family {
             SleepTimeWidgetView(entry: entry, familyOverride: family)
-                .padding(surface.inset)
                 .background(WidgetTheme.NightBackground())
                 .clipShape(RoundedRectangle(cornerRadius: 24))
         } else {

@@ -2,7 +2,7 @@ import SwiftUI
 
 @main
 struct SleepTrackerApp: App {
-    @StateObject private var sessionManager = SleepSessionManager()
+    @ObservedObject private var widget = WidgetSync.shared
     @Environment(\.scenePhase) private var scenePhase
 
     init() {
@@ -17,20 +17,16 @@ struct SleepTrackerApp: App {
 
     var body: some Scene {
         WindowGroup {
-            ContentView()
-                .environmentObject(sessionManager)
-                // The widget's only two touchpoints in the app: publish what the night
-                // is doing, and perform a press that arrived while we were not running.
+            ContentView(sleepRoute: widget.sleepRoute, isOpeningAndStarting: widget.isOpeningAndStarting)
+                .environmentObject(widget.manager)
+                .onOpenURL { widget.open($0) }
                 .task {
-                    WidgetSync.shared.attach(sessionManager)
+                    widget.attach()
                     // `-widget.probe …` only. Inert otherwise; see WidgetProbe.
-                    await WidgetProbe.runIfRequested(manager: sessionManager)
+                    await WidgetProbe.runIfRequested(manager: widget.manager)
                 }
                 .onChange(of: scenePhase) { _, phase in
-                    if phase == .active {
-                        let widget = WidgetSync.shared
-                        if !widget.drainCommands() { widget.republish() }
-                    }
+                    if phase == .active { widget.didBecomeActive() }
                 }
         }
     }

@@ -3,6 +3,7 @@ import SwiftUI
 import Combine
 import AVFoundation
 import OSLog
+import UIKit
 
 private let log = Logger(subsystem: "com.julimuli1997.SleepTracker", category: "session")
 
@@ -95,6 +96,7 @@ final class SleepSessionManager: ObservableObject {
     /// True once `sessions.json` was read successfully (or did not exist). Until then
     /// this process has no business writing the file — see `saveSessions`.
     private var sessionsLoaded = false
+    private var isPreparingCapture = false
 
     private var storageDir: URL {
         AppPaths.ensure(AppPaths.sessions)
@@ -153,6 +155,9 @@ final class SleepSessionManager: ObservableObject {
     /// Manual start. With arming off this is the entire feature surface — the app
     /// behaves exactly as it did before auto-start existed.
     func startSession() async {
+        guard !isRecording, !isPreparingCapture else { return }
+        isPreparingCapture = true
+        defer { isPreparingCapture = false }
         refreshMicrophonePermission()
         // No fade here: the user tapped the moon, capture starts now, and a sound would
         // be recorded as the room's noise. See SoundPlayer's header for why this is a
@@ -173,6 +178,7 @@ final class SleepSessionManager: ObservableObject {
     /// immediately, so this call degenerates into `startSession` — the toggle being
     /// on is the only thing that makes it anything else.
     func armSession() async {
+        guard !isRecording, !isPreparingCapture else { return }
         refreshMicrophonePermission()
         missedNightNotice = nil
         guard let plan = policy.plan(after: Date(), alarmLead: ArmingSettings.alarmLeadOverride) else {
@@ -180,6 +186,8 @@ final class SleepSessionManager: ObservableObject {
             await startSession()
             return
         }
+        isPreparingCapture = true
+        defer { isPreparingCapture = false }
         do {
             try await detector.prepareRecording()
             let handle = scheduler.arm(
@@ -456,6 +464,16 @@ final class SleepSessionManager: ObservableObject {
     /// already gone and every clip export failed.
     func stopSession() {
         guard isRecording, var session = currentSession else { return }
+        // Once audio stops, iOS can suspend us before the existing save path completes.
+        var persistenceTask = UIBackgroundTaskIdentifier.invalid
+        func finishPersistenceTask() {
+            guard persistenceTask != .invalid else { return }
+            UIApplication.shared.endBackgroundTask(persistenceTask)
+            persistenceTask = .invalid
+        }
+        persistenceTask = UIApplication.shared.beginBackgroundTask(withName: "Save sleep session") {
+            finishPersistenceTask()
+        }
         // Stop always disarms: states are exclusive, so a leftover timer after a
         // manual stop cannot start a second capture at 01:00.
         if let handle = armingHandle { scheduler.cancel(handle) }
@@ -498,6 +516,7 @@ final class SleepSessionManager: ObservableObject {
             // `currentSession` — the next stop then wrote `endedAt` onto the wrong one.
             if currentSession?.id == stoppedID { currentSession = session }
             if let url = continuousURL { try? FileManager.default.removeItem(at: url) }
+            finishPersistenceTask()
 
             // Local enrichment now, while the audio still exists: acoustic metrics and
             // the on-device transcript are the only parts of the night that outlive the

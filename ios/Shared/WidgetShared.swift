@@ -36,6 +36,8 @@ enum WidgetBridge {
     static let accessoryWidgetKind = "SleepAccessoryWidget"
     static let kinds = [widgetKind, accessoryWidgetKind]
     static let armedGrace: TimeInterval = 2 * 3600
+    static let recordingURL = URL(string: "sleeptight://recording")!
+    static let sleepURL = URL(string: "sleeptight://sleep")!
 
     /// `nil` when the entitlement is missing or the process is not allowed to see the
     /// group — the one failure mode that has to be visible rather than silent.
@@ -67,6 +69,10 @@ struct WidgetSnapshot: Codable, Equatable {
     var lastNightEndedAt: Date?
     /// Frozen by the app, from the same finished session as the duration and end date.
     var lastNightScore: Int?
+    var sessionID: UUID?
+    var capability: WidgetCapability?
+    var lastStartFailureAt: Date?
+    var lastHeartbeatAt: Date?
 
     init(
         phase: Phase = .idle,
@@ -74,7 +80,11 @@ struct WidgetSnapshot: Codable, Equatable {
         armedStartsAt: Date? = nil,
         lastNightSeconds: Int? = nil,
         lastNightEndedAt: Date? = nil,
-        lastNightScore: Int? = nil
+        lastNightScore: Int? = nil,
+        sessionID: UUID? = nil,
+        capability: WidgetCapability? = nil,
+        lastStartFailureAt: Date? = nil,
+        lastHeartbeatAt: Date? = nil
     ) {
         self.phase = phase
         self.startedAt = startedAt
@@ -82,6 +92,10 @@ struct WidgetSnapshot: Codable, Equatable {
         self.lastNightSeconds = lastNightSeconds
         self.lastNightEndedAt = lastNightEndedAt
         self.lastNightScore = lastNightScore
+        self.sessionID = sessionID
+        self.capability = capability
+        self.lastStartFailureAt = lastStartFailureAt
+        self.lastHeartbeatAt = lastHeartbeatAt
     }
 
     static func sample(at date: Date, calendar: Calendar = .current) -> Self {
@@ -99,13 +113,65 @@ struct WidgetSnapshot: Codable, Equatable {
     }
 }
 
+struct WidgetCapability: Codable, Equatable {
+    enum StartMode: String, Codable { case inApp, background }
+    enum Microphone: String, Codable { case undetermined, granted, denied }
+
+    var startMode: StartMode = .inApp
+    var microphone: Microphone = .undetermined
+    var liveActivities = false
+
+    init(microphone: Microphone) { self.microphone = microphone }
+
+    private enum CodingKeys: String, CodingKey { case startMode, microphone, liveActivities }
+    init(from decoder: Decoder) throws {
+        let fields = try decoder.container(keyedBy: CodingKeys.self)
+        startMode = try fields.decodeIfPresent(StartMode.self, forKey: .startMode) ?? .inApp
+        microphone = try fields.decodeIfPresent(Microphone.self, forKey: .microphone) ?? .undetermined
+        liveActivities = try fields.decodeIfPresent(Bool.self, forKey: .liveActivities) ?? false
+    }
+}
+
 // MARK: - Commands
 
 /// The one thing a widget button can ask for. A press writes the item and posts the
 /// Darwin notification; the app reads it wherever it happens to be listening.
-enum WidgetCommand: String, Codable, CaseIterable {
-    case start
-    case stop
+enum WidgetCommand: Codable, Equatable {
+    case start, stop  // v1 wire compatibility only; neither can safely run later.
+    case stopSession(UUID)
+
+    private struct Scoped: Codable {
+        let action: String
+        let sessionID: UUID
+    }
+
+    init(from decoder: Decoder) throws {
+        let value = try decoder.singleValueContainer()
+        switch try? value.decode(String.self) {
+        case "start": self = .start
+        case "stop": self = .stop
+        default:
+            let scoped = try value.decode(Scoped.self)
+            guard scoped.action == "stop" else {
+                throw DecodingError.dataCorruptedError(in: value, debugDescription: "Unknown widget action")
+            }
+            self = .stopSession(scoped.sessionID)
+        }
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var value = encoder.singleValueContainer()
+        switch self {
+        case .start: try value.encode("start")
+        case .stop: try value.encode("stop")
+        case .stopSession(let id): try value.encode(Scoped(action: "stop", sessionID: id))
+        }
+    }
+
+    func matchesRecording(_ id: UUID?) -> Bool {
+        guard case .stopSession(let target) = self else { return false }
+        return target == id
+    }
 }
 
 // MARK: - Channel
@@ -159,10 +225,10 @@ enum WidgetStore {
 
     // MARK: Commands
 
-    static func request(_ command: WidgetCommand) {
-        if let data = try? JSONEncoder().encode(command) {
-            _ = write(data, account: WidgetBridge.commandAccount)
-        }
+    @discardableResult
+    static func request(_ command: WidgetCommand) -> Bool {
+        guard let data = try? JSONEncoder().encode(command),
+              write(data, account: WidgetBridge.commandAccount) else { return false }
         // Best effort: if nobody is listening the item still holds the command, and the
         // app drains it on its next activation or while it is recording.
         CFNotificationCenterPostNotification(
@@ -172,6 +238,7 @@ enum WidgetStore {
             nil,
             true
         )
+        return true
     }
 
     /// Reads and removes the pending command, so a press is performed exactly once.

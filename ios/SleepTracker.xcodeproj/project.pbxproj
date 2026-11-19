@@ -635,6 +635,7 @@
 				);
 				PRODUCT_BUNDLE_IDENTIFIER = com.julimuli1997.SleepTracker;
 				SDKROOT = iphoneos;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) SLEEP_TRACKER_APP";
 				TARGETED_DEVICE_FAMILY = "1,2";
 			};
 			name = Release;
@@ -688,6 +689,7 @@
 				);
 				PRODUCT_BUNDLE_IDENTIFIER = com.julimuli1997.SleepTracker;
 				SDKROOT = iphoneos;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) SLEEP_TRACKER_APP";
 				TARGETED_DEVICE_FAMILY = "1,2";
 			};
 			name = Debug;

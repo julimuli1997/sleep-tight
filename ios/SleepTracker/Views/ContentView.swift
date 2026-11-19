@@ -2,6 +2,8 @@ import SwiftUI
 
 struct ContentView: View {
     @EnvironmentObject var sessionManager: SleepSessionManager
+    let sleepRoute: UUID?
+    let isOpeningAndStarting: Bool
 
     /// Owns cross-screen navigation ("show this event on the graph"). Created here so the
     /// History list and the graph it pushes share one instance.
@@ -10,7 +12,14 @@ struct ContentView: View {
     /// No login gate: with no backend there is no account, and a screen that asks for
     /// one would be the last piece of the retired server still standing in the way.
     var body: some View {
-        MainTabView()
+        let starting = isOpeningAndStarting && !sessionManager.isRecording
+        MainTabView(sleepRoute: sleepRoute)
+            .opacity(starting ? 0 : 1)
+            .accessibilityHidden(starting)
+            .allowsHitTesting(!starting)
+            .overlay {
+                if starting { ProgressView("Starting recording…") }
+            }
             .tint(Theme.indigo)
             .environmentObject(insightsRouter)
             .modifier(WidthProbe())
@@ -56,6 +65,7 @@ enum AppTab: Hashable {
 
 struct MainTabView: View {
     @State private var selection: AppTab
+    let sleepRoute: UUID?
     /// The pill bar's own height, measured by `MoonPillBarHeightKey`. Zero until the first
     /// layout pass, which is why `barInset` floors it at the resting height instead of
     /// using it raw.
@@ -75,7 +85,8 @@ struct MainTabView: View {
         )
     }
 
-    init() {
+    init(sleepRoute: UUID?) {
+        self.sleepRoute = sleepRoute
         // Diagnostic only, inert without the flag: `-ui.tab sounds` opens that tab at
         // launch. A simulator here is headless (no Simulator.app to click), so the only
         // way to screenshot a tab other than the first is to start on it.
@@ -86,7 +97,7 @@ struct MainTabView: View {
         case "settings": initial = .settings
         default: break
         }
-        _selection = State(initialValue: initial)
+        _selection = State(initialValue: sleepRoute == nil ? initial : .sleep)
     }
 
     var body: some View {
@@ -134,6 +145,9 @@ struct MainTabView: View {
         }
         .environment(\.barClearance, barInset)
         .tint(Theme.indigo)
+        .onChange(of: sleepRoute) { _, route in
+            if route != nil { selection = .sleep }
+        }
         // A finding chip asks for the graph; History owns both views, so it decides what
         // "show the graph" means. The request is a value, so it fires once per tap.
         .onChange(of: insightsRouter.request) { _, _ in

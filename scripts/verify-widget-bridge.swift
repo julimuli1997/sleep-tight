@@ -47,6 +47,7 @@ struct VerifyWidgetBridge {
         entitlementsAgree()
         v1TargetWiring()
         v1SnapshotAndCopy()
+        liveSessionAndActions()
         paletteIsMirrored()
         oneWriterInTheApp()
         noMicrophoneInTheExtension()
@@ -155,9 +156,16 @@ struct VerifyWidgetBridge {
         check("command stop is the string \"stop\"",
               stopData.flatMap { String(data: $0, encoding: .utf8) } == "\"stop\"",
               String(describing: stopData.flatMap { String(data: $0, encoding: .utf8) }))
-        check("command set is exactly start/stop",
-              Set(WidgetCommand.allCases.map(\.rawValue)) == ["start", "stop"],
-              String(describing: WidgetCommand.allCases.map(\.rawValue)))
+        let id = UUID()
+        let payload = Data(#"{"action":"stop","sessionID":"\#(id.uuidString)"}"#.utf8)
+        let commandDecoder = JSONDecoder()
+        let scoped = try? commandDecoder.decode(WidgetCommand.self, from: payload)
+        check("the stop command carries the exact session ID over the bridge", scoped != nil
+              && scoped.flatMap { try? JSONEncoder().encode($0) }.flatMap {
+                  (try? JSONSerialization.jsonObject(with: $0)) as? [String: String]
+              } == ["action": "stop", "sessionID": id.uuidString])
+        check("bare v1 start still decodes", startData.flatMap { try? commandDecoder.decode(WidgetCommand.self, from: $0) } != nil)
+        check("bare v1 stop still decodes", stopData.flatMap { try? commandDecoder.decode(WidgetCommand.self, from: $0) } != nil)
     }
 
     // MARK: - 3. Shapes that must be refused, not guessed
@@ -289,7 +297,13 @@ struct VerifyWidgetBridge {
         let fresh = WidgetCopy(sample, at: now, calendar: calendar)
         check("home accessibility speaks duration, labelled score and action",
               fresh.accessibilityLabel(home: true, redacted: false) ==
-              "Sleep Tight. Last night, 7 hours 13 minutes. Score 92 of 100, Excellent. Start recording.")
+              "Sleep Tight. Last night, 7 hours 13 minutes. Score 92 of 100, Excellent. Open Sleep Tight and start recording.")
+        check("empty home tile speaks the foreground start",
+              WidgetCopy(.init(), at: now).accessibilityLabel(home: true, redacted: false) ==
+              "Sleep Tight. No night recorded yet. Open Sleep Tight and start recording.")
+        check("privacy redaction never removes the live session or stop action",
+              WidgetCopy(.init(phase: .recording, startedAt: now, sessionID: UUID()), at: now, calendar: calendar)
+                  .accessibilityLabel(home: true, redacted: true).contains("Recording since"))
         check("redacted accessibility reveals no duration, score or verdict",
               fresh.accessibilityLabel(home: false, circular: true, redacted: true) == "Sleep Tight. Last night.")
         let noScore = WidgetCopy(.init(lastNightSeconds: seconds, lastNightEndedAt: now), at: now, calendar: calendar)
@@ -311,8 +325,61 @@ struct VerifyWidgetBridge {
         check("armed remains active at grace boundary then expires",
               WidgetCopy(armed, at: deadline).state == .waiting(start)
                   && WidgetCopy(armed, at: deadline.addingTimeInterval(1)).state == .overdue)
-        check("idle only needs one entry and refreshes after 30 minutes",
-              WidgetCopy.entryDates(for: .init(), now: now) == [now] && WidgetCopy.refreshInterval == 1800)
+        let idleDates = WidgetCopy.entryDates(for: .init(), now: now, calendar: calendar)
+        check("idle has one midnight transition and reloads after six hours",
+              idleDates.count == 2 && idleDates.first == now
+              && idleDates.last == calendar.dateInterval(of: .day, for: now)?.end.addingTimeInterval(1)
+              && WidgetCopy.nextRefresh(for: .init(), now: now) == now.addingTimeInterval(21_600))
+    }
+
+    static func liveSessionAndActions() {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let start = now.addingTimeInterval(-20_000)
+        let id = UUID()
+        var live = WidgetSnapshot(phase: .recording, startedAt: start, sessionID: id,
+                                  capability: .init(microphone: .denied), lastHeartbeatAt: now)
+        let encoder = WidgetStore.encodeForStorage(live)
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        let copy = WidgetCopy(live, at: now)
+        check("active overrides mic-off and publishes the timer and stop target together",
+              encoder.flatMap { try? decoder.decode(WidgetSnapshot.self, from: $0) } == live
+                  && copy.state == .recording(start) && copy.sessionID == id && copy.opensSession)
+        check("only the matching scoped stop can affect the current recording",
+              WidgetCommand.stopSession(id).matchesRecording(id)
+                  && !WidgetCommand.stopSession(UUID()).matchesRecording(id)
+                  && !WidgetCommand.stopSession(id).matchesRecording(nil)
+                  && !WidgetCommand.stop.matchesRecording(id) && !WidgetCommand.start.matchesRecording(id))
+        check("the live timer needs just one entry and a 15-minute safety refresh",
+              WidgetCopy.entryDates(for: live, now: now) == [now]
+                  && WidgetCopy.nextRefresh(for: live, now: now) == now.addingTimeInterval(900))
+        check("stale heartbeat shows a recovery link rather than an active timer",
+              WidgetCopy(live, at: now.addingTimeInterval(1801)).state == .staleRecording)
+        live.lastHeartbeatAt = nil
+        check("heartbeat absence falls back to 14 hours from capture start",
+              WidgetCopy(live, at: start.addingTimeInterval(50_400)).isRecording
+                  && WidgetCopy(live, at: start.addingTimeInterval(50_401)).state == .staleRecording)
+        live.startedAt = now.addingTimeInterval(60)
+        check("a future start time is not displayed as an elapsed timer", WidgetCopy(live, at: now).state == .recording(nil))
+        check("a legacy recording without a stop target offers recovery, not a dead stop",
+              WidgetCopy(.init(phase: .recording, startedAt: start), at: now).state == .staleRecording)
+        check("a dead channel does not masquerade as an empty or live widget",
+              WidgetCopy(live, at: now, channelAvailable: false).state == .bridgeUnavailable)
+        let failure = WidgetSnapshot(lastStartFailureAt: now)
+        check("start failure is a retry action that expires after 10 minutes",
+              WidgetCopy(failure, at: now.addingTimeInterval(599)).state == .startFailed
+                  && !WidgetCopy(failure, at: now).opensWithoutStarting
+                  && WidgetCopy(failure, at: now.addingTimeInterval(600)).state == .idle
+                  && WidgetCopy.entryDates(for: failure, now: now).contains(now.addingTimeInterval(600)))
+        let blocked = WidgetSnapshot(capability: .init(microphone: .denied), lastStartFailureAt: now)
+        check("mic denial outranks failure and opens Settings guidance without starting",
+              WidgetCopy(blocked, at: now).state == .microphoneOff && WidgetCopy(blocked, at: now).opensWithoutStarting)
+        let partial = try? decoder.decode(WidgetSnapshot.self, from: Data(#"{"phase":"idle","capability":{"startMode":"background"}}"#.utf8))
+        check("partial capability decodes with conservative defaults",
+              partial?.capability?.microphone == .undetermined && partial?.capability?.liveActivities == false)
+        check("the app declares the scheme used by the recording link",
+              source("ios/SleepTracker/Info.plist").contains("<string>sleeptight</string>")
+                  && WidgetBridge.recordingURL.absoluteString == "sleeptight://recording")
     }
 
     // MARK: - 6. The palette is mirrored, and the mirror cannot drift
