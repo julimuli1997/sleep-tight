@@ -36,6 +36,10 @@ struct RecordingView: View {
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    /// The bar's measured room, published by `MainTabView` (`BarClearance`, tested by
+    /// `scripts/verify-bar-clearance.swift`). The card ends this far plus 8 pt above the
+    /// window's bottom edge, so it cannot drift into the bar at any text size.
+    @Environment(\.barClearance) private var barClearance
     @State private var stripeMarch: CGFloat = 0
 
     var body: some View {
@@ -70,63 +74,48 @@ struct RecordingView: View {
                         ], startPoint: .top, endPoint: .bottom)
                     }
 
-                ScrollView {
-                    VStack(spacing: 24) {
-                        VStack(spacing: 16) {
-                            // The moon sits behind two clouds that part when the
-                            // night starts — arrangement B from the proposal.
-                            ZStack {
-                                MoonButton(isRecording: isRecording,
-                                           level: normalizeLevel(sessionManager.currentLevel)) {
-                                    toggleRecording()
-                                }
-                                // Rises slightly as the cloud sinks away from it.
-                                .offset(y: isRecording ? -22 : 0)
-                                .animation(.spring(response: 0.95, dampingFraction: 0.8),
-                                           value: isRecording)
-
-                                MoonClouds()
-                                    .padding(.horizontal, -22)   // bleed to the screen edges
-                            }
-
-                            statusBlock
-
-                            if let issue = startIssue {
-                                startIssueCard(issue)
-                            }
-
-                            if let notice = sessionManager.missedNightNotice {
-                                missedNightCard(notice)
-                            }
+                // Two rows, not one stack: the hero scrolls, the card does not. The pill
+                // bar is a fixed thing at the bottom of the window, so the card's distance
+                // to it must not be a leftover of how tall the rest of the page happens to
+                // be. Inside the stack it was exactly that — measured 15 pt *under* the
+                // capsule on a 402-pt phone, 80 pt under it on an SE and 145 pt above it
+                // on an iPad, from the same code, because `.center` centres a page taller
+                // than its viewport and floats one shorter. As a sibling the card ends
+                // `barClearance + 8` above the window's bottom edge: `barClearance` is the
+                // measured bar plus its 16 pt optical clearance (24 pt at accessibility
+                // sizes), so the gap under the card is 24 pt — and it follows the bar when
+                // its labels scale. Same expression `InsightsView` uses for the same
+                // reason. A sibling also means the scroll view clips at the card's edge:
+                // an inset would let the hero scroll *under* a translucent card.
+                VStack(spacing: 0) {
+                    // `ViewThatFits` is how this asks "does the hero fit?" without
+                    // measuring: a GeometryReader's height is stale on the first layout —
+                    // that is precisely why the page centres with an anchor instead of a
+                    // measured `minHeight`, and why a measured anchor of mine decided from
+                    // a 2-pt transient and never recovered. The first candidate is the hero
+                    // itself, so it wins whenever it fits and the frame around it centres
+                    // it; when it does not, the scrolling candidate wins.
+                    ViewThatFits(in: .vertical) {
+                        heroContent
+                        ScrollView {
+                            heroContent
                         }
-
-                        if isRecording {
-                            meterCard
-                                .transition(.opacity.combined(with: .move(edge: .bottom)))
-                        }
-
-                        analysisSection
+                        // Anchored to the *bottom* so that the part that does not fit is
+                        // cut off the top of the moon's halo and not off the last line of
+                        // text — on an SE the hero is 148 pt taller than the room the card
+                        // leaves it, and centring there sliced "Tap the moon to start" in
+                        // half at the card's edge. At accessibility sizes the moon wins
+                        // instead (it is the tab's only control), which is the rule this
+                        // anchor already carried.
+                        .defaultScrollAnchor(dynamicTypeSize.isAccessibilitySize ? .top : .bottom)
+                        .scrollBounceBehavior(.basedOnSize)
                     }
-                    .padding(.horizontal, 22)
-                    .padding(.top, 8)
-                    .padding(.bottom, 24)
-                    .frame(maxWidth: .infinity)
-                    .animation(.spring(response: 0.4, dampingFraction: 0.85), value: isRecording)
+                    .frame(maxHeight: .infinity, alignment: .center)
+
+                    analysisSection
+                        .padding(.horizontal, 22)
+                        .padding(.bottom, barClearance + 8)
                 }
-                // Centres content that is shorter than the viewport, and — unlike a
-                // GeometryReader plus minHeight and two Spacers — it does so on the
-                // first layout pass. Before, the measured height was taken before
-                // the safe area resolved, so the moon sat off centre until the
-                // first tap forced a re-layout.
-                //
-                // `.center` is only a promise while the content *fits*. From the moment
-                // it is taller than the viewport, "center" means "start in the middle":
-                // at AX5 the page opened on the help text with the moon — the tab's only
-                // control — above the top edge, next to a line that says "Tap the moon to
-                // start". At accessibility sizes the content is always taller than the
-                // viewport, so the first card wins and the moon stays visible.
-                .defaultScrollAnchor(dynamicTypeSize.isAccessibilitySize ? .top : .center)
-                .scrollBounceBehavior(.basedOnSize)
             }
             .navigationTitle("Sleep")
             .navigationBarTitleDisplayMode(.inline)
@@ -155,6 +144,53 @@ struct RecordingView: View {
             .onAppear { sessionManager.refreshMicrophonePermission() }
             .onChange(of: scenePhase) { _, _ in sessionManager.refreshMicrophonePermission() }
         }
+    }
+
+    // MARK: - The hero: the moon, what it is doing, and where it says so
+
+    /// Everything above the analysis card. One definition, used twice: `ViewThatFits`
+    /// measures the plain one to answer "does it fit" and the identical copy inside a
+    /// `ScrollView` is the fallback when it does not.
+    private var heroContent: some View {
+        VStack(spacing: 24) {
+            VStack(spacing: 16) {
+                // The moon sits behind two clouds that part when the night
+                // starts — arrangement B from the proposal.
+                ZStack {
+                    MoonButton(isRecording: isRecording,
+                               level: normalizeLevel(sessionManager.currentLevel)) {
+                        toggleRecording()
+                    }
+                    // Rises slightly as the cloud sinks away from it.
+                    .offset(y: isRecording ? -22 : 0)
+                    .animation(.spring(response: 0.95, dampingFraction: 0.8),
+                               value: isRecording)
+
+                    MoonClouds()
+                        .padding(.horizontal, -22)   // bleed to the screen edges
+                }
+
+                statusBlock
+
+                if let issue = startIssue {
+                    startIssueCard(issue)
+                }
+
+                if let notice = sessionManager.missedNightNotice {
+                    missedNightCard(notice)
+                }
+            }
+
+            if isRecording {
+                meterCard
+                    .transition(.opacity.combined(with: .move(edge: .bottom)))
+            }
+        }
+        .padding(.horizontal, 22)
+        .padding(.top, 8)
+        .padding(.bottom, 24)
+        .frame(maxWidth: .infinity)
+        .animation(.spring(response: 0.4, dampingFraction: 0.85), value: isRecording)
     }
 
     // MARK: - Why the moon did nothing

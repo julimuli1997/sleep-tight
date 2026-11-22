@@ -21,6 +21,14 @@ same time. Read this before starting work; append a line when you stop.
 
 ## Entries
 
+- 2026-11-22 — **dev-jobs (t_bef7ff7d)**. `Views/RecordingView.swift` only: the Sleep page is two rows
+  now — hero (moon/status/meter) in a `ViewThatFits` that centres it while it fits and scrolls it when it
+  does not, and the analysis card as its **sibling**, ending `barClearance + 8` above the window edge.
+  Measured card→capsule gap **24 pt** on iPhone 17 Pro, SE 3 and iPad mini (was −15 / −80.5 / +145: the
+  card sat *under* the pill bar at rest). Do not put the card back into the scroll stack, and do not
+  read the bar's room from the TabView's `safeAreaInset` — a `ScrollView` inside a `NavigationStack`
+  page never receives it (measured: its viewport ends at the device safe area, 840 of 874).
+
 - 2026-11-19 — **dev-jobs (t_f82cf6ee)**. Widget session lane landed on `main` at certified build tip
   `57357a9ae241adf438c63e42dde6826e0a0fe2ed` (0.4.3 build 11, plus this ledger entry). Physical
   WidgetKit press delivery and real microphone audio remain unvalidated.
