@@ -52,9 +52,12 @@ The tile is the app's own composition, reduced to two elements.
   else. `systemMedium` (338 × 155) keeps the moon as the front and puts the number + caption
   beside it as one left-aligned block — a vertical stack in 338 × 155 leaves a dead band
   between the number and the caption (that is what the first render showed, §6).
-- **The whole tile is the button.** One tap target; the intent behind it depends on the
-  state. A widget is 155 pt wide and "a small control next to a decoration" would be a
-  second target for the same tap.
+- **The whole tile is the button — while the tile is idle.** One tap target; the intent behind it
+  is the state's. A widget is 155 pt wide and "a small control next to a decoration" would be a
+  second target for the same tap. **Recording is the exception**, and it is the one the audit
+  called a defect: the card cannot be the stop button, because a mis-tap in the corner then ends
+  the night. There the 44 pt action row is Stop and the open link is its sibling — the frame, the
+  five slots and the allowed state changes are in **`docs/widget-frame.md`**.
 - **No animation, no starfield.** A widget that animates is a battery question; a still sky
   is the honest still version of a moving one.
 - **Wording is shared, not retyped.** `WidgetSnapshot.durationLabel` is asserted equal to
@@ -130,7 +133,7 @@ handover between states, which the app announces anyway.
   drawn in the default mode.
 - **Contrast.** The colours are the app's own, so the ratio is unchanged from the recording
   screen. What does change is the reader's distance — a Home Screen tile is read from across
-  a room, which is why the number is 30 pt (38 pt in medium) rather than the app's 15–17 pt
+  a room, which is why the number is 26 pt (38 pt in medium) rather than the app's 15–17 pt
   body sizes.
 - **No state is colour-only.** The moon's fill and the number's shape both carry the state,
   so a reader who cannot separate cream from gold still has the timer's form and (medium) the

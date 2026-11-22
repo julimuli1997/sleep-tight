@@ -350,8 +350,9 @@ struct VerifyWidgetBridge {
                   && !WidgetCommand.stopSession(UUID()).matchesRecording(id)
                   && !WidgetCommand.stopSession(id).matchesRecording(nil)
                   && !WidgetCommand.stop.matchesRecording(id) && !WidgetCommand.start.matchesRecording(id))
-        check("the live timer needs just one entry and a 15-minute safety refresh",
-              WidgetCopy.entryDates(for: live, now: now) == [now]
+        check("the live timer schedules the stale flip and a 15-minute safety refresh",
+              WidgetCopy.entryDates(for: live, now: now)
+                == [now, now.addingTimeInterval(WidgetCopy.heartbeatLifetime + 1)]
                   && WidgetCopy.nextRefresh(for: live, now: now) == now.addingTimeInterval(900))
         check("stale heartbeat shows a recovery link rather than an active timer",
               WidgetCopy(live, at: now.addingTimeInterval(1801)).state == .staleRecording)

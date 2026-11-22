@@ -27,6 +27,8 @@ struct WidgetCopy {
     static let dash = "—"
     static let openAndStart = "Open & start"
     static let overdueMessage = "Armed night didn't start"
+    static let liveStatus = "Session active"
+    static let staleStatus = "Still recording?"
     static let failureLifetime: TimeInterval = 10 * 60
     static let heartbeatLifetime: TimeInterval = 30 * 60
     static let recordingLifetime: TimeInterval = 14 * 3600
@@ -37,11 +39,14 @@ struct WidgetCopy {
     let score: Int?
     let sessionID: UUID?
     private let date: Date
+    private let started: Date?
     private let calendar: Calendar
 
     init(_ snapshot: WidgetSnapshot, at date: Date, calendar: Calendar = .current, channelAvailable: Bool = true) {
         self.date = date
         self.calendar = calendar
+        started = snapshot.startedAt
+
         age = Self.nightAge(endedAt: snapshot.lastNightEndedAt, at: date, calendar: calendar)
         seconds = age.isRecent ? snapshot.lastNightSeconds : nil
         score = age.isRecent ? snapshot.lastNightScore : nil
@@ -94,8 +99,13 @@ struct WidgetCopy {
                 transitions = [start.addingTimeInterval(1), start.addingTimeInterval(WidgetBridge.armedGrace + 1)]
             }
         case .recording:
-            // Re-read the store before evaluating stale; a future entry would carry an old heartbeat.
-            break
+            // The status word flips to "Still recording?" exactly when the heartbeat ages out.
+            // Scheduling that moment means the flip needs no reload — and the heartbeats that
+            // keep pushing it forward need none either: each `.after(15 min)` refresh re-reads
+            // the store and moves this entry out again while the app is alive.
+            if let beat = snapshot.lastHeartbeatAt, snapshot.sessionID != nil {
+                transitions.append(beat.addingTimeInterval(heartbeatLifetime + 1))
+            }
         case .idle:
             if let midnight = calendar.dateInterval(of: .day, for: now)?.end {
                 transitions.append(midnight.addingTimeInterval(1))
@@ -123,6 +133,42 @@ struct WidgetCopy {
     var isRecording: Bool {
         if case .recording = state { return true }
         return false
+    }
+
+    /// A recording whose heartbeat aged out. It is still drawn as a *running* night: the doubt
+    /// belongs in one word, not in a second composition that appears 30 minutes into the night
+    /// without the user having done anything.
+    var isStaleRecording: Bool { state == .staleRecording }
+
+    /// The night is, or claims to be, running.
+    var nightIsRunning: Bool { isRecording || isStaleRecording }
+
+    /// Both running states are the same card. The only difference is `recordingStatus`.
+    var rendersRecordingFrame: Bool { nightIsRunning }
+
+    var recordingStatus: String { isStaleRecording ? Self.staleStatus : Self.liveStatus }
+
+    /// What the tile counts up from, in every state that has a start. `nil` means "show the
+    /// word `Recording` instead of a timer" — a start in the future is not an elapsed time.
+    var runningStart: Date? {
+        guard let started, started <= date else { return nil }
+        switch state {
+        case .recording, .staleRecording: return started
+        default: return nil
+        }
+    }
+
+    /// The Home Screen's recovery slots: one cause and one short verb phrase that fits the
+    /// value slot. The accessory family keeps `recoveryCopy`'s longer sentence, which is a
+    /// lock-screen line and has more room.
+    var recoverySlots: (cause: String, sentence: String)? {
+        switch state {
+        case .bridgeUnavailable: ("Can't sync", "Reconnect")
+        case .microphoneOff: ("Microphone off", "Turn it on")
+        case .startFailed: ("Couldn't start", "Try again")
+        case .overdue: (Self.overdueMessage, "Open to check")
+        default: nil
+        }
     }
 
     var opensSession: Bool { isRecording || state == .staleRecording }
