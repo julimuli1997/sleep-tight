@@ -475,8 +475,14 @@ struct VerifyWidgetFrame {
     static func theStopIsNotTheWholeCard() {
         let view = source("ios/SleepTrackerWidget/SleepTimeWidgetView.swift")
         let action = source("ios/SleepTrackerWidget/WidgetAction.swift")
+        // The structural claim, not the exact wording: the running face is drawn by
+        // `runningSlots` in the recording branch, and that branch must not sit inside the
+        // card-wide `WidgetAction`. (The starting branch legitimately gained a second arm —
+        // in-place start versus open-the-app — when the background start intent landed.)
+        let recordingBranch = block(in: view, from: "if copy.rendersRecordingFrame {", to: "} else")
         check("the running card is not wrapped in the card-wide control",
-              view.contains("if copy.rendersRecordingFrame {\n            runningSlots(frame)\n        } else {"),
+              recordingBranch.contains("runningSlots(frame)")
+                && !recordingBranch.contains("WidgetAction"),
               "the recording face must not be inside `WidgetAction`")
         check("the stop is a scoped intent on the action row only",
               view.contains("Button(intent: StopRecordingIntent(sessionID: copy.sessionID))")

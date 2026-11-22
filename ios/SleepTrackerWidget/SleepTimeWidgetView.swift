@@ -80,7 +80,7 @@ struct SleepTimeWidgetView: View {
         } else {
             // No in-place start on this phone: the pill says so and the whole card opens the
             // app, which is the one place a night can be started here.
-            WidgetAction(copy: copy, home: true) { startingSlots(frame) }
+            WidgetAction(copy: copy) { startingSlots(frame) }
         }
     }
 
@@ -264,12 +264,17 @@ struct SleepTimeWidgetView: View {
         } else if canStartInPlace {
             // The only control that starts a night, and it never asks for the foreground.
             #if os(iOS)
-            Button(intent: StartWidgetRecordingIntent(armedDeadline: copy.armedDeadline)) { label }
-                .buttonStyle(.plain)
-                .offset(x: frame.action.x, y: frame.action.y)
-                .accessibilityLabel(copy.isArmed
-                    ? "Start recording now without opening Sleep Tight, up to 8 hours"
-                    : "Start recording without opening Sleep Tight, up to 8 hours")
+            if #available(iOS 18, *) {
+                Button(intent: StartWidgetRecordingIntent(armedDeadline: copy.armedDeadline)) { label }
+                    .buttonStyle(.plain)
+                    .offset(x: frame.action.x, y: frame.action.y)
+                    .accessibilityLabel(copy.isArmed
+                        ? "Start recording now without opening Sleep Tight, up to 8 hours"
+                        : "Start recording without opening Sleep Tight, up to 8 hours")
+            } else {
+                pill(frame, spec: spec)
+                    .offset(x: box.x, y: box.y)
+            }
             #else
             pill(frame, spec: spec)
                 .offset(x: box.x, y: box.y)
