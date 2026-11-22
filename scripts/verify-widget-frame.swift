@@ -465,6 +465,17 @@ struct VerifyWidgetFrame {
                 && view.contains("slots(frame, open: false)") && view.contains("slots(frame, open: copy.opensSession)"))
         check("the moon is drawn once, in the shared slot list",
               occurrences(of: "moon(frame)", in: view) == 1 && slots.contains("moon(frame)"))
+
+        // The frame owns geometry; the *theme* owns paint. The pre-merge card picked the
+        // stop pill's ink and fill itself (`nightInk` on `coral`), which is exactly how a
+        // label ends up in its own fill. Every pill on this tile must go through the one
+        // measured call.
+        check("the action pill is painted by the resolver, never by a colour",
+              view.contains("PillResolver.paint(spec.paint, pillEnvironment)")
+                && view.contains(".foregroundStyle(paint.ink)")
+                && !view.contains("WidgetTheme.nightInk")
+                && !view.contains("WidgetTheme.cream.opacity(0.10)"),
+              "the tile must not choose a fill and an ink independently")
     }
 
     // MARK: - 10. Only the pill stops the night

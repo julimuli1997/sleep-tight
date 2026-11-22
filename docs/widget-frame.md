@@ -27,6 +27,10 @@ animate, so the tile visibly tore down and rebuilt:
 | open link | — | 44 × 44 overlay | a new control appears |
 | tap target | whole card = start | **whole card = stop** | a mis-tap ends the night |
 
+> Superseded by `fix/night-start-t_9a6a05b8` + `docs/widget-integration.md`: once starting no
+> longer needs a scene, the pill itself is the start control and the card around it opens the
+> app. The boxes, the sizes and the stop target below are unchanged.
+
 `docs/design/widget/frame/before-small-{idle,recording}.png` and
 `…/before-medium-{idle,recording}.png` are the rendered pair from `2e66ad3`
 (`scripts/render-widget.swift`, no device needed).
@@ -184,9 +188,11 @@ status word flips to `Still recording?` at that entry, so the flip needs no relo
   the shipped behaviour there because a scaling timer in a fixed 45 pt box is its own layout
   question. Nothing in this card makes it worse — the old card also used fixed sizes — and the
   harness pins the sizes so a change is deliberate.
-- **Headless start** — the widget tap still opens the app (`StartRecordingIntent.openAppWhenRun`).
+- ~~**Headless start** — the widget tap still opens the app (`StartRecordingIntent.openAppWhenRun`).
   That is `t_9a6a05b8` / the landed lane `701c92d`, and it is why the idle pill reads
-  `Open & start` rather than `Start recording`: the label states the promise the intent keeps.
+  `Open & start` rather than `Start recording`: the label states the promise the intent keeps.~~
+  Landed: `StartWidgetRecordingIntent` runs with `openAppWhenRun = false`; the pill reads `Start`
+  and starts the night in place. See `docs/widget-integration.md`.
 - **`.accented` / tinted Home Screen rendering** and the accessory families are unchanged here
   (`SleepAccessoryWidgetView` still draws its own `recoveryCopy`, which is right for a lock-screen
   line with more room).

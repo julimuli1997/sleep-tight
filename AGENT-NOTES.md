@@ -21,6 +21,15 @@ same time. Read this before starting work; append a line when you stop.
 
 ## Entries
 
+- 2026-11-23 — **quality-control (t_6be74bbe)**. Merged the three widget lanes on
+  `qa/integration-t_6be74bbe` (theming + frame + headless start) because they rewrite the same
+  tile; the three conflicts and how they were settled are in `docs/widget-integration.md`. The
+  frame's start pill now runs `StartWidgetRecordingIntent` (availability decides in-place start
+  vs `Open app`), every tile pill is painted by `PillResolver`, and `verify-widget-frame.swift`
+  gained a gate that fails if the tile picks a colour itself (104 checks). `check.sh` 14/14,
+  signed simulator + device build 0 warnings, `-widget.probe bounded` green, installed on the
+  iPhone (launch blocked: locked). `main` untouched — no merge go yet.
+
 - 2026-11-23 — **dev-jobs (t_3dda5ac5)**. Adaptive theming per `docs/DESIGN-color-and-contrast.md`:
   new `ios/Shared/ColorTokens.swift` (tokens + `PillResolver` → `PillPaint{fill,ink,border,ratio}`,
   initialiser `fileprivate` to the resolver) and the gate `scripts/verify-pill-contrast.swift`
