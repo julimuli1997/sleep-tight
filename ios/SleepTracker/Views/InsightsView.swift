@@ -58,6 +58,7 @@ struct InsightsContent: View {
     @StateObject private var playback = ClipPlaybackController()
 
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.colorSchemeContrast) private var contrast
     /// The pill bar's measured clearance (see `MainTabView.barInset`), pushed down as an
     /// environment value because this page's `ScrollView` has to pad its own end.
     @Environment(\.barClearance) private var barClearance
@@ -377,7 +378,7 @@ struct InsightsContent: View {
         let band = score.map(SleepScore.band(for:))
         StatusPill(
             text: score.map { "\($0) · \(SleepScore.band(for: $0).verdictWord)" } ?? "— · No score yet",
-            color: band.map(color(for:)) ?? .secondary,
+            role: band.map(PillRole.score) ?? .verdict(.neutral),
             monospacedDigits: true
         )
         .layoutPriority(1)
@@ -391,15 +392,9 @@ struct InsightsContent: View {
     }
 
     /// Verdict colour — the second encoding behind the word, same pattern as the
-    /// hypnogram. Excellent and Good share mint on purpose; absence is secondary,
-    /// because "no data" is not "slept badly".
-    private func color(for band: SleepScore.Band) -> Color {
-        switch band {
-        case .excellent, .good: return Theme.mint
-        case .fair: return Theme.goldInk
-        case .low: return Theme.coral
-        }
-    }
+    /// hypnogram. Excellent and Good share mint on purpose; absence is neutral,
+    /// because "no data" is not "slept badly". The band becomes a *role* (`PillRole.score`),
+    /// so the fill and the ink are one measured pair.
 
     private func chartCard(_ data: NightChartData) -> some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -490,15 +485,22 @@ struct InsightsContent: View {
     }
 
     private func zoomButton(_ title: String, active: Bool, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
+        // Active is a solid brand stop (cream 5.75:1); inactive is the unfilled state.
+        // The two are the same control in two modes, and neither picks its own ink.
+        let paint = PillResolver.paint(active ? .control(.zoomActive) : .chip(.quiet),
+                                       .app(scheme, contrast: contrast))
+        return Button(action: action) {
             Text(title)
                 .font(.caption2.weight(active ? .semibold : .medium))
                 .padding(.horizontal, 10)
                 .padding(.vertical, 5)
-                .background(Capsule().fill(active
-                                           ? AnyShapeStyle(Theme.accent)
-                                           : AnyShapeStyle(Theme.fieldFill(scheme))))
-                .foregroundStyle(active ? .white : .secondary)
+                .background(Capsule().fill(paint.fill))
+                .overlay {
+                    if let border = paint.border {
+                        Capsule().strokeBorder(border, lineWidth: paint.borderWidth)
+                    }
+                }
+                .foregroundStyle(paint.ink)
         }
         .buttonStyle(.plain)
     }
@@ -775,6 +777,10 @@ struct InsightsContent: View {
                 .foregroundStyle(.secondary)
             HStack(spacing: 8) {
                 ForEach(NightSelfReport.allCases, id: \.self) { note in
+                    let paint = PillResolver.paint(
+                        selfReport == note ? .chip(.selected(.gold)) : .chip(.quiet),
+                        .app(scheme, contrast: contrast)
+                    )
                     Button {
                         selfReport = selfReport == note ? nil : note
                         if let id = selected?.id {
@@ -787,11 +793,13 @@ struct InsightsContent: View {
                             .font(.caption2.weight(.medium))
                             .padding(.horizontal, 9)
                             .padding(.vertical, 5)
-                            .background(
-                                Capsule().fill(selfReport == note
-                                               ? Theme.phase(.light).opacity(0.22)
-                                               : Theme.fieldFill(scheme))
-                            )
+                            .background(Capsule().fill(paint.fill))
+                            .overlay {
+                                if let border = paint.border {
+                                    Capsule().strokeBorder(border, lineWidth: paint.borderWidth)
+                                }
+                            }
+                            .foregroundStyle(paint.ink)
                     }
                     .buttonStyle(.plain)
                 }
@@ -828,6 +836,8 @@ struct InsightsContent: View {
                             HStack(spacing: 6) {
                                 ForEach(pairs, id: \.1) { pair in
                                     let event = data.events.first { $0.id == pair.1 }
+                                    let paint = PillResolver.paint(.chip(.finding(.gold)),
+                                                                   .app(scheme, contrast: contrast))
                                     Button {
                                         jump(to: pair.1, in: data)
                                     } label: {
@@ -839,7 +849,13 @@ struct InsightsContent: View {
                                         .lineLimit(1)
                                         .padding(.horizontal, 7)
                                         .padding(.vertical, 4)
-                                        .background(Capsule().fill(Theme.goldInk.opacity(0.16)))
+                                        .background(Capsule().fill(paint.fill))
+                                        .overlay {
+                                            if let border = paint.border {
+                                                Capsule().strokeBorder(border, lineWidth: paint.borderWidth)
+                                            }
+                                        }
+                                        .foregroundStyle(paint.ink)
                                     }
                                     .buttonStyle(.plain)
                                 }

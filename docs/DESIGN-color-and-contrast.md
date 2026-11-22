@@ -501,3 +501,39 @@ matrix used in this document; the Swift port must match it to 2 decimals.
 - Contrast is not the whole of legibility: the 11 pt semibold label is at the small end. Nothing in
   this document enlarges it, because that would change every row's height; if it should grow, it is
   a separate layout decision.
+
+---
+
+## 13. Implementation status (card `t_3dda5ac5`)
+
+Shipped on `feat/theming-t_3dda5ac5`. The gate is `scripts/check.sh contrast`
+(`scripts/verify-pill-contrast.swift`, 96 assertions; every expected number is copied from
+`report.txt`, not recomputed).
+
+| §10 item | Where it landed |
+|---|---|
+| `ios/Shared/ColorTokens.swift` | as planned — primitives, semantic tokens, `PillRole`/`PillPaint`, resolver, OKLCH port |
+| `Theme.swift` | `StatusPill(text:role:)`; `SoftButtonStyle`/`PrimaryButtonStyle` resolve roles; `.opacity(0.45)` deleted |
+| `SleepTimeWidgetView.swift` | Start/Stop/Open by role; `widgetRenderingMode` branch; `.widgetAccentedRenderingMode(.accented)` on the moon |
+| the eight §7.2 sites | all eight, plus four with the same shape (History status circle, analysis header glyph, Sounds play button, live-dot ring) |
+| `scripts/verify-pill-contrast.swift` | the §11 matrix |
+
+Four decisions taken during implementation:
+
+1. **The literals stayed in `Theme.swift` / `WidgetTheme.swift`.** `verify-widget-bridge` gates that
+   mirror by parsing `Color(red:green:blue:)` triples; moving the numbers into a hex-only file would
+   have deleted what that gate reads. Instead `verify-pill-contrast` reads all three files and
+   asserts every `Palette` literal exists in `Theme.swift` at the same 8-bit value — the drift is
+   gated from the other side, which is what D7 is for.
+2. **The Start capsule and the Open link keep their alpha.** Their backdrop is the widget's own
+   fixed gradient, not the app's bloom, so the ratio is bounded rather than sampled: the resolver
+   measures the composite at the lighter stop (10.17:1 / 7.65:1). Painting them opaque would have
+   lightened the capsule over the dark half of the tile — measured 6 % of the tile's pixels — and
+   the default tile had to stay put. Everything in the app is opaque, and that is asserted.
+3. **Borders solve at 4.0:1 under Increase Contrast, not 4.5:1.** §4.4 sets 4.0 and the reference
+   produces 4.10 for gold; §11's "4.5 IC" is the P3 *text* rule. The gate follows §4.4.
+4. **Two chip roles, and a hairline that waits for Increase Contrast.** `.chip(.citation)` is 15 %
+   (History) and `.chip(.finding)` 16 % (Insights) — the app really had two values, and a call site
+   passing `0.16` is a call site choosing a fill again. `.control(.soft)` grows its 3:1 hairline only
+   under Increase Contrast: §5.1 lists a border for it, §7.2 says the soft button is unchanged, and
+   unchanged is the acceptance criterion.

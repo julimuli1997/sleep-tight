@@ -21,6 +21,17 @@ same time. Read this before starting work; append a line when you stop.
 
 ## Entries
 
+- 2026-11-23 — **dev-jobs (t_3dda5ac5)**. Adaptive theming per `docs/DESIGN-color-and-contrast.md`:
+  new `ios/Shared/ColorTokens.swift` (tokens + `PillResolver` → `PillPaint{fill,ink,border,ratio}`,
+  initialiser `fileprivate` to the resolver) and the gate `scripts/verify-pill-contrast.swift`
+  (`scripts/check.sh contrast`, 96 checks; expected numbers come from `docs/design/color/report.txt`,
+  not from a second copy of the formula). Every pill/chip/circle in Views and the widget now takes a
+  **role**, never a colour; `PrimaryButtonStyle`'s `.opacity(0.45)` is gone (disabled = `Surface.field`
+  + `Ink.secondary`). The default widget tile was re-rendered before/after with
+  `scripts/render-widget.swift` and diffed per pixel: ≤1/255, i.e. unchanged.
+  **Do not** give `StatusPill` / the widget's `pill(...)` a `Color` parameter again — that call site
+  choosing both halves is the bug this lane closed.
+
 - 2026-11-22 — **dev-jobs (t_bef7ff7d)**. `Views/RecordingView.swift` only: the Sleep page is two rows
   now — hero (moon/status/meter) in a `ViewThatFits` that centres it while it fits and scrolls it when it
   does not, and the analysis card as its **sibling**, ending `barClearance + 8` above the window edge.
