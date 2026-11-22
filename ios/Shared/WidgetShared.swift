@@ -36,6 +36,7 @@ enum WidgetBridge {
     static let accessoryWidgetKind = "SleepAccessoryWidget"
     static let kinds = [widgetKind, accessoryWidgetKind]
     static let armedGrace: TimeInterval = 2 * 3600
+    static let maximumRecordingSeconds = 8 * 3600
     static let recordingURL = URL(string: "sleeptight://recording")!
     static let sleepURL = URL(string: "sleeptight://sleep")!
 
@@ -73,6 +74,8 @@ struct WidgetSnapshot: Codable, Equatable {
     var capability: WidgetCapability?
     var lastStartFailureAt: Date?
     var lastHeartbeatAt: Date?
+    /// Only present for sessions with a hard deadline (not in-app full nights).
+    var recordingDeadline: Date? = nil
 
     init(
         phase: Phase = .idle,
@@ -121,7 +124,11 @@ struct WidgetCapability: Codable, Equatable {
     var microphone: Microphone = .undetermined
     var liveActivities = false
 
-    init(microphone: Microphone) { self.microphone = microphone }
+    init(microphone: Microphone, startMode: StartMode = .inApp, liveActivities: Bool = false) {
+        self.microphone = microphone
+        self.startMode = startMode
+        self.liveActivities = liveActivities
+    }
 
     private enum CodingKeys: String, CodingKey { case startMode, microphone, liveActivities }
     init(from decoder: Decoder) throws {

@@ -29,7 +29,7 @@ enum DetectorError: LocalizedError {
 
 /// Detects audio events during sleep by monitoring microphone levels.
 @MainActor
-final class AudioEventDetector: NSObject, ObservableObject {
+final class AudioEventDetector: NSObject, ObservableObject, AVAudioRecorderDelegate {
     @Published var isRecording = false
     @Published var currentLevel: Float = -160
     @Published var detectedEventCount = 0
@@ -61,6 +61,7 @@ final class AudioEventDetector: NSObject, ObservableObject {
     private var calibratedGate: Float?
 
     private var recorder: AVAudioRecorder?
+    private var boundedCaptureDidFinish: (() -> Void)?
     private var levelTimer: Timer?
     private var continuousFileURL: URL?
     private var sessionStartTime: Date?
@@ -116,6 +117,14 @@ final class AudioEventDetector: NSObject, ObservableObject {
         try beginCapture()
     }
 
+    /// The background action never requests permission or presents a prompt.
+    func activateAuthorizedRecording() async throws {
+        guard AVAudioApplication.shared.recordPermission == .granted else {
+            throw DetectorError.microphoneDenied
+        }
+        try await AudioSessionController.shared.beginRecording()
+    }
+
     /// Armed, step 1: hold the audio session open with a *paused* recorder.
     /// Nothing is written to the real clip, and no event can fire, because the
     /// level timer is not running yet.
@@ -144,7 +153,9 @@ final class AudioEventDetector: NSObject, ObservableObject {
     /// `captureOpensAt` is the deadline: the room is measured from now until then,
     /// and no event can be created before it, so a quiet evening cannot leak into
     /// the night's findings.
-    func beginCapture(captureOpensAt: Date? = nil) throws {
+    func beginCapture(
+        captureOpensAt: Date? = nil, until deadline: ContinuousClock.Instant? = nil, onFinish: (() -> Void)? = nil
+    ) throws {
         recorder?.stop()
         recorder = nil
         if let placeholderURL {
@@ -160,11 +171,22 @@ final class AudioEventDetector: NSObject, ObservableObject {
         }
         recorder.isMeteringEnabled = true
         // `record()` reports failure through its return value, not by throwing.
-        guard recorder.record() else {
+        let started: Bool
+        if let deadline {
+            recorder.delegate = self
+            let remaining = ContinuousClock.now.duration(to: deadline).components
+            let seconds = Double(remaining.seconds) + Double(remaining.attoseconds) / 1e18
+            // Stop at the audio layer even if the main actor can't run the save timer yet.
+            started = seconds > 0 && recorder.record(forDuration: seconds)
+        } else {
+            started = recorder.record()
+        }
+        guard started else {
             log.error("recorder.record() returned false — session may be held by another app")
             throw DetectorError.recorderFailedToStart
         }
         self.recorder = recorder
+        boundedCaptureDidFinish = onFinish
         self.captureOpensAt = captureOpensAt
         sessionStartTime = Date()
         isRecording = true
@@ -195,9 +217,14 @@ final class AudioEventDetector: NSObject, ObservableObject {
         levelTimer = nil
         recorder?.stop()
         recorder = nil
+        boundedCaptureDidFinish = nil
         if let placeholderURL {
             try? FileManager.default.removeItem(at: placeholderURL)
             self.placeholderURL = nil
+        }
+        if let continuousFileURL {
+            try? FileManager.default.removeItem(at: continuousFileURL)
+            self.continuousFileURL = nil
         }
         captureOpensAt = nil
         isRecording = false
@@ -271,6 +298,7 @@ final class AudioEventDetector: NSObject, ObservableObject {
         levelTimer = nil
         recorder?.stop()
         recorder = nil
+        boundedCaptureDidFinish = nil
         if let eventStart = eventStartTime, let lastSound = lastSoundTime {
             let duration = lastSound.timeIntervalSince(eventStart)
             if economy.keepsEvent(duration: duration) {
@@ -290,11 +318,23 @@ final class AudioEventDetector: NSObject, ObservableObject {
         return closed
     }
 
+    nonisolated func audioRecorderDidFinishRecording(_ recorder: AVAudioRecorder, successfully flag: Bool) {
+        let identity = ObjectIdentifier(recorder)
+        Task { @MainActor [weak self] in
+            guard let self, self.recorder.map(ObjectIdentifier.init) == identity else { return }
+            self.boundedCaptureDidFinish?()
+        }
+    }
+
     private func checkLevel() {
         guard let recorder = recorder else { return }
         // During a call the mic belongs to someone else and averagePower returns
         // garbage; feeding that through the detector logs phantom events.
         guard !AudioSessionController.shared.isInterrupted else { return }
+        if let boundedCaptureDidFinish, !recorder.isRecording {
+            boundedCaptureDidFinish()
+            return
+        }
         recorder.updateMeters()
         let level = recorder.averagePower(forChannel: 0)
         let peak = recorder.peakPower(forChannel: 0)

@@ -42,7 +42,7 @@ struct SleepTimeWidget: Widget {
                 .containerBackground(for: .widget) { WidgetTheme.NightBackground() }
         }
         .configurationDisplayName("Sleep Tight")
-        .description("Open Sleep Tight and start a night, or stop a running session right here.")
+        .description("Start a recording of up to 8 hours on iOS 18 or later, or stop a running session here.")
         .supportedFamilies([.systemSmall, .systemMedium])
         // Keep the interactive region full-bleed. The view insets the artwork, not the button.
         .contentMarginsDisabled()
@@ -55,6 +55,7 @@ struct SleepTrackerWidgetBundle: WidgetBundle {
     var body: some Widget {
         SleepTimeWidget()
         SleepAccessoryWidget()
+        SleepRecordingLiveActivity()
     }
 }
 #endif

@@ -56,12 +56,30 @@ struct SleepTimeWidgetView: View {
         .dynamicTypeSize(...(.accessibility1))
     }
 
+    /// What this phone and this snapshot allow. The tile must not offer a start that would
+    /// have to be faked with a foreground scene (iOS 17, no microphone grant, no Live
+    /// Activities).
+    private var startAvailability: WidgetCopy.StartAvailability {
+        #if os(iOS)
+        if #available(iOS 18, *) { return copy.startAvailability(supportsBackground: true) }
+        #endif
+        return copy.startAvailability(supportsBackground: false)
+    }
+
+    private var canStartInPlace: Bool { startAvailability == .available }
+
     @ViewBuilder
     private func card(_ frame: WidgetFrame.Layout) -> some View {
         if copy.rendersRecordingFrame {
             runningSlots(frame)
+        } else if canStartInPlace {
+            // Everything outside the pill opens the app; the pill itself starts the night in
+            // place, with no scene and no cold launch (`StartWidgetRecordingIntent`).
+            startingSlots(frame)
+                .widgetURL(WidgetBridge.sleepURL)
         } else {
-            // Starting is the whole card: the pill is the affordance, not the hit area.
+            // No in-place start on this phone: the pill says so and the whole card opens the
+            // app, which is the one place a night can be started here.
             WidgetAction(copy: copy, home: true) { startingSlots(frame) }
         }
     }
@@ -208,13 +226,16 @@ struct SleepTimeWidgetView: View {
                 : ActionSpec(role: .stop, paint: .stop, title: "Stop", symbol: "stop.fill")
         }
         if copy.recoverySlots != nil {
-            return copy.opensWithoutStarting
-                ? ActionSpec(role: .stop, paint: .open, title: "Open app", symbol: "arrow.up.forward.app")
-                : ActionSpec(role: .start, paint: .start, title: WidgetCopy.openAndStart, symbol: "mic.fill")
+            // Recovery only ever opens the app: it never promises a start that the Home
+            // Screen cannot honour.
+            return ActionSpec(role: .stop, paint: .open, title: "Open app", symbol: "arrow.up.forward.app")
+        }
+        guard canStartInPlace else {
+            return ActionSpec(role: .start, paint: .open, title: "Open app", symbol: "arrow.up.forward.app")
         }
         return copy.isArmed
             ? ActionSpec(role: .start, paint: .start, title: "Start now", symbol: "mic.fill")
-            : ActionSpec(role: .start, paint: .start, title: WidgetCopy.openAndStart, symbol: "mic.fill")
+            : ActionSpec(role: .start, paint: .start, title: "Start", symbol: "mic.fill")
     }
 
     /// The pill is drawn inside its 44 pt action box; only the running card owns the button,
@@ -240,6 +261,19 @@ struct SleepTimeWidgetView: View {
                     .offset(x: frame.action.x, y: frame.action.y)
                     .accessibilityLabel("Open Sleep Tight to check the current session.")
             }
+        } else if canStartInPlace {
+            // The only control that starts a night, and it never asks for the foreground.
+            #if os(iOS)
+            Button(intent: StartWidgetRecordingIntent(armedDeadline: copy.armedDeadline)) { label }
+                .buttonStyle(.plain)
+                .offset(x: frame.action.x, y: frame.action.y)
+                .accessibilityLabel(copy.isArmed
+                    ? "Start recording now without opening Sleep Tight, up to 8 hours"
+                    : "Start recording without opening Sleep Tight, up to 8 hours")
+            #else
+            pill(frame, spec: spec)
+                .offset(x: box.x, y: box.y)
+            #endif
         } else {
             pill(frame, spec: spec)
                 .offset(x: box.x, y: box.y)

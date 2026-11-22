@@ -1,5 +1,8 @@
 # The Home Screen widget — plan and contract
 
+> **Aktualisierung:** Für den iOS-18+-Start ohne App-UI und den getrennten In-App-Start
+> siehe [widget-recording-plan.md](widget-recording-plan.md). Die Tap-Regeln unten sind historisch.
+
 **Round 1** · branch `feat/widget` · VERSION 0.4.2 (build 10) · written 2026-11-18 by the
 planning session, next to the scaffold it describes.
 

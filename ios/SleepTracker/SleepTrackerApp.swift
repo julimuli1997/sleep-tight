@@ -17,7 +17,7 @@ struct SleepTrackerApp: App {
 
     var body: some Scene {
         WindowGroup {
-            ContentView(sleepRoute: widget.sleepRoute, isOpeningAndStarting: widget.isOpeningAndStarting)
+            ContentView(sleepRoute: widget.sleepRoute)
                 .environmentObject(widget.manager)
                 .onOpenURL { widget.open($0) }
                 .task {
