@@ -4,11 +4,31 @@ import WidgetKit
 struct SleepTimeWidgetView: View {
     @Environment(\.widgetFamily) private var family
     @Environment(\.dynamicTypeSize) private var dynamicType
+    @Environment(\.widgetRenderingMode) private var renderingMode
+    @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.accessibilityDifferentiateWithoutColor) private var differentiate
     let entry: SleepTimeEntry
     var familyOverride: WidgetFamily? = nil
 
     private var isMedium: Bool { (familyOverride ?? family) == .systemMedium }
     private var copy: WidgetCopy { WidgetCopy(entry.snapshot, at: entry.date, channelAvailable: entry.channelAvailable) }
+
+    /// The resolver's inputs. `widgetRenderingMode` is the only place a tinted/clear Home
+    /// Screen reaches this view, and it is the reason both halves of a pill come from one
+    /// call: in `.accented` the system flattens every custom colour, so the role returns no
+    /// custom fill at all (spec §4.5).
+    ///
+    /// `Differentiate Without Colour` is deliberately *not* an input: it changes decoration
+    /// (a ring on the live dot), never a colour, so it belongs in the view where it is drawn.
+    private var pillEnvironment: PillEnvironment {
+        let rendering: PillRendering
+        switch renderingMode {
+        case .accented: rendering = .accented
+        case .vibrant: rendering = .vibrant
+        default: rendering = .full
+        }
+        return .widget(rendering, contrast: contrast)
+    }
 
     var body: some View {
         WidgetAction(copy: copy, home: true) {
@@ -81,7 +101,7 @@ struct SleepTimeWidgetView: View {
     }
 
     private var idleAction: some View {
-        pill(WidgetCopy.openAndStart, symbol: "mic.fill")
+        pill(WidgetCopy.openAndStart, symbol: "mic.fill", role: .start)
     }
 
     private func active(_ start: Date?) -> some View {
@@ -111,7 +131,15 @@ struct SleepTimeWidgetView: View {
 
     private var stateRow: some View {
         HStack(spacing: 4) {
-            Circle().fill(WidgetTheme.coral).frame(width: 6, height: 6).accessibilityHidden(true)
+            // The live dot is a 6 pt P3 indicator on the night; under Differentiate Without
+            // Colour it gains a ring, because here the hue is the *first* encoding.
+            Circle().fill(WidgetTheme.coral).frame(width: 6, height: 6)
+                .overlay {
+                    if differentiate {
+                        Circle().strokeBorder(WidgetTheme.cream, lineWidth: 1).padding(-1)
+                    }
+                }
+                .accessibilityHidden(true)
             Text("Session active")
                 .font(.system(size: 11, weight: .semibold, design: .rounded))
                 .tracking(0.3)
@@ -132,10 +160,14 @@ struct SleepTimeWidgetView: View {
              ?? Text("Open to check"))
     }
 
-    private var stopPill: some View { pill("Stop", symbol: "stop.fill", stop: true) }
+    private var stopPill: some View { pill("Stop", symbol: "stop.fill", role: .stop) }
 
     private var openLink: some View {
-        Link(destination: WidgetBridge.recordingURL) {
+        // Chrome, not a control: `.open` returns no fill and an ink composited over the
+        // widget's own lightest stop, so 7.65:1 is a constant rather than a sample. Under
+        // a tinted Home Screen it becomes the system ink instead.
+        let paint = PillResolver.paint(.open, pillEnvironment)
+        return Link(destination: WidgetBridge.recordingURL) {
             HStack(spacing: 1) {
                 Image(systemName: "arrow.up.forward.app")
                     .font(.system(size: isMedium ? 11 : 13))
@@ -143,7 +175,7 @@ struct SleepTimeWidgetView: View {
                     Text("Open").font(.system(size: 11, weight: .medium, design: .rounded))
                 }
             }
-            .foregroundStyle(WidgetTheme.cream.opacity(0.72))
+            .foregroundStyle(paint.ink)
             .frame(width: 44, height: 44, alignment: isMedium ? .center : .top)
             .padding(.top, isMedium ? 0 : 16)
             .frame(width: 44, height: 44, alignment: .top)
@@ -161,16 +193,30 @@ struct SleepTimeWidgetView: View {
             readout(Text(title), size: isMedium ? 22 : 16)
             meta(Text(detail))
             pill(copy.opensWithoutStarting ? "Open app" : WidgetCopy.openAndStart,
-                 symbol: copy.opensWithoutStarting ? "arrow.up.forward.app" : "mic.fill")
+                 symbol: copy.opensWithoutStarting ? "arrow.up.forward.app" : "mic.fill",
+                 role: copy.opensWithoutStarting ? .open : .start)
         }
     }
 
+    @ViewBuilder
     private func moon(width: CGFloat, height: CGFloat) -> some View {
+        // A tinted Home Screen renders the moon through the system accent instead of a
+        // custom gradient; without this the crescent collapses into the tinted plate. The
+        // modifier is `Image`-only and returns `some View`, so it has to sit between
+        // `resizable()` and the rest of the chain.
+        let base = Image(systemName: "moon.fill").resizable()
+        if #available(iOS 18.0, *) {
+            decorated(base.widgetAccentedRenderingMode(.accented), width: width, height: height)
+        } else {
+            decorated(base, width: width, height: height)
+        }
+    }
+
+    private func decorated<Base: View>(_ base: Base, width: CGFloat, height: CGFloat) -> some View {
         let fill = copy.isRecording ? AnyShapeStyle(WidgetTheme.listeningGradient)
             : copy.isArmed ? AnyShapeStyle(WidgetTheme.gold) : AnyShapeStyle(WidgetTheme.moonGradient)
         let halo = copy.isRecording ? WidgetTheme.coral : copy.isArmed ? WidgetTheme.gold : WidgetTheme.violet
-        return Image(systemName: "moon.fill")
-            .resizable()
+        return base
             .scaledToFit()
             .foregroundStyle(fill)
             .frame(width: width, height: height)
@@ -191,16 +237,27 @@ struct SleepTimeWidgetView: View {
             .lineLimit(1).minimumScaleFactor(0.85)
     }
 
-    private func pill(_ title: String, symbol: String, stop: Bool = false) -> some View {
-        Label(title, systemImage: symbol)
-            .font(.system(size: isMedium || stop ? 13 : 12, weight: .semibold, design: .rounded))
+    /// A pill, by role. The geometry is this view's (the widget's frames are its own
+    /// contract); the colours are not — the resolver returns fill, ink and border together,
+    /// so a label can never be painted in its own fill (spec §5.1, D1).
+    private func pill(_ title: String, symbol: String, role: PillRole) -> some View {
+        let paint = PillResolver.paint(role, pillEnvironment)
+        let isStop = role == .stop
+        return Label(title, systemImage: symbol)
+            .font(.system(size: isMedium || isStop ? 13 : 12, weight: .semibold, design: .rounded))
             .lineLimit(1)
             .minimumScaleFactor(0.8)
             .padding(.horizontal, 8)
-            .frame(width: stop ? (isMedium ? 70 : 104) : (isMedium ? 132 : 115),
-                   height: stop ? (isMedium ? 44 : 36) : (isMedium ? 28 : 24))
-            .foregroundStyle(stop ? WidgetTheme.nightInk : WidgetTheme.cream)
-            .background(stop ? WidgetTheme.coral : WidgetTheme.cream.opacity(0.10), in: Capsule())
-            .overlay { if !stop { Capsule().strokeBorder(WidgetTheme.cream.opacity(0.22)) } }
+            .frame(width: isStop ? (isMedium ? 70 : 104) : (isMedium ? 132 : 115),
+                   height: isStop ? (isMedium ? 44 : 36) : (isMedium ? 28 : 24))
+            .foregroundStyle(paint.ink)
+            .background {
+                if paint.fillRGB != nil { Capsule().fill(paint.fill) }
+            }
+            .overlay {
+                if let border = paint.border {
+                    Capsule().strokeBorder(border, lineWidth: paint.borderWidth)
+                }
+            }
     }
 }

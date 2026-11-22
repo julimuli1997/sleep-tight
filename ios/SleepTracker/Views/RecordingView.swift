@@ -4,6 +4,8 @@ import UIKit
 struct RecordingView: View {
     @EnvironmentObject var sessionManager: SleepSessionManager
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.colorSchemeContrast) private var contrast
     /// Observed so the armed screen can say what happens to a sound that is playing —
     /// "will this wreck my recording?" is answered on the screen that arms the night.
     @ObservedObject private var sounds = SoundPlayer.shared
@@ -206,11 +208,14 @@ struct RecordingView: View {
     }
 
     private func startIssueCard(_ message: String) -> some View {
-        VStack(spacing: 10) {
+        // Coral @ 12 % was a fill with coral text on it: 3.67:1 at 13 pt. The note role
+        // returns the same tint and an ink solved on it (4.60:1).
+        let paint = PillResolver.paint(.note(.alert), .app(scheme, contrast: contrast))
+        return VStack(spacing: 10) {
             Label(message, systemImage: "mic.slash.fill")
                 .font(.footnote)
                 .multilineTextAlignment(.center)
-                .foregroundStyle(Theme.coral)
+                .foregroundStyle(paint.ink)
             if sessionManager.microphoneDenied {
                 Button("Open Settings") { openSystemSettings() }
                     .buttonStyle(SoftButtonStyle())
@@ -218,7 +223,7 @@ struct RecordingView: View {
         }
         .padding(14)
         .frame(maxWidth: .infinity)
-        .background(Theme.coral.opacity(0.12), in: RoundedRectangle(cornerRadius: Theme.tileRadius, style: .continuous))
+        .background(paint.fill, in: RoundedRectangle(cornerRadius: Theme.tileRadius, style: .continuous))
         .transition(.opacity)
     }
 
@@ -531,11 +536,12 @@ struct RecordingView: View {
         pillBelowMeta: Bool
     ) -> some View {
         HStack(spacing: 12) {
+            let iconPaint = PillResolver.paint(.control(.icon(.brand)), .app(scheme, contrast: contrast))
             ZStack {
-                Circle().fill(Theme.indigo.opacity(0.12)).frame(width: 40, height: 40)
+                Circle().fill(iconPaint.fill).frame(width: 40, height: 40)
                 Image(systemName: hasAnalysis ? "sparkles" : "text.bubble")
                     .font(.system(size: 19))
-                    .foregroundStyle(Theme.indigo)
+                    .foregroundStyle(iconPaint.ink)
             }
 
             VStack(alignment: .leading, spacing: 2) {
@@ -583,7 +589,7 @@ struct RecordingView: View {
         let band = score.map(SleepScore.band(for:))
         StatusPill(
             text: score.map { "\($0) · \(SleepScore.band(for: $0).verdictWord)" } ?? "— · No score yet",
-            color: band.map(color(for:)) ?? .secondary,
+            role: band.map(PillRole.score) ?? .verdict(.neutral),
             monospacedDigits: true
         )
         .layoutPriority(1)
@@ -597,15 +603,9 @@ struct RecordingView: View {
     }
 
     /// Verdict colour — the second encoding behind the word, same pattern as the
-    /// hypnogram. Excellent and Good share mint on purpose; absence is secondary,
-    /// because "no data" is not "slept badly".
-    private func color(for band: SleepScore.Band) -> Color {
-        switch band {
-        case .excellent, .good: return Theme.mint
-        case .fair: return Theme.goldInk
-        case .low: return Theme.coral
-        }
-    }
+    /// hypnogram. Excellent and Good share mint on purpose; absence is neutral, because
+    /// "no data" is not "slept badly". The mapping lives on `PillRole.score` so this view
+    /// never chooses a colour.
 
     /// Re-resolves when the card's night changes *or* when it gains/loses its analysis,
     /// so a night analysed while the card is on screen is not stuck on the "no score"

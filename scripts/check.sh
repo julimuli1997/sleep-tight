@@ -156,6 +156,15 @@ run widget-bridge \
     ios/SleepTracker/Services/SleepScore.swift \
     ios/SleepTracker/Services/AudioFeatures.swift
 
+# A pill receives a *role*, never a colour: `PillResolver` returns fill, ink and border from
+# one measured call, so a label cannot be painted in its own fill. This walks every
+# appearance × Increase Contrast × rendering mode × role × custom hue and fails below the
+# WCAG target. The expected numbers are the ones `docs/design/color/report.txt` prints — an
+# independent implementation — not a second copy of the formula.
+run contrast \
+    scripts/verify-pill-contrast.swift \
+    ios/Shared/ColorTokens.swift
+
 # The stale-copy guard in `doctor` is shell, so it cannot have a swiftc harness: a
 # glob that misses "SleepTracker 2.xcodeproj" (or one that starts matching the real
 # project) would keep every harness above green while the next build failure was

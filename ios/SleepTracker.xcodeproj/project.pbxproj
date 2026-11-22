@@ -24,6 +24,7 @@
 		1CE71467DBEEF13F0A97EC58 /* AudioClipStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 25FBE736681AC8BAFF25B66E /* AudioClipStore.swift */; };
 		284D4610246A521798104C4C /* AppPaths.swift in Sources */ = {isa = PBXBuildFile; fileRef = EA1D64971ED5ABAA4EE47D32 /* AppPaths.swift */; };
 		2B663E999332E16F359177CB /* SoundsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D7CD76956E7DC9E09CF1091C /* SoundsView.swift */; };
+		3035E6D460591AA2896E9C96 /* ColorTokens.swift in Sources */ = {isa = PBXBuildFile; fileRef = F28F6DC2DD5FF6D8CC2D9005 /* ColorTokens.swift */; };
 		37207C3B2EC2D0D2A5E774FF /* PageEndProbe.swift in Sources */ = {isa = PBXBuildFile; fileRef = 76CDBBA2F405E35BD031E771 /* PageEndProbe.swift */; };
 		37B7EEDF3324A2AE785BBDED /* WidgetProbe.swift in Sources */ = {isa = PBXBuildFile; fileRef = D365E6421C36CB9A5399631C /* WidgetProbe.swift */; };
 		3FEE04E7CB973D9B7A1B959C /* AppVersion.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0EEA54993D961B7C39D29CC6 /* AppVersion.swift */; };
@@ -86,6 +87,7 @@
 		E7DF1DC3D06B04D126A7F88E /* PayloadBuilder.swift in Sources */ = {isa = PBXBuildFile; fileRef = 19834CF8D029E8BA699262E7 /* PayloadBuilder.swift */; };
 		E8542D8612307376D0149586 /* SleepScore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 321DFF6702AA2BC7924B04A9 /* SleepScore.swift */; };
 		E8D122BFB9B2146E6975A0B2 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 09D57EB69FD9B0EA326AA387 /* SettingsView.swift */; };
+		E9C5A2E1D75FF3555DC553D9 /* ColorTokens.swift in Sources */ = {isa = PBXBuildFile; fileRef = F28F6DC2DD5FF6D8CC2D9005 /* ColorTokens.swift */; };
 		EDCC5CB55FCEA3DDBF9E0E70 /* SoundLibrary.swift in Sources */ = {isa = PBXBuildFile; fileRef = EA56E23C8658E0C8BB2036EB /* SoundLibrary.swift */; };
 		F1E70B8BAA0DDB8BC3A18657 /* WidgetTheme.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0854275752CAFE7170CE7F78 /* WidgetTheme.swift */; };
 		FA42F9254AC1EDB8F0C645EE /* SleepTimeWidgetView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6828A31ACA1035F6D620A619 /* SleepTimeWidgetView.swift */; };
@@ -192,6 +194,7 @@
 		E72AE1710F68C64FDAC0A42F /* SleepAccessoryWidgetView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SleepAccessoryWidgetView.swift; sourceTree = "<group>"; };
 		EA1D64971ED5ABAA4EE47D32 /* AppPaths.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppPaths.swift; sourceTree = "<group>"; };
 		EA56E23C8658E0C8BB2036EB /* SoundLibrary.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SoundLibrary.swift; sourceTree = "<group>"; };
+		F28F6DC2DD5FF6D8CC2D9005 /* ColorTokens.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ColorTokens.swift; sourceTree = "<group>"; };
 		F3F8401191FA365EA9DCC98E /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
 		F85380E835B952CA3349A9AE /* SoundPlayer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SoundPlayer.swift; sourceTree = "<group>"; };
 		F902A2093B468E4895432DA7 /* AlarmController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AlarmController.swift; sourceTree = "<group>"; };
@@ -352,6 +355,7 @@
 		FAF81DB2269F79D6A0BFEF91 /* Shared */ = {
 			isa = PBXGroup;
 			children = (
+				F28F6DC2DD5FF6D8CC2D9005 /* ColorTokens.swift */,
 				22BF38702C62DAEDA1BD0A58 /* WidgetCopy.swift */,
 				43464F45BF0B0F2E82604325 /* WidgetIntents.swift */,
 				3BF23A2DA45F09AE67FAF118 /* WidgetShared.swift */,
@@ -476,6 +480,7 @@
 				93F302787808289E6FEF5ECA /* ClipPlaybackController.swift in Sources */,
 				6C11B72445A0973AED748B35 /* ClipPlayer.swift in Sources */,
 				904352C521369835C602C99D /* ClipPlayerView.swift in Sources */,
+				3035E6D460591AA2896E9C96 /* ColorTokens.swift in Sources */,
 				622241FCF7F3DCC03C0E257B /* ContentView.swift in Sources */,
 				0C640354A16C8C353CC37394 /* EventEconomy.swift in Sources */,
 				E567B38F76E03D8539FB6D93 /* HealthSleepStages.swift in Sources */,
@@ -529,6 +534,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				E9C5A2E1D75FF3555DC553D9 /* ColorTokens.swift in Sources */,
 				7BD19315D89BF71A9CF35738 /* SleepAccessoryWidget.swift in Sources */,
 				A4F09FD7C474051251DC9665 /* SleepAccessoryWidgetView.swift in Sources */,
 				CBAA9372819880F1B392E4A7 /* SleepScore.swift in Sources */,
