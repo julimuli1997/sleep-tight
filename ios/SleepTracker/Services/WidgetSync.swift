@@ -26,6 +26,12 @@ final class WidgetSync: ObservableObject {
     /// The last snapshot written. A `@Published` storm (level, motion, event count) must
     /// not turn into a file write plus a timeline reload on every metering tick.
     private var lastPublished: WidgetSnapshot?
+    /// The last snapshot each family was asked to redraw for. A write and a reload are not the
+    /// same event: see `WidgetPublish`.
+    private var drawn: [WidgetSurface: WidgetSnapshot] = [:]
+    /// One publish per burst. A stop sets `state`, inserts into `savedSessions` and enriches
+    /// within a second of each other; three sinks, three hops, and the tile blinked three times.
+    private var pendingPublish: Task<Void, Never>?
     private struct ScoreMemo {
         let sessionID: UUID
         let note: NightSelfReport?
@@ -44,7 +50,7 @@ final class WidgetSync: ObservableObject {
 
         manager.$state
             .sink { [weak self] _ in
-                Task { @MainActor in self?.publish() }
+                Task { @MainActor in self?.publishSoon() }
             }
             .store(in: &cancellables)
         // A finished night changes the number under the moon; a new session changes the
@@ -53,21 +59,34 @@ final class WidgetSync: ObservableObject {
             .sink { [weak self] _ in
                 Task { @MainActor in
                     self?.scoreMemo = nil
-                    self?.publish()
+                    self?.publishSoon()
                 }
             }
             .store(in: &cancellables)
         manager.$currentSession
             .sink { [weak self] _ in
-                Task { @MainActor in self?.publish() }
+                Task { @MainActor in self?.publishSoon() }
             }
             .store(in: &cancellables)
 
         NotificationCenter.default.publisher(for: .insightsMorningNoteChanged)
             .sink { [weak self] _ in
-                Task { @MainActor in self?.republish() }
+                Task { @MainActor in
+                    // A morning note can change the score the accessory draws. `publish()` is
+                    // gated per family, so this cannot repaint the Home Screen for a number it
+                    // does not show — `republish()`, which forgets what was drawn, would.
+                    self?.publishSoon()
+                }
             }
             .store(in: &cancellables)
+
+        // What the tile is showing right now is what the store says. Seeding this means a cold
+        // launch with nothing new does not rewrite the snapshot and redraw the tile for no
+        // reason — the write was already there from the process that produced the picture.
+        if lastPublished == nil, let stored = WidgetStore.load() {
+            lastPublished = stored
+            for surface in WidgetSurface.allCases { drawn[surface] = stored }
+        }
 
         observeCommands()
         // A press while the app was not running is still sitting in the container.
@@ -85,7 +104,9 @@ final class WidgetSync: ObservableObject {
         attach()
         lastStartFailureAt = nil
         manager.refreshMicrophonePermission()
-        if !drainCommands() { republish() }
+        // Change-gated on purpose: `republish()` here redrew both families on every
+        // foreground, including the ones where nothing had happened since the last draw.
+        if !drainCommands() { publish() }
     }
 
     /// A foreground intent calls the recorder directly; it never queues a start for later.
@@ -166,7 +187,7 @@ final class WidgetSync: ObservableObject {
         if snapshot.phase != .recording { heartbeat = nil }
         snapshot.lastStartFailureAt = lastStartFailureAt
 
-        if let last = manager.savedSessions.first(where: { $0.endedAt != nil }), let ended = last.endedAt {
+        if let last = recentNight, let ended = last.endedAt {
             snapshot.lastNightSeconds = max(0, Int(ended.timeIntervalSince(last.startedAt)))
             snapshot.lastNightEndedAt = ended
             let note = MorningNoteStore.note(for: last.id)
@@ -188,9 +209,40 @@ final class WidgetSync: ObservableObject {
             return
         }
         lastPublished = snapshot
-        for kind in WidgetBridge.kinds {
-            WidgetCenter.shared.reloadTimelines(ofKind: kind)
+        // A write is not a redraw. Only the family whose picture changed is asked to redraw,
+        // so a heartbeat (which draws nothing) and a score (which the Home Screen does not
+        // draw) no longer cost a full tile redraw.
+        for surface in WidgetSurface.allCases {
+            guard WidgetPublish.requiresReload(previous: drawn[surface], next: snapshot, on: surface) else { continue }
+            drawn[surface] = snapshot
+            WidgetCenter.shared.reloadTimelines(ofKind: surface.kind)
         }
+    }
+
+    /// Collects a burst of `@Published` changes into one publish.
+    ///
+    /// One stop touches three of them within a second — `state` goes idle, the night lands in
+    /// `savedSessions`, the on-device analysis enriches it — and each publish is a store write
+    /// plus a reload, so the tile was redrawn up to three times for one night. 120 ms swallows
+    /// a synchronous burst and is invisible next to the tap that caused it.
+    private func publishSoon() {
+        pendingPublish?.cancel()
+        pendingPublish = Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(120))
+            guard !Task.isCancelled else { return }
+            self.publish()
+        }
+    }
+
+    /// The newest finished night.
+    ///
+    /// `finishedSession` covers the gap between `stopSession()` stamping `endedAt` and the async
+    /// save inserting the *same* night into `savedSessions`. Without it the first idle snapshot
+    /// carried the previous night's duration and the tile corrected itself a second later — two
+    /// redraws of one stop, with a wrong number in between.
+    private var recentNight: SleepSession? {
+        if let pending = manager.finishedSession { return pending }
+        return manager.savedSessions.first(where: { $0.endedAt != nil })
     }
 
     // MARK: - Commands
@@ -203,6 +255,8 @@ final class WidgetSync: ObservableObject {
     /// than restoring a captured copy that may already have been stale when it was read.
     func republish() {
         lastPublished = nil
+        drawn.removeAll()
+        pendingPublish?.cancel()
         scoreMemo = nil
         publish()
     }

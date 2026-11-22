@@ -1,8 +1,27 @@
 import SwiftUI
 import WidgetKit
 
+/// One tile, one frame, five slots.
+///
+/// `idle` and `recording` used to be two independent compositions: starting a night removed the
+/// crescent on `systemSmall`, changed the value from 28 to 30 pt, grew the pill from 24 to 36 pt,
+/// turned it solid coral and added a 44 pt overlay in the corner. Six things moved at once, and
+/// because a widget cannot animate, the tile visibly tore itself down and rebuilt on every start.
+///
+/// Both faces now draw into `WidgetFrame`'s boxes. A state change swaps content inside a box:
+///
+/// | Slot | idle | recording |
+/// |---|---|---|
+/// | ① moon | cream→gold gradient | coral "listening" gradient |
+/// | ② status | date word | coral dot + `Session active` |
+/// | ③ value | last night's duration | the live timer, same type size |
+/// | ④ action | `Open & start` / `Start now` | `Stop` |
+/// | ⑤ open | — | 44 pt link |
+///
+/// Nothing else may differ — see `docs/widget-frame.md` and `scripts/verify-widget-frame.swift`.
 struct SleepTimeWidgetView: View {
     @Environment(\.widgetFamily) private var family
+    @Environment(\.redactionReasons) private var redactionReasons
     @Environment(\.dynamicTypeSize) private var dynamicType
     let entry: SleepTimeEntry
     var familyOverride: WidgetFamily? = nil
@@ -11,130 +30,236 @@ struct SleepTimeWidgetView: View {
     private var copy: WidgetCopy { WidgetCopy(entry.snapshot, at: entry.date, channelAvailable: entry.channelAvailable) }
 
     var body: some View {
-        WidgetAction(copy: copy, home: true) {
-            Group {
-                switch copy.state {
-                case .recording(let start): active(start)
-                default:
-                    if let recovery = copy.recoveryCopy { recoveryView(title: recovery.title, detail: recovery.detail) }
-                    else { idle }
-                }
-            }
-            .padding(16)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-        }
-        // A sibling above the primary control; never nest a Link inside a Button.
-        .overlay(alignment: isMedium ? .bottomTrailing : .topTrailing) {
-            if copy.opensSession { openLink }
+        GeometryReader { proxy in
+            card(WidgetFrame.layout(family: isMedium ? .medium : .small, size: proxy.size))
         }
         .dynamicTypeSize(...(.accessibility1))
     }
 
-    private var idle: some View {
-        Group {
-            if isMedium {
-                HStack(spacing: 20) {
-                    moon(width: 74, height: 72)
-                    VStack(alignment: .leading, spacing: 2) {
-                        meta(idleHeader)
-                        idleValue(size: 38)
-                        if copy.isArmed { meta(Text("Tap to start now")) }
-                        else {
-                            idleAction
-                            if copy.age.isFresh { meta(Text("Opens Sleep Tight and starts listening")) }
-                        }
-                    }
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-            } else {
-                VStack(spacing: 3) {
-                    moon(width: 46, height: 44)
-                    idleValue(size: 28)
-                    if !copy.isArmed {
-                        idleAction
-                        if copy.age.isFresh { meta(Text("Opens Sleep Tight")) }
-                    }
-                }
-            }
-        }
-    }
-
-    private var idleHeader: Text {
-        switch copy.state {
-        case .armed(let start): Text("Armed for \(start, style: .time)")
-        case .waiting: Text("Waiting to start")
-        default: Text(copy.age.dateWord ?? "No night yet")
-        }
-    }
-
     @ViewBuilder
-    private func idleValue(size: CGFloat) -> some View {
-        if let duration = isMedium ? copy.duration : copy.wordlessDuration {
-            readout(Text(duration), size: size).privacySensitive()
-        } else if case .armed(let start) = copy.state, !isMedium {
-            readout(Text("Starts \(start, style: .time)"), size: 18)
-        } else if copy.state == .idle && !isMedium && copy.age == .none {
-            readout(Text("No night yet"), size: 20)
+    private func card(_ frame: WidgetFrame.Layout) -> some View {
+        if copy.rendersRecordingFrame {
+            runningSlots(frame)
         } else {
-            readout(Text(WidgetCopy.dash), size: size)
+            // Starting is the whole card: the pill is the affordance, not the hit area.
+            WidgetAction(copy: copy, home: true) { startingSlots(frame) }
         }
     }
 
-    private var idleAction: some View {
-        pill(WidgetCopy.openAndStart, symbol: "mic.fill")
-    }
+    // MARK: - Faces
 
-    private func active(_ start: Date?) -> some View {
-        Group {
-            if isMedium {
-                HStack(spacing: 16) {
-                    moon(width: 60, height: 58)
-                    VStack(alignment: .leading, spacing: 3) {
-                        stateRow
-                        activeTime(start)
-                        if !dynamicType.isAccessibilitySize { activeDetail(start) }
-                    }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                    stopPill.frame(maxHeight: .infinity, alignment: .top)
-                }
-            } else {
-                VStack(spacing: 4) {
-                    stateRow.frame(maxWidth: .infinity, alignment: .leading)
-                    activeTime(start)
-                    activeDetail(start)
-                    stopPill.padding(.top, 5)
-                    Spacer(minLength: 0)
-                }
-            }
+    /// The same five boxes in both faces — this is the whole point of the file.
+    private func slots(_ frame: WidgetFrame.Layout, open: Bool) -> some View {
+        ZStack(alignment: .topLeading) {
+            moon(frame)
+            status(frame)
+            value(frame)
+            action(frame)
+            caption(frame)
+            if open { openLink(frame) }
         }
+        .frame(width: frame.size.width, height: frame.size.height, alignment: .topLeading)
     }
 
-    private var stateRow: some View {
+    private func startingSlots(_ frame: WidgetFrame.Layout) -> some View {
+        slots(frame, open: false)
+    }
+
+    private func runningSlots(_ frame: WidgetFrame.Layout) -> some View {
+        slots(frame, open: copy.opensSession)
+    }
+
+    // MARK: - ① Moon
+
+    /// The crescent keeps its box, anchor and halo radius in every state; only its gradient
+    /// changes. Recovery is the one face that dims it — a dead end, not a night.
+    private func moon(_ frame: WidgetFrame.Layout) -> some View {
+        let box = frame.moon
+        let recovery = copy.recoverySlots != nil && !copy.nightIsRunning
+        let fill: AnyShapeStyle = copy.nightIsRunning ? AnyShapeStyle(WidgetTheme.listeningGradient)
+            : copy.isArmed ? AnyShapeStyle(WidgetTheme.gold) : AnyShapeStyle(WidgetTheme.moonGradient)
+        let halo = copy.nightIsRunning ? WidgetTheme.coral : copy.isArmed ? WidgetTheme.gold : WidgetTheme.violet
+        return Image(systemName: "moon.fill")
+            .resizable()
+            .scaledToFit()
+            .foregroundStyle(fill)
+            .frame(width: box.width, height: box.height)
+            .shadow(color: halo.opacity(recovery ? 0 : 0.45), radius: box.height * 0.18, y: 4)
+            .opacity(recovery ? 0.55 : 1)
+            .unredacted()
+            .accessibilityHidden(true)
+            .offset(x: box.x, y: box.y)
+    }
+
+    // MARK: - ② Status
+
+    private func status(_ frame: WidgetFrame.Layout) -> some View {
         HStack(spacing: 4) {
-            Circle().fill(WidgetTheme.coral).frame(width: 6, height: 6).accessibilityHidden(true)
-            Text("Session active")
-                .font(.system(size: 11, weight: .semibold, design: .rounded))
+            // The dot says "live". A stale recording is a question, not a statement.
+            if copy.nightIsRunning && !copy.isStaleRecording {
+                Circle()
+                    .fill(WidgetTheme.coral)
+                    .frame(width: 6, height: 6)
+                    .accessibilityHidden(true)
+            }
+            heading()
+                .font(.system(size: frame.type.status, weight: .semibold, design: .rounded))
                 .tracking(0.3)
                 .foregroundStyle(WidgetTheme.cream.opacity(0.92))
                 .lineLimit(1)
+                .minimumScaleFactor(0.85)
         }
-        .frame(height: 15)
+        .frame(width: frame.status.width, height: frame.status.height, alignment: .leading)
+        .offset(x: frame.status.x, y: frame.status.y)
     }
 
-    private func activeTime(_ start: Date?) -> some View {
-        readout(start.map { Text($0, style: .timer) } ?? Text("Recording"),
-                size: start == nil ? (isMedium ? 22 : 20) : (isMedium ? 32 : 30))
-            .frame(height: isMedium ? 38 : 35)
+    private func heading() -> Text {
+        switch copy.state {
+        case .armed(let start), .waiting(let start):
+            return Text(isMedium ? "Armed for \(start, style: .time)" : "Armed · \(start, style: .time)")
+        case .recording, .staleRecording:
+            return Text(copy.recordingStatus)
+        default:
+            break
+        }
+        if let recovery = copy.recoverySlots { return Text(recovery.cause) }
+        switch copy.age {
+        case .none: return Text("No night yet")
+        case .today, .yesterday: return Text(isMedium ? copy.age.dateWord ?? "Last night" : "Last night")
+        case .aged, .expired: return Text(copy.age.dateWord ?? "No night yet")
+        }
     }
 
-    private func activeDetail(_ start: Date?) -> some View {
-        meta(start.map { isMedium ? Text("Sleep session · since \($0, style: .time)") : Text("since \($0, style: .time)") }
-             ?? Text("Open to check"))
+    // MARK: - ③ Value
+
+    /// The slot never changes type size between idle and recording: `7h 13m` and the live timer
+    /// are the same readout at the same weight, which is what keeps the tile's middle still when
+    /// the night starts.
+    private func value(_ frame: WidgetFrame.Layout) -> some View {
+        readout(valueText(), size: valueSize(frame))
+            .privacySensitive()
+            .frame(width: frame.value.width, height: frame.value.height, alignment: .leading)
+            .offset(x: frame.value.x, y: frame.value.y)
     }
 
-    private var stopPill: some View { pill("Stop", symbol: "stop.fill", stop: true) }
+    private func valueText() -> Text {
+        if copy.nightIsRunning {
+            guard let start = copy.runningStart else { return Text("Recording") }
+            return Text(start, style: .timer)
+        }
+        if let recovery = copy.recoverySlots { return Text(recovery.sentence) }
+        if copy.isArmed { return Text(copy.duration ?? WidgetCopy.dash) }
+        return Text((isMedium ? copy.duration : copy.wordlessDuration) ?? WidgetCopy.dash)
+    }
 
-    private var openLink: some View {
+    private func valueSize(_ frame: WidgetFrame.Layout) -> CGFloat {
+        if copy.nightIsRunning { return copy.runningStart == nil ? frame.type.noStart : frame.type.value }
+        return copy.recoverySlots == nil ? frame.type.value : frame.type.sentence
+    }
+
+    // MARK: - ④ Action
+
+    private struct ActionSpec {
+        let role: WidgetFrame.PillRole
+        let title: String
+        let symbol: String
+        let solid: Bool
+    }
+
+    private var actionSpec: ActionSpec {
+        if copy.nightIsRunning {
+            return copy.sessionID == nil
+                // A legacy snapshot without an id cannot scope a stop; the link is the way out.
+                ? ActionSpec(role: .stop, title: "Open app", symbol: "arrow.up.forward.app", solid: false)
+                : ActionSpec(role: .stop, title: "Stop", symbol: "stop.fill", solid: true)
+        }
+        if copy.recoverySlots != nil {
+            return copy.opensWithoutStarting
+                ? ActionSpec(role: .stop, title: "Open app", symbol: "arrow.up.forward.app", solid: false)
+                : ActionSpec(role: .start, title: WidgetCopy.openAndStart, symbol: "mic.fill", solid: false)
+        }
+        return copy.isArmed
+            ? ActionSpec(role: .start, title: "Start now", symbol: "mic.fill", solid: false)
+            : ActionSpec(role: .start, title: WidgetCopy.openAndStart, symbol: "mic.fill", solid: false)
+    }
+
+    /// The pill is drawn inside its 44 pt action box; only the running card owns the button,
+    /// because only it has something to stop. On the starting card this is an affordance inside
+    /// `WidgetAction`, whose whole surface is the control.
+    @ViewBuilder
+    private func action(_ frame: WidgetFrame.Layout) -> some View {
+        let spec = actionSpec
+        let box = frame.pill(spec.role)
+        let label = pill(frame, spec: spec)
+            .offset(x: box.x - frame.action.x, y: box.y - frame.action.y)
+            .frame(width: frame.action.width, height: frame.action.height, alignment: .topLeading)
+            .contentShape(Rectangle())
+        if copy.nightIsRunning {
+            if copy.sessionID != nil {
+                Button(intent: StopRecordingIntent(sessionID: copy.sessionID)) { label }
+                    .buttonStyle(.plain)
+                    .offset(x: frame.action.x, y: frame.action.y)
+                    .accessibilityLabel(copy.accessibilityLabel(home: true, redacted: !redactionReasons.isEmpty))
+            } else {
+                Link(destination: WidgetBridge.recordingURL) { label }
+                    .buttonStyle(.plain)
+                    .offset(x: frame.action.x, y: frame.action.y)
+                    .accessibilityLabel("Open Sleep Tight to check the current session.")
+            }
+        } else {
+            pill(frame, spec: spec)
+                .offset(x: box.x, y: box.y)
+        }
+    }
+
+    private func pill(_ frame: WidgetFrame.Layout, spec: ActionSpec) -> some View {
+        let box = frame.pill(spec.role)
+        return Label(spec.title, systemImage: spec.symbol)
+            .font(.system(size: frame.type.pill, weight: .semibold, design: .rounded))
+            .lineLimit(1)
+            .minimumScaleFactor(0.8)
+            .padding(.horizontal, 8)
+            .frame(width: box.width, height: box.height)
+            .foregroundStyle(spec.solid ? WidgetTheme.nightInk : WidgetTheme.cream)
+            .background(spec.solid ? WidgetTheme.coral : WidgetTheme.cream.opacity(0.10), in: Capsule())
+            .overlay { if !spec.solid { Capsule().strokeBorder(WidgetTheme.cream.opacity(0.22)) } }
+    }
+
+    // MARK: - ④b Caption
+
+    private enum CaptionSpec {
+        case text(String)
+        case since(Date)
+    }
+
+    private var captionSpec: CaptionSpec {
+        if let start = copy.runningStart { return .since(start) }
+        if copy.nightIsRunning { return .text(isMedium ? "Tap to open" : "Open to check") }
+        if copy.recoverySlots != nil { return .text(isMedium ? "Tap to open" : "in Sleep Tight") }
+        if copy.isArmed { return .text(isMedium ? "Tap to start" : "Tap to start now") }
+        return .text(isMedium ? "Opens app" : "Opens Sleep Tight")
+    }
+
+    private func caption(_ frame: WidgetFrame.Layout) -> some View {
+        let text: Text
+        switch captionSpec {
+        case .text(let value): text = Text(value)
+        case .since(let start): text = Text("since \(start, style: .time)")
+        }
+        return text
+            .font(.system(size: frame.type.caption, weight: .medium, design: .rounded))
+            .foregroundStyle(WidgetTheme.cream.opacity(0.72))
+            .lineLimit(1)
+            .minimumScaleFactor(0.85)
+            .frame(width: frame.caption.width, height: frame.caption.height,
+                   alignment: isMedium ? .trailing : .center)
+            .offset(x: frame.caption.x, y: frame.caption.y)
+    }
+
+    // MARK: - ⑤ Open
+
+    /// A sibling of the stop control, never nested inside it. Only the running card has one.
+    private func openLink(_ frame: WidgetFrame.Layout) -> some View {
         Link(destination: WidgetBridge.recordingURL) {
             HStack(spacing: 1) {
                 Image(systemName: "arrow.up.forward.app")
@@ -144,63 +269,19 @@ struct SleepTimeWidgetView: View {
                 }
             }
             .foregroundStyle(WidgetTheme.cream.opacity(0.72))
-            .frame(width: 44, height: 44, alignment: isMedium ? .center : .top)
-            .padding(.top, isMedium ? 0 : 16)
-            .frame(width: 44, height: 44, alignment: .top)
+            .frame(width: frame.open.width, height: frame.open.height)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .padding(.trailing, isMedium ? 16 : 0)
-        .padding(.bottom, isMedium ? 16 : 0)
+        .offset(x: frame.open.x, y: frame.open.y)
         .accessibilityLabel("Open the current session in Sleep Tight.")
     }
 
-    private func recoveryView(title: String, detail: String) -> some View {
-        VStack(spacing: 4) {
-            moon(width: isMedium ? 60 : 46, height: isMedium ? 57 : 44).opacity(0.55)
-            readout(Text(title), size: isMedium ? 22 : 16)
-            meta(Text(detail))
-            pill(copy.opensWithoutStarting ? "Open app" : WidgetCopy.openAndStart,
-                 symbol: copy.opensWithoutStarting ? "arrow.up.forward.app" : "mic.fill")
-        }
-    }
-
-    private func moon(width: CGFloat, height: CGFloat) -> some View {
-        let fill = copy.isRecording ? AnyShapeStyle(WidgetTheme.listeningGradient)
-            : copy.isArmed ? AnyShapeStyle(WidgetTheme.gold) : AnyShapeStyle(WidgetTheme.moonGradient)
-        let halo = copy.isRecording ? WidgetTheme.coral : copy.isArmed ? WidgetTheme.gold : WidgetTheme.violet
-        return Image(systemName: "moon.fill")
-            .resizable()
-            .scaledToFit()
-            .foregroundStyle(fill)
-            .frame(width: width, height: height)
-            .shadow(color: halo.opacity(0.45), radius: height * 0.18, y: 4)
-            .unredacted()
-            .accessibilityHidden(true)
-    }
+    // MARK: - Type
 
     private func readout(_ text: Text, size: CGFloat) -> some View {
         text.font(.system(size: size, weight: .semibold, design: .rounded))
             .monospacedDigit().lineLimit(1).minimumScaleFactor(0.65)
             .foregroundStyle(WidgetTheme.cream)
-    }
-
-    private func meta(_ text: Text) -> some View {
-        text.font(.system(size: 11, weight: .medium, design: .rounded))
-            .foregroundStyle(WidgetTheme.cream.opacity(0.72))
-            .lineLimit(1).minimumScaleFactor(0.85)
-    }
-
-    private func pill(_ title: String, symbol: String, stop: Bool = false) -> some View {
-        Label(title, systemImage: symbol)
-            .font(.system(size: isMedium || stop ? 13 : 12, weight: .semibold, design: .rounded))
-            .lineLimit(1)
-            .minimumScaleFactor(0.8)
-            .padding(.horizontal, 8)
-            .frame(width: stop ? (isMedium ? 70 : 104) : (isMedium ? 132 : 115),
-                   height: stop ? (isMedium ? 44 : 36) : (isMedium ? 28 : 24))
-            .foregroundStyle(stop ? WidgetTheme.nightInk : WidgetTheme.cream)
-            .background(stop ? WidgetTheme.coral : WidgetTheme.cream.opacity(0.10), in: Capsule())
-            .overlay { if !stop { Capsule().strokeBorder(WidgetTheme.cream.opacity(0.22)) } }
     }
 }

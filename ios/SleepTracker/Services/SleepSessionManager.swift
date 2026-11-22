@@ -24,6 +24,10 @@ final class SleepSessionManager: ObservableObject {
     @Published var motionSampleCount = 0
     @Published var eventLimitReached = false
     @Published var savedSessions: [SleepSession] = []
+    /// The night `stopSession()` just finished, published here before the async save lands in
+    /// `savedSessions` (clip extraction happens in between). Read-only, and the widget is the
+    /// only consumer: it draws one idle snapshot from this instead of two.
+    private(set) var finishedSession: SleepSession?
     /// What each row may claim about its analysis, computed once per list change instead
     /// of on every render: `AnalysisStore.presence` decodes the file to tell "analysed"
     /// from "unreadable", and a row must not do that while it draws.
@@ -342,6 +346,7 @@ final class SleepSessionManager: ObservableObject {
         motionTracker.startTracking()
         // The session's startedAt is the honest capture start, not the arm time.
         currentSession = SleepSession(startedAt: start)
+        finishedSession = nil
         state = .recording
         armingHandle = nil
         errorMessage = nil
@@ -490,6 +495,11 @@ final class SleepSessionManager: ObservableObject {
         session.motionSamples = motionSamples.map { s in
             MotionSampleData(timestamp: s.timestamp, accX: s.accX, accY: s.accY, accZ: s.accZ)
         }
+        // The night is finished *now*, but it lands in `savedSessions` only after the clips are
+        // extracted. The widget has to say "idle" immediately — so it must be able to read the
+        // duration from here in the meantime, or it draws idle with the *previous* night's
+        // number and corrects itself a second later (two redraws of one stop).
+        finishedSession = session
         let stoppedID = session.id
         Task {
             if let continuousURL, !events.isEmpty, let captureStart {
@@ -510,6 +520,8 @@ final class SleepSessionManager: ObservableObject {
                 savedSessions.insert(session, at: 0)
             }
             saveSessions()
+            // Stored: from here the night is read from `savedSessions` like every other one.
+            if finishedSession?.id == stoppedID { finishedSession = nil }
             // Only adopt the stopped copy when this is still the night on screen. A new
             // recording can start while the clips are being extracted (tap stop, tap the
             // moon), and assigning unconditionally put the *finished* night back into
