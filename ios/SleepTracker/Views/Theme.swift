@@ -299,12 +299,18 @@ struct StatusPill: View {
 
     @Environment(\.colorScheme) private var scheme
     @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    /// Padding grows at accessibility sizes so the capsule keeps a margin around the
+    /// label; the *colour* target never moves with size (spec §5.4: P1 does not become P2
+    /// by growing). 4 pt is the shipped value at every default size.
+    private var verticalPadding: CGFloat { dynamicTypeSize > .xxLarge ? 6 : 4 }
 
     var body: some View {
         let paint = PillResolver.paint(role, .app(scheme, contrast: contrast))
         return content
             .padding(.horizontal, 9)
-            .padding(.vertical, 4)
+            .padding(.vertical, verticalPadding)
             .background {
                 if paint.fillRGB != nil { Capsule().fill(paint.fill) }
             }
@@ -322,9 +328,13 @@ struct StatusPill: View {
             Text(text)
                 .font(.caption2.weight(.semibold))
                 .monospacedDigit()
+                .lineLimit(1)
+                .minimumScaleFactor(0.85)
         } else {
             Text(text)
                 .font(.caption2.weight(.semibold))
+                .lineLimit(1)
+                .minimumScaleFactor(0.85)
         }
     }
 }
