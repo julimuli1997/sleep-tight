@@ -279,7 +279,6 @@ struct PillEnvironment {
     var scheme: ColorScheme
     var contrast: ColorSchemeContrast
     var rendering: PillRendering = .full
-    var differentiateWithoutColor: Bool = false
     var surface: PillSurface = .card
     /// The hue of an optional `Pill colour` setting. It may replace the *brand* hue only;
     /// a "low" pill must never turn purple.
@@ -287,15 +286,13 @@ struct PillEnvironment {
 
     static func app(_ scheme: ColorScheme, contrast: ColorSchemeContrast = .standard) -> PillEnvironment {
         PillEnvironment(scheme: scheme, contrast: contrast, rendering: .full,
-                        differentiateWithoutColor: false, surface: .card, pillTint: nil)
+                        surface: .card, pillTint: nil)
     }
 
     static func widget(_ rendering: PillRendering,
                        contrast: ColorSchemeContrast = .standard,
-                       differentiateWithoutColor: Bool = false,
                        pillTint: RGB? = nil) -> PillEnvironment {
         PillEnvironment(scheme: .dark, contrast: contrast, rendering: rendering,
-                        differentiateWithoutColor: differentiateWithoutColor,
                         surface: .widgetNight, pillTint: pillTint)
     }
 

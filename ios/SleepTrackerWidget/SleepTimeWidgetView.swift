@@ -17,6 +17,9 @@ struct SleepTimeWidgetView: View {
     /// Screen reaches this view, and it is the reason both halves of a pill come from one
     /// call: in `.accented` the system flattens every custom colour, so the role returns no
     /// custom fill at all (spec §4.5).
+    ///
+    /// `Differentiate Without Colour` is deliberately *not* an input: it changes decoration
+    /// (a ring on the live dot), never a colour, so it belongs in the view where it is drawn.
     private var pillEnvironment: PillEnvironment {
         let rendering: PillRendering
         switch renderingMode {
@@ -24,7 +27,7 @@ struct SleepTimeWidgetView: View {
         case .vibrant: rendering = .vibrant
         default: rendering = .full
         }
-        return .widget(rendering, contrast: contrast, differentiateWithoutColor: differentiate)
+        return .widget(rendering, contrast: contrast)
     }
 
     var body: some View {

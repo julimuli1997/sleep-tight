@@ -59,6 +59,9 @@ struct InsightsContent: View {
 
     @Environment(\.colorScheme) private var scheme
     @Environment(\.colorSchemeContrast) private var contrast
+    /// A selected chip gains a checkmark while this is on: the deeper fill alone would
+    /// make hue the only signal (spec §5.4).
+    @Environment(\.accessibilityDifferentiateWithoutColor) private var differentiateWithoutColor
     /// The pill bar's measured clearance (see `MainTabView.barInset`), pushed down as an
     /// environment value because this page's `ScrollView` has to pad its own end.
     @Environment(\.barClearance) private var barClearance
@@ -789,17 +792,23 @@ struct InsightsContent: View {
                             load(sessionID: id, resetWindow: false)
                         }
                     } label: {
-                        Label(note.title, systemImage: note.icon)
-                            .font(.caption2.weight(.medium))
-                            .padding(.horizontal, 9)
-                            .padding(.vertical, 5)
-                            .background(Capsule().fill(paint.fill))
-                            .overlay {
-                                if let border = paint.border {
-                                    Capsule().strokeBorder(border, lineWidth: paint.borderWidth)
-                                }
+                        HStack(spacing: 3) {
+                            if selfReport == note && differentiateWithoutColor {
+                                Image(systemName: "checkmark")
+                                    .font(.caption2.weight(.bold))
                             }
-                            .foregroundStyle(paint.ink)
+                            Label(note.title, systemImage: note.icon)
+                                .font(.caption2.weight(.medium))
+                        }
+                        .padding(.horizontal, 9)
+                        .padding(.vertical, 5)
+                        .background(Capsule().fill(paint.fill))
+                        .overlay {
+                            if let border = paint.border {
+                                Capsule().strokeBorder(border, lineWidth: paint.borderWidth)
+                            }
+                        }
+                        .foregroundStyle(paint.ink)
                     }
                     .buttonStyle(.plain)
                 }
