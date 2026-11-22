@@ -1,0 +1,118 @@
+SURFACES  card.light #FFFFFF  card.dark #242149  wash #FAF9FF  bloom-card #614EA3
+
+== 1. StatusPill BEFORE (ink = hue, fill = hue@0.14 painted over card) ==
+before light mint    (good / excellent  ) fill #DFEFEC ink #1D8C74  3.50:1  FAIL
+before light goldInk (fair              ) fill #F6EFE2 ink #C28B2D  2.61:1  FAIL
+before light coral   (low / recording   ) fill #F9E6E4 ink #D6493E  3.57:1  FAIL
+before light indigo  (indigo            ) fill #E8E6FB ink #5A4AE1  4.88:1  PASS
+before dark  mint    (good / excellent  ) fill #2E3B5A ink #6AD8C2  6.50:1  PASS
+before dark  goldInk (fair              ) fill #413A54 ink #F2D398  7.44:1  PASS
+before dark  coral   (low / recording   ) fill #412D4E ink #F27A6D  4.53:1  PASS
+before dark  indigo  (indigo            ) fill #353062 ink #A08CFF  4.38:1  FAIL
+
+== 2. StatusPill AFTER (tonal resolver, T=4.5) ==
+after  light mint    fill #DFEFEC ink #007861  4.60:1 [hue.shade]
+after  light goldInk fill #F6EFE2 ink #956100  4.60:1 [hue.shade]
+after  light coral   fill #F9E6E4 ink #C1342C  4.60:1 [hue.shade]
+after  light indigo  fill #E8E6FB ink #5A4AE1  4.88:1 [hue]
+after  dark  mint    fill #2E3B5A ink #6AD8C2  6.50:1 [hue]
+after  dark  goldInk fill #413A54 ink #F2D398  7.44:1 [hue]
+after  dark  coral   fill #412D4E ink #F27A6D  4.53:1 [hue]
+after  dark  indigo  fill #353062 ink #A591FF  4.60:1 [hue.shade]
+
+== 3. AFTER under Increase Contrast (T=7.0, 1.5 pt hairline) ==
+inc    light mint    fill #DFEFEC ink #005843  7.10:1 [hue.shade] border #1D8C74
+inc    light goldInk fill #F6EFE2 ink #764300  7.10:1 [hue.shade] border #A87300
+inc    light coral   fill #F9E6E4 ink #9E0108  7.10:1 [hue.shade] border #D6493E
+inc    light indigo  fill #E8E6FB ink #462BC4  7.10:1 [hue.shade] border #5A4AE1
+inc    dark  mint    fill #2E3B5A ink #73E1CB  7.10:1 [hue.shade] border #6AD8C2
+inc    dark  goldInk fill #413A54 ink #F2D398  7.44:1 [hue] border #F2D398
+inc    dark  coral   fill #412D4E ink #FFB2A3  7.10:1 [hue.shade] border #F27A6D
+inc    dark  indigo  fill #353062 ink #D0BEFF  7.10:1 [hue.shade] border #A08CFF
+
+== 4. Other app sites ==
+zoom pill, active                before #8B6FFA / #FFFFFF  3.65:1 -> after #5A4AE1 / #FFFAEC  5.75:1 solid
+error card, coral@0.12           before #FAE9E8 / #D6493E  3.67:1 -> after #FAE9E8 / #C3362E  4.60:1 tonal
+self-report, selected            before #F2E5D1 / #C28B2D  2.41:1 -> after #F2E5D1 / #8F5B00  4.60:1 tonal
+finding citation, @0.16          before #F5ECDD / #C28B2D  2.56:1 -> after #F5ECDD / #945F00  4.60:1 tonal
+history citation, accent@0.15    before #D9EBFF / #007AFF  3.30:1 -> after #E6E4FA / #5A4AE1  4.81:1 tonal
+sounds category circle           before #F6EEE0 / #C28B2D  2.59:1 -> after #F6EEE0 / #956000  4.60:1 tonal
+soft button, indigo@0.10         before #EEEDFC / #5A4AE1  5.19:1 -> after #EEEDFC / #5A4AE1  5.19:1 tonal
+
+== 5. Widget stop (solid role, night surface #17143E) ==
+T=4.5 Match moon (default) fill #F27A6D ink #0B0D26  7.07:1 solid
+T=4.5 Preset Indigo        fill #A08CFF ink #0B0D26  6.99:1 solid
+T=4.5 Preset Gold          fill #F2D398 ink #0B0D26 13.23:1 solid
+T=4.5 Preset Mint          fill #6AD8C2 ink #0B0D26 11.11:1 solid
+T=4.5 Preset Violet        fill #8B6FFA ink #0B0D26  5.23:1 solid
+T=4.5 Custom #F0E6C8       fill #F0E6C8 ink #0B0D26 15.33:1 solid
+T=4.5 Custom #4C3A8A       fill #4C3A8A ink #FFFAEC  8.83:1 solid
+T=4.5 Custom #7A7A7A       fill #2F2C4C ink #FFFAEC 12.64:1 glass border #7A7A7A
+T=4.5 Pure white           fill #FFFFFF ink #0B0D26 19.09:1 solid
+T=4.5 Pure black           fill #000000 ink #FFFAEC 20.14:1 solid
+T=4.5 Equal to night       fill #17143E ink #FFFAEC 16.70:1 solid
+T=7.0 Match moon (default) fill #F27A6D ink #0B0D26  7.07:1 solid
+T=7.0 Preset Indigo        fill #38316C ink #FFFAEC 11.06:1 glass border #A08CFF
+T=7.0 Preset Gold          fill #F2D398 ink #0B0D26 13.23:1 solid
+T=7.0 Preset Mint          fill #6AD8C2 ink #0B0D26 11.11:1 solid
+T=7.0 Preset Violet        fill #332A6B ink #FFFAEC 11.97:1 glass border #8B6FFA
+T=7.0 Custom #F0E6C8       fill #F0E6C8 ink #0B0D26 15.33:1 solid
+T=7.0 Custom #4C3A8A       fill #4C3A8A ink #FFFAEC  8.83:1 solid
+T=7.0 Custom #7A7A7A       fill #2F2C4C ink #FFFAEC 12.64:1 glass border #7A7A7A
+T=7.0 Pure white           fill #FFFFFF ink #0B0D26 19.09:1 solid
+T=7.0 Pure black           fill #000000 ink #FFFAEC 20.14:1 solid
+T=7.0 Equal to night       fill #17143E ink #FFFAEC 16.70:1 solid
+
+== 6. Widget start role (cream@0.10, cream ink) ==
+night top    fill #23253A cream 14.44:1  (selected @0.18 -> #37384A 11.07:1)
+night bottom fill #453471 cream 10.17:1  (selected @0.18 -> #55467C  7.92:1)
+
+== 7. Solid failure band with the two brand inks ==
+T=4.5: band L* (0.174, 0.197) width 0.024
+T=7.0: band L* (0.094, 0.335) width 0.241
+
+== 8. Borders solved at 3:1 against the light wash ==
+mint    #1D8C74 on wash  3.97:1   (hairline token)
+goldInk #BB8524 on wash  3.10:1   (hairline token)
+coral   #D6493E on wash  4.11:1   (hairline token)
+indigo  #5A4AE1 on wash  5.73:1   (hairline token)
+
+== 9. Opaque fill vs live alpha at the bright bloom (why opaque) ==
+coral   live #75549B ink 2.22:1  |  opaque #412D4E ink 4.53:1
+mint    live #6261A7 ink 3.21:1  |  opaque #2E3B5A ink 6.50:1
+goldInk live #7561A1 ink 3.66:1  |  opaque #413A54 ink 7.44:1
+
+== 10. States (light card) ==
+light rest      fill #E8E6FB ink #5A4AE1  4.88:1 border #5A4AE1
+light selected  fill #DBD7F8 ink #5645DC  4.60:1 border #5A4AE1
+light disabled  fill #F6F6F6 ink #6E6E73  4.70:1
+dark  rest      fill #353062 ink #A591FF  4.60:1 border #A08CFF
+dark  selected  fill #3F3971 ink #B39FFF  4.60:1 border #A08CFF
+dark  disabled  fill #333156 ink #AEAEB2  5.56:1
+
+== 11. Disabled primary CTA today vs rule ==
+before disabled light indigo fill #B2AAF2 white  2.11:1
+before disabled light violet fill #C8BBFD white  1.75:1
+after  disabled light fill #F6F6F6 ink #6E6E73  4.70:1
+before disabled dark  indigo fill #3C338D white 10.18:1
+before disabled dark  violet fill #524499 white  7.93:1
+after  disabled dark  fill #333156 ink #AEAEB2  5.56:1
+
+== 12. Token values used in the document ==
+Surface.raised dark  #373458  (white@0.085 over cardBase)
+Surface.canvas light  #FAF9FF -> #ECE9FE
+night.700 #301E63   night.800 #17143E   night.900 #0B0D26
+Line.neutral light ink@0.50 #858692 vs card  3.60:1
+Line.neutral dark  ink@0.40 #7C788A vs card  3.53:1
+CTA white on indigo stop  6.00:1 ; on violet stop  3.65:1
+glass worst (pure white hue @0.24 over night) cream ink  7.77:1
+
+== 13. Interactive borders, solved against cardBase ==
+light mint    3.0 -> #1D8C74  4.15:1   4.0 -> #1D8C74  4.15:1
+light goldInk 3.0 -> #BF8829  3.10:1   4.0 -> #A87300  4.10:1
+light coral   3.0 -> #D6493E  4.30:1   4.0 -> #D6493E  4.30:1
+light indigo  3.0 -> #5A4AE1  6.00:1   4.0 -> #5A4AE1  6.00:1
+dark  mint    3.0 -> #6AD8C2  8.80:1   4.0 -> #6AD8C2  8.80:1
+dark  goldInk 3.0 -> #F2D398 10.47:1   4.0 -> #F2D398 10.47:1
+dark  coral   3.0 -> #F27A6D  5.60:1   4.0 -> #F27A6D  5.60:1
+dark  indigo  3.0 -> #A08CFF  5.54:1   4.0 -> #A08CFF  5.54:1
