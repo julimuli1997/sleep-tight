@@ -25,7 +25,6 @@ struct WidgetCopy {
     }
 
     static let dash = "—"
-    static let openAndStart = "Open & start"
     static let overdueMessage = "Armed night didn't start"
     static let failureLifetime: TimeInterval = 10 * 60
     static let heartbeatLifetime: TimeInterval = 30 * 60
@@ -36,6 +35,8 @@ struct WidgetCopy {
     let seconds: Int?
     let score: Int?
     let sessionID: UUID?
+    let recordingDeadline: Date?
+    private let capability: WidgetCapability?
     private let date: Date
     private let calendar: Calendar
 
@@ -46,6 +47,8 @@ struct WidgetCopy {
         seconds = age.isRecent ? snapshot.lastNightSeconds : nil
         score = age.isRecent ? snapshot.lastNightScore : nil
         sessionID = snapshot.sessionID
+        recordingDeadline = snapshot.recordingDeadline
+        capability = snapshot.capability
         if !channelAvailable { state = .bridgeUnavailable; return }
         if snapshot.phase != .recording {
             if snapshot.capability?.microphone == .denied { state = .microphoneOff; return }
@@ -57,6 +60,7 @@ struct WidgetCopy {
         case .recording:
             // A v1 snapshot without an ID can't safely stop any current recording.
             if snapshot.sessionID == nil
+                || snapshot.recordingDeadline.map({ date >= $0 }) == true
                 || snapshot.lastHeartbeatAt.map({ date.timeIntervalSince($0) > Self.heartbeatLifetime }) == true
                 || snapshot.startedAt.map({ date.timeIntervalSince($0) > Self.recordingLifetime }) == true {
                 state = .staleRecording
@@ -95,7 +99,7 @@ struct WidgetCopy {
             }
         case .recording:
             // Re-read the store before evaluating stale; a future entry would carry an old heartbeat.
-            break
+            if let deadline = snapshot.recordingDeadline { transitions.append(deadline) }
         case .idle:
             if let midnight = calendar.dateInterval(of: .day, for: now)?.end {
                 transitions.append(midnight.addingTimeInterval(1))
@@ -145,7 +149,27 @@ struct WidgetCopy {
         }
     }
 
-    var opensWithoutStarting: Bool { recoveryCopy != nil && state != .startFailed }
+    enum StartAvailability: Equatable {
+        case available, requiresNewerOS, microphoneRequired, liveActivityRequired, unavailable
+
+        var detail: String {
+            switch self {
+            case .requiresNewerOS: "Requires iOS 18 or later"
+            case .microphoneRequired: "Allow microphone access"
+            case .liveActivityRequired: "Enable Live Activities"
+            case .unavailable: "Start a night in Sleep Tight"
+            case .available: "Up to 8 hours"
+            }
+        }
+    }
+
+    func startAvailability(supportsBackground: Bool) -> StartAvailability {
+        guard supportsBackground else { return .requiresNewerOS }
+        guard state != .bridgeUnavailable else { return .unavailable }
+        guard capability?.microphone == .granted else { return .microphoneRequired }
+        guard capability?.startMode == .background, capability?.liveActivities == true else { return .liveActivityRequired }
+        return recoveryCopy == nil && !isRecording ? .available : .unavailable
+    }
 
     var isArmed: Bool {
         switch state {
@@ -160,11 +184,11 @@ struct WidgetCopy {
             let recording = start.map { "Recording since \(clock($0))." }
             return "Sleep Tight. \(recording ?? "Recording.") Stop recording."
         case .armed(let start):
-            if circular { return "Sleep Tight. Armed for \(clock(start)). Start recording now." }
+            if circular { return "Sleep Tight. Armed for \(clock(start)). Open Sleep Tight." }
             let countdown = spokenDuration(max(0, Int(start.timeIntervalSince(date))))
-            return "Sleep Tight. Armed for \(clock(start)), in \(countdown). Start recording now."
+            return "Sleep Tight. Armed for \(clock(start)), in \(countdown). Open Sleep Tight."
         case .waiting:
-            return "Sleep Tight. Waiting to start. Start recording now."
+            return "Sleep Tight. Waiting to start. Open Sleep Tight."
         case .overdue:
             return "Sleep Tight. \(Self.overdueMessage). Open Sleep Tight."
         case .bridgeUnavailable:
@@ -179,7 +203,7 @@ struct WidgetCopy {
             break
         }
 
-        let action = home ? " Open Sleep Tight and start recording." : ""
+        let action = home ? " Open Sleep Tight." : ""
         let scoreDetail = score.map { "\($0) of 100, \(SleepScore.band(for: $0).verdictWord)." }
         if !redacted, circular, age.isFresh, let scoreDetail {
             return "Sleep Tight. Sleep score \(scoreDetail)"

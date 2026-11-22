@@ -10,18 +10,36 @@ struct SleepTimeWidgetView: View {
     private var isMedium: Bool { (familyOverride ?? family) == .systemMedium }
     private var copy: WidgetCopy { WidgetCopy(entry.snapshot, at: entry.date, channelAvailable: entry.channelAvailable) }
 
+    /// What this phone and this snapshot allow. The tile must not offer a start that
+    /// would have to be faked with a foreground scene (iOS 17, no microphone grant, no
+    /// Live Activities) or that the bridge could not deliver.
+    private var startAvailability: WidgetCopy.StartAvailability {
+        if #available(iOS 18, macOS 15, *) { copy.startAvailability(supportsBackground: true) }
+        else { copy.startAvailability(supportsBackground: false) }
+    }
+
     var body: some View {
-        WidgetAction(copy: copy, home: true) {
-            Group {
-                switch copy.state {
-                case .recording(let start): active(start)
-                default:
-                    if let recovery = copy.recoveryCopy { recoveryView(title: recovery.title, detail: recovery.detail) }
-                    else { idle }
+        Group {
+            switch copy.state {
+            case .recording(let start):
+                // A stop is urgent; the whole live face stays the target (unchanged v1 rule).
+                WidgetAction(copy: copy) { tile { active(start) } }
+            default:
+                if let recovery = copy.recoveryCopy {
+                    // Recovery only ever opens the app: it never promises a start that
+                    // cannot be honoured from the Home Screen.
+                    WidgetAction(copy: copy) { tile { recoveryView(title: recovery.title, detail: recovery.detail) } }
+                } else if #available(iOS 18, macOS 15, *), startAvailability == .available {
+                    tile { idle }
+                        // Everything outside the start pill opens the app; the pill itself
+                        // starts the night in place, with no scene and no cold launch.
+                        .widgetURL(WidgetBridge.sleepURL)
+                } else {
+                    WidgetAction(copy: copy) {
+                        tile { recoveryView(title: "Start in the app", detail: startAvailability.detail) }
+                    }
                 }
             }
-            .padding(16)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         // A sibling above the primary control; never nest a Link inside a Button.
         .overlay(alignment: isMedium ? .bottomTrailing : .topTrailing) {
@@ -30,6 +48,13 @@ struct SleepTimeWidgetView: View {
         .dynamicTypeSize(...(.accessibility1))
     }
 
+    private func tile<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
+        content()
+            .padding(16)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    @available(iOS 18, macOS 15, *)
     private var idle: some View {
         Group {
             if isMedium {
@@ -38,11 +63,8 @@ struct SleepTimeWidgetView: View {
                     VStack(alignment: .leading, spacing: 2) {
                         meta(idleHeader)
                         idleValue(size: 38)
-                        if copy.isArmed { meta(Text("Tap to start now")) }
-                        else {
-                            idleAction
-                            if copy.age.isFresh { meta(Text("Opens Sleep Tight and starts listening")) }
-                        }
+                        idleAction
+                        meta(Text(startAvailability.detail))
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -50,10 +72,7 @@ struct SleepTimeWidgetView: View {
                 VStack(spacing: 3) {
                     moon(width: 46, height: 44)
                     idleValue(size: 28)
-                    if !copy.isArmed {
-                        idleAction
-                        if copy.age.isFresh { meta(Text("Opens Sleep Tight")) }
-                    }
+                    idleAction
                 }
             }
         }
@@ -80,8 +99,24 @@ struct SleepTimeWidgetView: View {
         }
     }
 
+    /// The only control that starts a night, and it never asks for the foreground.
+    @available(iOS 18, macOS 15, *)
+    @ViewBuilder
     private var idleAction: some View {
-        pill(WidgetCopy.openAndStart, symbol: "mic.fill")
+        #if os(iOS)
+        Button(intent: StartWidgetRecordingIntent(armedDeadline: copy.armedDeadline)) {
+            pill(copy.isArmed ? "Start now" : "Start", symbol: "mic.fill")
+                .frame(minHeight: 24)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(copy.isArmed
+            ? "Start recording now without opening Sleep Tight, up to 8 hours"
+            : "Start recording without opening Sleep Tight, up to 8 hours")
+        #else
+        // The macOS still renderer has no ActivityKit, so it draws the pill only.
+        pill(copy.isArmed ? "Start now" : "Start", symbol: "mic.fill")
+        #endif
     }
 
     private func active(_ start: Date?) -> some View {
@@ -160,8 +195,8 @@ struct SleepTimeWidgetView: View {
             moon(width: isMedium ? 60 : 46, height: isMedium ? 57 : 44).opacity(0.55)
             readout(Text(title), size: isMedium ? 22 : 16)
             meta(Text(detail))
-            pill(copy.opensWithoutStarting ? "Open app" : WidgetCopy.openAndStart,
-                 symbol: copy.opensWithoutStarting ? "arrow.up.forward.app" : "mic.fill")
+            // The tile around this pill is the Link; the pill only says what a tap does.
+            pill("Open app", symbol: "arrow.up.forward.app")
         }
     }
 

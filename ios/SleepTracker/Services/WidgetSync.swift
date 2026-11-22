@@ -4,7 +4,7 @@ import Combine
 import WidgetKit
 import OSLog
 import AVFoundation
-import UIKit
+import ActivityKit
 
 private let log = Logger(subsystem: "com.julimuli1997.SleepTracker", category: "widget")
 
@@ -18,7 +18,6 @@ final class WidgetSync: ObservableObject {
     static let shared = WidgetSync()
 
     private(set) lazy var manager = SleepSessionManager()
-    @Published private(set) var isOpeningAndStarting = false
     @Published private(set) var sleepRoute: UUID?
     private var lastStartFailureAt: Date?
     private var heartbeat: AnyCancellable?
@@ -33,6 +32,9 @@ final class WidgetSync: ObservableObject {
     }
     private var scoreMemo: ScoreMemo?
     private var observingCommands = false
+    private var isStartingFromWidget = false
+    private var recordingActivity: Activity<SleepRecordingActivity>?
+    private var activityMonitor: Task<Void, Never>?
 
     private init() {}
 
@@ -70,6 +72,21 @@ final class WidgetSync: ObservableObject {
             .store(in: &cancellables)
 
         observeCommands()
+        // Never restart audio or reattach a stale activity from a dead process.
+        for activity in Activity<SleepRecordingActivity>.activities {
+            Task { await activity.end(nil, dismissalPolicy: .immediate) }
+        }
+        if #available(iOS 18, *) {
+            Task { [weak self] in
+                for await enabled in ActivityAuthorizationInfo().activityEnablementUpdates {
+                    guard let self else { return }
+                    if !enabled, let activity = self.recordingActivity {
+                        self.activityUnavailable(for: activity.attributes.sessionID)
+                    }
+                    self.publish()
+                }
+            }
+        }
         // A press while the app was not running is still sitting in the container.
         if !drainCommands() { publish() }
     }
@@ -88,39 +105,101 @@ final class WidgetSync: ObservableObject {
         if !drainCommands() { republish() }
     }
 
-    /// A foreground intent calls the recorder directly; it never queues a start for later.
-    func openAndStart(armedDeadline: Date?) async {
-        guard !isOpeningAndStarting else { return }
-        isOpeningAndStarting = true
-        sleepRoute = UUID()
-        defer { isOpeningAndStarting = false }
+    // MARK: - Headless widget start
+
+    @available(iOS 18, *)
+    func startFromWidget(armedDeadline: Date?) async throws {
+        guard !isStartingFromWidget else { return }
+        isStartingFromWidget = true
+        defer { isStartingFromWidget = false }
         attach()
+        guard !manager.isRecording else { return }
+        guard armedDeadline == manager.armedPlan?.start,
+              armedDeadline.map({ Date() <= $0.addingTimeInterval(WidgetBridge.armedGrace) }) ?? true else {
+            republish()
+            return
+        }
+        guard WidgetStore.activeChannel != .unavailable else { throw StartError.bridgeUnavailable }
+        guard AVAudioApplication.shared.recordPermission == .granted else { republish(); return }
+        guard ActivityAuthorizationInfo().areActivitiesEnabled else { republish(); return }
 
-        // On cold launch the intent can arrive before the scene is ready for audio.
-        let clock = ContinuousClock()
-        let deadline = clock.now + .seconds(3)
-        while UIApplication.shared.applicationState != .active {
-            guard clock.now < deadline else {
-                manager.errorMessage = "Couldn't start while Sleep Tight was opening. Try again."
-                lastStartFailureAt = Date()
-                publish()
+        let id = UUID()
+        // Anchor both limits at the request: ActivityKit's eight-hour window starts
+        // here. A clock change must not extend microphone capture.
+        let deadline = ContinuousClock.now + .seconds(WidgetBridge.maximumRecordingSeconds)
+        let endDate = Date().addingTimeInterval(TimeInterval(WidgetBridge.maximumRecordingSeconds))
+        var requested: Activity<SleepRecordingActivity>?
+        do {
+            let activity = try Activity.request(
+                attributes: SleepRecordingActivity(sessionID: id),
+                content: ActivityContent(state: .init(startedAt: nil, deadline: endDate), staleDate: endDate),
+                pushType: nil
+            )
+            requested = activity
+            guard try await manager.startBoundedSession(
+                id: id, armedDeadline: armedDeadline, wallDeadline: endDate, deadline: deadline,
+                canCapture: { activity.activityState == .active && ActivityAuthorizationInfo().areActivitiesEnabled }
+            ) else { throw StartError.captureUnavailable }
+            recordingActivity = activity
+            observeActivity(activity)
+            publish()
+            guard lastPublished?.sessionID == id else { throw StartError.bridgeUnavailable }
+            let start = manager.currentSession?.startedAt
+            guard activity.activityState == .active, ActivityAuthorizationInfo().areActivitiesEnabled else {
+                activityUnavailable(for: id)
                 return
             }
-            do { try await Task.sleep(for: .milliseconds(50)) } catch { return }
+            await activity.update(ActivityContent(state: .init(startedAt: start, deadline: endDate), staleDate: endDate))
+        } catch {
+            if manager.currentSession?.id == id, manager.isRecording { manager.stopSession() }
+            lastStartFailureAt = Date()
+            publish()
+            if let requested { await requested.end(nil, dismissalPolicy: .immediate) }
+            log.error("Widget recording start failed: \(error.localizedDescription, privacy: .public)")
+            throw StartError.captureUnavailable
         }
+    }
 
-        if !manager.isRecording {
-            if let armedDeadline,
-               manager.armedPlan?.start != armedDeadline || Date() > armedDeadline.addingTimeInterval(WidgetBridge.armedGrace) {
-                republish()
-                return
+    private func observeActivity(_ activity: Activity<SleepRecordingActivity>) {
+        let id = activity.attributes.sessionID
+        activityMonitor = Task { [weak self] in
+            for await state in activity.activityStateUpdates {
+                if state == .ended || state == .dismissed {
+                    self?.activityUnavailable(for: id)
+                    return
+                }
             }
-            if manager.armedPlan != nil { manager.startNow() }
-            else { await manager.startSession() }
         }
-        if manager.isRecording { lastStartFailureAt = nil }
-        else if manager.errorMessage != nil { lastStartFailureAt = Date() }
+    }
+
+    private func activityUnavailable(for id: UUID) {
+        guard manager.isRecording, manager.currentSession?.id == id else { return }
+        log.notice("Recording activity ended; stopping and saving the night")
+        if let deadline = manager.recordingDeadline, Date() < deadline {
+            manager.errorMessage = "The Live Activity ended. Sleep Tight stopped recording and saved the night so far."
+        }
+        manager.stopSession()
         publish()
+    }
+
+    private func reconcileActivity() {
+        guard let activity = recordingActivity,
+              !manager.isRecording || activity.attributes.sessionID != manager.currentSession?.id else { return }
+        recordingActivity = nil
+        activityMonitor?.cancel()
+        activityMonitor = nil
+        Task { await activity.end(nil, dismissalPolicy: .immediate) }
+    }
+
+    private enum StartError: LocalizedError {
+        case captureUnavailable, bridgeUnavailable
+
+        var errorDescription: String? {
+            switch self {
+            case .captureUnavailable: "Couldn't start widget recording. Open Sleep Tight to record in the app."
+            case .bridgeUnavailable: "Couldn't sync with the widget. Open Sleep Tight to record in the app."
+            }
+        }
     }
 
     // MARK: - Publishing
@@ -130,6 +209,7 @@ final class WidgetSync: ObservableObject {
     /// The write is unconditional of the reload: a snapshot that says "recording" with
     /// no file behind it is what a stale tile looks like, and the app is the only writer.
     func publish(updateHeartbeat: Bool = false) {
+        reconcileActivity()
         var snapshot = WidgetSnapshot()
         let previous = lastPublished
         let microphone: WidgetCapability.Microphone
@@ -138,13 +218,19 @@ final class WidgetSync: ObservableObject {
         case .denied: microphone = .denied
         default: microphone = .undetermined
         }
-        snapshot.capability = WidgetCapability(microphone: microphone)
+        if #available(iOS 18, *) {
+            snapshot.capability = WidgetCapability(microphone: microphone, startMode: .background,
+                                                   liveActivities: ActivityAuthorizationInfo().areActivitiesEnabled)
+        } else {
+            snapshot.capability = WidgetCapability(microphone: microphone)
+        }
 
         switch manager.state {
         case .recording:
             snapshot.phase = .recording
             snapshot.startedAt = manager.currentSession?.startedAt
             snapshot.sessionID = manager.currentSession?.id
+            snapshot.recordingDeadline = manager.recordingDeadline
             if updateHeartbeat || previous?.sessionID != snapshot.sessionID || previous?.lastHeartbeatAt == nil {
                 snapshot.lastHeartbeatAt = Date()
             } else {

@@ -13,12 +13,13 @@ import OSLog
 ///
 /// ```
 /// -widget.probe YES       channel, snapshot round-trip, exactly-once command drain
-/// -widget.probe start     the same, then run the foreground start intent
+/// -widget.probe start     the same, then call the ordinary in-app recorder
 /// -widget.probe stop      the same, then test a stale and a matching stop command
+/// -widget.probe bounded   run the bounded intent in the host (grant mic permission first)
 /// ```
 ///
 /// Inert without the argument, exactly like `-alarm.probe` and `-ui.scrollBottom`.
-/// It exercises the intent's app implementation and the stop mailbox locally, not
+/// It exercises the capture paths and the stop mailbox locally, not
 /// WidgetKit's delivery or whether iOS opens the app when a widget is tapped.
 ///
 /// Read the log back with:
@@ -35,8 +36,8 @@ enum WidgetProbe {
         let mode = UserDefaults.standard.string(forKey: "widget.probe")?
             .trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         guard let mode, !mode.isEmpty, mode != "no" else { return }
-        guard mode == "yes" || mode == "true" || mode == "start" || mode == "stop" else {
-            record("widget probe: unknown mode \"\(mode)\" — expected YES, start or stop")
+        guard ["yes", "true", "start", "stop", "bounded"].contains(mode) else {
+            record("widget probe: unknown mode \"\(mode)\" — expected YES, start, stop or bounded")
             return
         }
 
@@ -50,19 +51,21 @@ enum WidgetProbe {
 
         switch mode {
         case "start":
-            await start()
+            await manager.startSession()
             record("after start: \(describe(manager))")
         case "stop":
-            // Start one through the intent first, then check the current and stale IDs.
-            await start()
+            await manager.startSession()
             record("after the start press: \(describe(manager))")
             guard manager.isRecording, let sessionID = manager.currentSession?.id else {
                 record("start did not take — stop not attempted")
                 break
             }
+            // A direct call to the in-app recorder doesn't wait for the Combine
+            // publication hop. Test the bridge after committing the real state.
+            WidgetSync.shared.publish()
             let liveSnapshot = WidgetStore.load()
             record("active snapshot matches recorder: \(liveSnapshot?.phase == .recording && liveSnapshot?.sessionID == sessionID && liveSnapshot?.startedAt != nil ? "yes" : "NO")")
-            await start()
+            await manager.startSession()
             record("repeat start preserved session: \(manager.currentSession?.id == sessionID ? "yes" : "NO")")
             WidgetStore.request(.stopSession(UUID()))
             WidgetSync.shared.drainCommands()
@@ -71,6 +74,18 @@ enum WidgetProbe {
             // Let Darwin deliver the matching stop; do not drain it explicitly.
             try? await Task.sleep(for: .seconds(2))
             record("after the stop press: \(describe(manager))")
+        case "bounded":
+            if #available(iOS 18, *) {
+                do { _ = try await StartWidgetRecordingIntent(armedDeadline: manager.armedPlan?.start).perform() }
+                catch { record("bounded start failed: \(error.localizedDescription)") }
+                record("after bounded start: \(describe(manager)), deadline: \(String(describing: manager.recordingDeadline))")
+                if let id = manager.currentSession?.id, manager.recordingDeadline != nil {
+                    let live = WidgetStore.load()
+                    record("bounded snapshot matches recorder: \(live?.sessionID == id && live?.recordingDeadline != nil ? "yes" : "NO")")
+                    _ = try? await StopRecordingIntent(sessionID: id).perform()
+                    record("after bounded stop: \(describe(manager))")
+                }
+            }
         default:
             break
         }
@@ -113,11 +128,6 @@ enum WidgetProbe {
         record("first take is legacy start: \(first == .start ? "yes" : "NO")")
         record("second take is nil: \(second == nil ? "yes" : "NO")")
         record("pending after take: \(WidgetStore.hasPendingCommand() ? "STILL SET" : "cleared")")
-    }
-
-    private static func start() async {
-        do { _ = try await StartRecordingIntent().perform() }
-        catch { record("start intent failed: \(error.localizedDescription)") }
     }
 
     // MARK: - Reporting

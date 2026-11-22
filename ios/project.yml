@@ -54,6 +54,7 @@ targets:
           UIColorName: ""
         UIBackgroundModes:
           - audio
+        NSSupportsLiveActivities: true
         NSMicrophoneUsageDescription: "Sleep Tight needs microphone access to detect snoring, talking, and breathing events while you sleep."
         NSMotionUsageDescription: "Sleep Tight uses motion sensors to track your sleep phases."
         # AlarmKit: the wake-up alarm that ends the night early when you get up.

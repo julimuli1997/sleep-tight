@@ -1,5 +1,10 @@
 # The widget's two jobs: start a night, and show the night that is running
 
+> **Aktualisierung:** Der Start- und Fallback-Vertrag steht jetzt in
+> [widget-recording-plan.md](widget-recording-plan.md). Der begrenzte Home-Widget-Start
+> ab iOS 18 öffnet keine App-Szene. Für volle Nächte und bei fehlenden Voraussetzungen
+> führt **Open app** nur zum Sleep-Tab; **Open & start** unten beschreibt den früheren Stand.
+
 **Round 3 design** · written 2026-11-19 · rev 2 (review round 1) · base `origin/main` @
 `0abe0fb` · extends [DESIGN-widget.md](DESIGN-widget.md) (the four families), amends
 [widget.md](widget.md) §2/§4 for the tile's copy and tap model.
