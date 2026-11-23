@@ -13,7 +13,10 @@ UDID="${1:?simulator udid}"
 OUT="${2:-shots}"
 PORT=8904
 BUNDLE=com.julimuli1997.SleepTracker
+DEST="platform=iOS Simulator,id=$UDID"
 mkdir -p "$OUT"
+
+stage() { printf '\n===== %s\n' "$*"; }
 
 python3 scripts/provider-stub.py --port "$PORT" --scenario ok >"$OUT/stub.log" 2>&1 &
 STUB=$!
@@ -25,15 +28,19 @@ sleep 1
 scripts/ios.sh gen --force >"$OUT/gen.log" 2>&1
 
 echo "==> build-for-testing"
-xcodebuild build-for-testing -project ios/SleepTracker.xcodeproj -scheme SleepTrackerQA \
-    -destination "generic/platform=iOS Simulator" -derivedDataPath .build/ios-ui \
+stage "boot $UDID"
+xcrun simctl boot "$UDID" 2>/dev/null || true
+timeout 300 xcrun simctl bootstatus "$UDID" -b >/dev/null
+
+stage "build-for-testing"
+timeout 900 xcodebuild build-for-testing -project ios/SleepTracker.xcodeproj -scheme SleepTrackerQA \
+    -destination "$DEST" -derivedDataPath .build/ios-ui \
     CODE_SIGNING_ALLOWED=NO >"$OUT/build.log" 2>&1 || {
         tail -30 "$OUT/build.log"; exit 1;
     }
 
 APP=.build/ios-ui/Build/Products/Debug-iphonesimulator/SleepTracker.app
-xcrun simctl boot "$UDID" 2>/dev/null || true
-xcrun simctl bootstatus "$UDID" -b >/dev/null
+stage "install + seed"
 xcrun simctl uninstall "$UDID" "$BUNDLE" >/dev/null 2>&1 || true
 xcrun simctl install "$UDID" "$APP"
 DATA="$(xcrun simctl get_app_container "$UDID" "$BUNDLE" data)"
@@ -41,9 +48,10 @@ python3 scripts/qa-probe-analyze-card.py seed --data "$DATA" --udid "$UDID" \
     --base-url "http://127.0.0.1:$PORT/v1"
 
 echo "==> filmstrip"
+stage "filmstrip"
 (
     i=0
-    while [ "$i" -lt 100 ]; do
+    while [ "$i" -lt 60 ]; do
         i=$((i + 1))
         xcrun simctl io "$UDID" screenshot "$OUT/raw-$(printf %03d "$i").png" >/dev/null 2>&1 || true
     done
@@ -51,9 +59,10 @@ echo "==> filmstrip"
 LOOP=$!
 
 echo "==> xcodebuild test"
+stage "test"
 set +e
-xcodebuild test-without-building -project ios/SleepTracker.xcodeproj -scheme SleepTrackerQA \
-    -destination "id=$UDID" -derivedDataPath .build/ios-ui \
+timeout 600 xcodebuild test-without-building -project ios/SleepTracker.xcodeproj -scheme SleepTrackerQA \
+    -destination "$DEST" -derivedDataPath .build/ios-ui \
     -only-testing:SleepTrackerUITests/AnalyzeCardUITests >"$OUT/test.log" 2>&1
 STATUS=$?
 set -e

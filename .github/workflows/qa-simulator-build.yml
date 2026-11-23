@@ -75,7 +75,7 @@ jobs:
 
       - name: Probe the two steady states
         run: |
-          python3 scripts/qa-probe-analyze-card.py \
+          python3 scripts/qa-probe-analyze-card.py steady \
             --app .build/ios/Build/Products/Debug-iphonesimulator/SleepTracker.app \
             --out shots
 
