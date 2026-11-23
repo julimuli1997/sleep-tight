@@ -89,12 +89,14 @@ struct RecordingView: View {
                 // card, so the fit test can only decide whether the page scrolls; it can
                 // never subtract the card from the hero's height.
                 ViewThatFits(in: .vertical) {
-                    // Fits: bottom-aligned while the card is present, so the card keeps
-                    // its `barClearance + 8`; centred once it is gone, which is the
-                    // analysed steady state exactly as it was.
+                    // Fits: one column that centres the hero in the room above the
+                    // card and leaves the card at the bottom edge of that room. The
+                    // column's trailing `barClearance + 8` is what both are measured
+                    // against, so the moon is balanced in the area a person can see —
+                    // not in the window, whose bottom edge runs *under* the floating
+                    // bar (measured: the `safeAreaInset` on the TabView does not
+                    // reach this ZStack).
                     pageColumn
-                        .frame(maxHeight: .infinity,
-                               alignment: hasAnalysisCard ? .bottom : .center)
                     // Does not fit: one scroll view for the whole page, anchored to the
                     // *bottom* at rest so the part that does not fit is cut off the moon's
                     // halo and not off the last line of text — on an SE the page is
@@ -462,27 +464,60 @@ struct RecordingView: View {
 
     // MARK: - Analysis
 
-    /// The page as one column: hero first, the analysis card last. The card carries its
-    /// own `barClearance + 8` bottom margin, which is what ends it 24 pt above the capsule
-    /// at rest and 32 pt at accessibility sizes (measured on an SE 3, a 17 Pro and an iPad
-    /// mini). `barClearance` is the measured bar plus its optical clearance, so it follows
-    /// the bar when its labels scale; a `ScrollView` inside this `NavigationStack` page
-    /// does not receive the TabView's `safeAreaInset` (measured: its viewport ends at the
-    /// device safe area, 840 of 874), which is why the number stays explicit.
-    private var pageColumn: some View {
-        VStack(spacing: 0) {
-            heroContent
-            analysisSection
-        }
+    /// The card's visible phase. These are *presentation* states: the durable answer to
+    /// "has this night been analysed?" stays `presence == .analyzed`, which flips the
+    /// instant the file is written. Reading that flag alone is what made the card vanish
+    /// mid-sentence — there was no state left in which to say it had finished.
+    private enum AnalysisPhase: Equatable {
+        case idle
+        case running
+        case done
     }
 
-    /// One predicate for "is the card on screen?": the column's alignment and the section
-    /// itself read it, so the layout can never reserve a slot the card does not fill. A
-    /// night with a stored analysis is not offered again — `isAnalyzed` is the durable
-    /// per-night answer, and it is the same one the guarded entry point decides on.
-    private var hasAnalysisCard: Bool {
-        guard let last = sessionManager.savedSessions.first else { return false }
-        return last.status != "recording" && !sessionManager.isAnalyzed(last.id)
+    @State private var analysisPhase: AnalysisPhase = .idle
+
+    /// The night whose card is being held on screen. The card normally follows the
+    /// durable answer (`!isAnalyzed`), but that answer flips the instant the file is
+    /// written — which is what used to yank the card away mid-sentence. Holding the id
+    /// from the moment a run starts keeps the card through `.running` and `.done`, and
+    /// clearing it *is* the dismissal.
+    @State private var heldNight: UUID?
+
+    /// The last finished night, or nil while a recording is still in progress.
+    private var lastSavedNight: SleepSession? {
+        guard let last = sessionManager.savedSessions.first, last.status != "recording" else {
+            return nil
+        }
+        return last
+    }
+
+    /// The night the card is on screen for — nil means no card. Two sources, one order:
+    /// a held night wins (the run owns the card), otherwise the durable one-shot
+    /// predicate decides, so a night analysed anywhere else is never offered again.
+    private var cardNight: UUID? {
+        if let held = heldNight { return held }
+        guard let night = lastSavedNight, !sessionManager.isAnalyzed(night.id) else { return nil }
+        return night.id
+    }
+
+    /// The page as one column: hero first, the analysis card last. The hero is centred
+    /// between the navigation bar and the card by the two `Spacer`s, and the column's
+    /// trailing `barClearance + 8` reserves the floating bar's room in *both* states —
+    /// with the card it is the card's resting margin (24 pt above the capsule at rest,
+    /// 32 pt at accessibility sizes, measured on an SE 3, a 17 Pro and an iPad mini),
+    /// without it, it is the optical floor the hero centres against.
+    private var pageColumn: some View {
+        VStack(spacing: 0) {
+            Spacer(minLength: 0)
+            heroContent
+            Spacer(minLength: 0)
+            analysisSection
+        }
+        // Outside the `if` on purpose: the analysed steady state has no card, and a
+        // page that centred into the window's bottom edge (which runs under the bar)
+        // put the moon 43 pt too low. This is the number that fixes that, and it must
+        // not disappear with the card.
+        .padding(.bottom, barClearance + 8)
     }
 
     /// The card under the moon: the last finished night, and the one button that
@@ -490,13 +525,11 @@ struct RecordingView: View {
     /// nowhere to upload to — the payload goes straight from this phone to the model.
     @ViewBuilder
     private var analysisSection: some View {
-        if let lastSession = sessionManager.savedSessions.first,
-           hasAnalysisCard {
+        if let night = cardNight,
+           let lastSession = sessionManager.savedSessions.first(where: { $0.id == night }) {
             analysisCard(for: lastSession)
-                // Both paddings live *inside* the `if`: applied outside, an analysed
-                // night's `EmptyView` would still occupy the card's 86 pt bottom margin.
                 .padding(.horizontal, 22)
-                .padding(.bottom, barClearance + 8)
+                .transition(cardExitTransition)
         }
     }
 
@@ -526,20 +559,35 @@ struct RecordingView: View {
                                pillVisible: pillVisible, pillBelowMeta: true)
             }
 
-            if isAnalyzing {
-                HStack(spacing: 10) {
-                    ProgressView()
-                    Text("Transcribing, measuring, asking the model…")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+            // The action slot, in three states and one height. The height is the
+            // point: the card is the column's last in-flow child, so a row that
+            // shrinks when the spinner replaces the button moves the moon above it.
+            // 52 pt is the primary button at the default text size (16 pt padding +
+            // a 20-pt headline line); the running and completion rows pad up to it
+            // instead of collapsing to a single 20-pt line.
+            Group {
+                if analysisPhase == .done {
+                    completionRow
+                        .transition(.opacity)
+                } else if analysisPhase == .running {
+                    HStack(spacing: 10) {
+                        ProgressView()
+                        Text("Transcribing, measuring, asking the model…")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .transition(.opacity)
+                } else {
+                    Button(hasAnalysis ? "Analyze again" : "Analyze this night") {
+                        Task { await analyze(session) }
+                    }
+                    .buttonStyle(PrimaryButtonStyle())
+                    .disabled(isAnalyzing)
+                    .transition(.opacity)
                 }
-            } else {
-                Button(hasAnalysis ? "Analyze again" : "Analyze this night") {
-                    Task { await analyze(session) }
-                }
-                .buttonStyle(PrimaryButtonStyle())
-                .disabled(isAnalyzing)
             }
+            .frame(minHeight: AnalysisCardTiming.rowHeight)
 
             if let analysisError {
                 Text(analysisError)
@@ -551,6 +599,47 @@ struct RecordingView: View {
         .task(id: scoreTaskID(for: session, hasAnalysis: hasAnalysis)) {
             resolveScore(for: session, hasAnalysis: hasAnalysis)
         }
+    }
+
+    /// The card's last word before it goes, in the slot the button just left: after a
+    /// tap the eye is already there, so a label appearing where the control was needs
+    /// no explanation. It is also the only checkmark on the card — the header's
+    /// trailing tick would be the same fact twice.
+    private var completionRow: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "checkmark.circle.fill")
+                .font(.system(size: 19))
+                .foregroundStyle(Theme.mint)
+            Text("Analyzed — all done")
+                .font(.system(.subheadline, design: .rounded).weight(.semibold))
+                .foregroundStyle(.primary)
+                .lineLimit(2)
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    /// How the card leaves. Motion is the explanation: it slides down out of its own
+    /// slot while the hero settles into the room it vacated, so nothing teleports.
+    /// Reduce Motion keeps the words and the pause and drops the travel.
+    private var cardExitTransition: AnyTransition {
+        reduceMotion
+            ? .opacity
+            : .asymmetric(insertion: .opacity,
+                          removal: .move(edge: .bottom).combined(with: .opacity))
+    }
+
+    /// In-place state changes (button → spinner → confirmation) are a crossfade; they
+    /// never move the layout.
+    private var cardPhaseAnimation: Animation {
+        reduceMotion ? .easeOut(duration: 0.16) : .easeOut(duration: 0.2)
+    }
+
+    /// The exit and the re-centring share one curve, so the two motions are one motion.
+    private var cardExitAnimation: Animation {
+        reduceMotion ? .linear(duration: 0.18)
+                     : .spring(response: 0.45, dampingFraction: 0.9)
     }
 
     /// One analysis-card header, with the score pill either trailing the row or on its
@@ -596,11 +685,6 @@ struct RecordingView: View {
             }
 
             Spacer()
-
-            if hasAnalysis {
-                Image(systemName: "checkmark.circle.fill")
-                    .foregroundStyle(Theme.mint)
-            }
 
             if !pillBelowMeta, pillVisible, case .ready(let value) = scoreState {
                 scorePill(for: value)
@@ -651,10 +735,45 @@ struct RecordingView: View {
 
     private func analyze(_ session: SleepSession) async {
         analysisError = nil
+        // `.running` is set before the await, never derived from `analyzingSessionID`:
+        // the manager clears that id on its way out, so a row that read it would flash
+        // the button for a frame between "file written" and "confirmed". `heldNight`
+        // starts here too — from this moment the card answers to the run, not to the
+        // presence flag the run is about to flip.
+        withAnimation(cardPhaseAnimation) {
+            heldNight = session.id
+            analysisPhase = .running
+        }
         do {
             _ = try await sessionManager.analyzeSession(session)
         } catch {
             analysisError = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+            // A failed run stores nothing, so the card is still the right thing to
+            // show — release it back to the durable predicate.
+            withAnimation(cardPhaseAnimation) {
+                heldNight = nil
+                analysisPhase = .idle
+            }
+            return
+        }
+
+        // Say it, hold it, leave. The hold is what the old card never had: `presence`
+        // flips to `.analyzed` the moment the file lands, and that flag used to take the
+        // card with it — mid-sentence, with nothing to read.
+        withAnimation(cardPhaseAnimation) { analysisPhase = .done }
+        UINotificationFeedbackGenerator().notificationOccurred(.success)
+        // The card about to leave the tree cannot be read by VoiceOver, so the words
+        // are announced instead.
+        UIAccessibility.post(notification: .announcement, argument: "Analyzed — all done")
+
+        try? await Task.sleep(for: .milliseconds(AnalysisCardTiming.completionHold))
+        guard !Task.isCancelled else { return }
+        // One transaction for both halves: releasing the night is the dismissal (and
+        // with it the layout change the hero settles into), `analysisPhase` returns to
+        // `.idle` so the next night starts clean.
+        withAnimation(cardExitAnimation) {
+            heldNight = nil
+            analysisPhase = .idle
         }
     }
 
@@ -707,6 +826,16 @@ struct RecordingView: View {
         let clamped = max(low, min(high, db))
         return CGFloat((clamped - low) / (high - low))
     }
+}
+
+/// The card's exit contract, in one place: a pause long enough to read three words, and
+/// a slot that does not change height underneath them.
+private enum AnalysisCardTiming {
+    /// "Analyzed — all done" stays put this long before the exit starts.
+    static let completionHold = 1_200
+    /// The action slot's height in all three states. 52 pt is `PrimaryButtonStyle` at the
+    /// default text size (16 pt vertical padding + a 20-pt headline line).
+    static let rowHeight: CGFloat = 52
 }
 
 /// Slow blinking dot: "live" without a spinner's urgency.
