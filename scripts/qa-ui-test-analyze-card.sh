@@ -18,6 +18,18 @@ mkdir -p "$OUT"
 
 stage() { printf '\n===== %s\n' "$*"; }
 
+# macOS ships neither `timeout` nor (on a clean runner) coreutils; a watchdog that only
+# exists when the tool does is better than a 127 half an hour into a gate.
+TMO=""
+if command -v timeout >/dev/null 2>&1; then TMO=timeout
+elif command -v gtimeout >/dev/null 2>&1; then TMO=gtimeout
+fi
+tmo() {
+    local secs="$1"; shift
+    if [ -n "$TMO" ]; then "$TMO" "$secs" "$@"; else "$@"; fi
+}
+
+
 python3 scripts/provider-stub.py --port "$PORT" --scenario ok >"$OUT/stub.log" 2>&1 &
 STUB=$!
 trap 'kill "$STUB" 2>/dev/null || true' EXIT
@@ -30,10 +42,10 @@ scripts/ios.sh gen --force >"$OUT/gen.log" 2>&1
 echo "==> build-for-testing"
 stage "boot $UDID"
 xcrun simctl boot "$UDID" 2>/dev/null || true
-timeout 300 xcrun simctl bootstatus "$UDID" -b >/dev/null
+tmo 300 xcrun simctl bootstatus "$UDID" -b >/dev/null
 
 stage "build-for-testing"
-timeout 900 xcodebuild build-for-testing -project ios/SleepTracker.xcodeproj -scheme SleepTrackerQA \
+tmo 900 xcodebuild build-for-testing -project ios/SleepTracker.xcodeproj -scheme SleepTrackerQA \
     -destination "$DEST" -derivedDataPath .build/ios-ui \
     CODE_SIGNING_ALLOWED=NO >"$OUT/build.log" 2>&1 || {
         tail -30 "$OUT/build.log"; exit 1;
@@ -61,7 +73,7 @@ LOOP=$!
 echo "==> xcodebuild test"
 stage "test"
 set +e
-timeout 600 xcodebuild test-without-building -project ios/SleepTracker.xcodeproj -scheme SleepTrackerQA \
+tmo 600 xcodebuild test-without-building -project ios/SleepTracker.xcodeproj -scheme SleepTrackerQA \
     -destination "$DEST" -derivedDataPath .build/ios-ui \
     -only-testing:SleepTrackerUITests/AnalyzeCardUITests >"$OUT/test.log" 2>&1
 STATUS=$?
