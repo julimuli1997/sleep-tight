@@ -118,6 +118,12 @@ struct SleepStageSummary: Codable, Equatable {
     var eventCounts: [String: Int]
     var burstCount: Int
     var longestDeepSeconds: TimeInterval
+    /// Awake stretches long enough to count as a wake-up — each at least
+    /// `SleepPhaseEstimator.wakeBoutMinimum` long — taken from the same segments the
+    /// chart draws. `nil` means **not counted** (a summary written before v3, or a
+    /// degraded night with no estimate), which is not the same as "no wake-ups": the
+    /// score excludes the term on `nil` instead of crediting a perfect night.
+    var awakeEpisodes: Int? = nil
 
     func seconds(_ phase: SleepPhase) -> TimeInterval { durations[phase.rawValue] ?? 0 }
 

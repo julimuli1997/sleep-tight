@@ -378,7 +378,51 @@ struct VerifyPhaseEstimator {
         )
         expect(!structuredResult.summary.lowSignal, "a night with movement is not flagged as low signal")
 
-        // 12. Arithmetic helpers.
+        // 12. Wake bouts — the count the score's fragmentation term reads. It must be
+        //     the number of awake segments the chart actually draws at five minutes or
+        //     more, and "not counted" must be `nil`, never 0.
+        let boutsInStructured = structuredResult.segments
+            .filter { $0.phase == .awake && $0.duration >= SleepPhaseEstimator.wakeBoutMinimum }
+            .count
+        expect(
+            structuredResult.summary.awakeEpisodes == boutsInStructured,
+            "the summary counts the wake bouts the chart draws",
+            "\(String(describing: structuredResult.summary.awakeEpisodes)) vs \(boutsInStructured)"
+        )
+        expect(
+            emptyResult.summary.awakeEpisodes == nil,
+            "a degraded night reports no wake-bout count at all (nil, not 0)",
+            String(describing: emptyResult.summary.awakeEpisodes)
+        )
+
+        // A forty-minute wake in the middle of a still night is one bout…
+        let oneLongWake = makeNight(hours: 4, script: [
+            Script(from: 0, to: 3600, level: 0.004, burstsPerMinute: 0.2),
+            Script(from: 3600, to: 3600 + 40 * 60, level: 0.5, burstsPerMinute: 20),
+            Script(from: 3600 + 40 * 60, to: 4 * 3600, level: 0.004, burstsPerMinute: 0.2),
+        ])
+        let oneLongWakeResult = SleepPhaseEstimator.estimate(oneLongWake, baseline: personal)
+        expect(
+            oneLongWakeResult.summary.awakeEpisodes == 1,
+            "a forty-minute wake is one wake bout",
+            String(describing: oneLongWakeResult.summary.awakeEpisodes)
+        )
+
+        // …a ninety-second one is a turn-over: it survives smoothing as an awake
+        // segment (the 60 s floor) but must not be counted as an interruption.
+        let shortWake = makeNight(hours: 4, script: [
+            Script(from: 0, to: 3600, level: 0.004, burstsPerMinute: 0.2),
+            Script(from: 3600, to: 3600 + 90, level: 0.5, burstsPerMinute: 20),
+            Script(from: 3600 + 90, to: 4 * 3600, level: 0.004, burstsPerMinute: 0.2),
+        ])
+        let shortWakeResult = SleepPhaseEstimator.estimate(shortWake, baseline: personal)
+        expect(
+            shortWakeResult.summary.awakeEpisodes == 0,
+            "a ninety-second wake is not a wake bout",
+            String(describing: shortWakeResult.summary.awakeEpisodes)
+        )
+
+        // 13. Arithmetic helpers.
         expect(SleepPhaseEstimator.percentile([1, 2, 3, 4, 5], 0.5) == 3, "median of odd count")
         expect(SleepPhaseEstimator.median([4, 1, 3, 2]) == 3 || SleepPhaseEstimator.median([4, 1, 3, 2]) == 2,
                "median of even count is a real value", "\(SleepPhaseEstimator.median([4, 1, 3, 2]))")

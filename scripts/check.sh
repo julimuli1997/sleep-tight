@@ -97,6 +97,22 @@ run score \
     ios/SleepTracker/Services/SleepScore.swift \
     ios/SleepTracker/Models/SleepStage.swift
 
+# The score's consistency term reads a window of nights that the *store* chooses, so the
+# choice is asserted too: backwards only, seven nights at most, one to sixteen hours each,
+# a fortnight of lookback, and a midpoint that is local clock time rather than UTC.
+run score-window \
+    scripts/verify-score-window.swift \
+    ios/SleepTracker/Services/InsightsStore.swift \
+    ios/SleepTracker/Services/SleepScore.swift \
+    ios/SleepTracker/Services/SleepPhaseEstimator.swift \
+    ios/SleepTracker/Services/JSONFileStore.swift \
+    ios/SleepTracker/Services/AppPaths.swift \
+    ios/SleepTracker/Services/StableHash.swift \
+    ios/SleepTracker/Services/MorningNoteStore.swift \
+    ios/SleepTracker/Models/SleepSession.swift \
+    ios/SleepTracker/Models/SleepStage.swift \
+    ios/SleepTracker/Services/AudioFeatures.swift
+
 # The retention harness owns its own root directory (it must not touch the real clip
 # library), which is why it takes five files and a @MainActor main.
 run retention \

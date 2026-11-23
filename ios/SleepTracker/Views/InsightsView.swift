@@ -982,19 +982,20 @@ struct InsightsContent: View {
         highlightedEventID = nil
 
         let report = selfReport
+        // Captured before the hop: the score's consistency window needs the other
+        // nights, and reading the manager from a detached task would make the input
+        // depend on whichever thread got there first.
+        let history = nights
         Task.detached(priority: .userInitiated) {
             // 28 000 samples: bucketing is cheap but it is not a view update.
             let prepared = InsightsStore.chartData(for: session, selfReport: report)
             // Scored from the very summary the plot is drawn from, so identity with the
             // chart is structural rather than inferred through a cache read — and no path
             // on this screen can run the estimator a second time. A night with no end has
-            // no score at all, which is `.running`, not `.ready(nil)`.
+            // no score at all, which is `.running`, not `.ready(nil)`. The input itself
+            // comes from the store, the same function the card and the widget use.
             let score = SleepScore.score(
-                SleepScore.Input(
-                    startedAt: session.startedAt,
-                    endedAt: session.endedAt,
-                    summary: prepared.summary
-                )
+                InsightsStore.scoreInput(for: session, summary: prepared.summary, history: history)
             )
             let resolved: ScoreState = session.endedAt == nil ? .running : .ready(score)
             await MainActor.run {

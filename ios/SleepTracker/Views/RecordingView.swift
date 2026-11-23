@@ -730,7 +730,14 @@ struct RecordingView: View {
     /// whose chart was never opened runs the phase estimator, and a pill that
     /// recomputed it on every redraw would stutter the card it sits on.
     private func resolveScore(for session: SleepSession, hasAnalysis: Bool) {
-        scoreState = .ready(hasAnalysis ? InsightsStore.score(for: session) : nil)
+        // The consistency term needs the other nights, and the manager already holds
+        // them: the card, the graph and the widget must read the same history, or the
+        // same night would carry two different numbers.
+        scoreState = .ready(
+            hasAnalysis
+                ? InsightsStore.score(for: session, history: sessionManager.savedSessions)
+                : nil
+        )
     }
 
     private func analyze(_ session: SleepSession) async {

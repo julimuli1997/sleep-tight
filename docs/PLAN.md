@@ -400,6 +400,9 @@ surface, and the merge evidence would be runner-produced instead of local.
    ("not a night") vs a length-aware second line. The open question to design
    first: **what is the shortest session that deserves a verdict at all?**
    Frozen here; v2 is untouched by this branch.
+   **Answered after this branch closed** (`SleepScore.version` 3, `docs/sleep-score.md`):
+   fifteen minutes of measured sleep, and the duration term became a multiplicative
+   allowance so no amount of quality can lift a four-hour night into `Good`.
 2. Carried dormant items (owned by the design contract's carry-over log):
    History-row verdict treatment · per-night score breakdown sheet ·
    multi-night trends · AX bottom-inset polish · light-mode pill ink ≈4.2:1.

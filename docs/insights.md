@@ -90,6 +90,12 @@ so the whole pipeline runs in a macOS harness.
    are invisible, so stillness alone is all there is).
    Caps: 0.85 for awake/light, **0.60 for deep/REM**.
 
+The summary also counts **wake bouts** — awake stretches of five minutes or more — because
+"woke four times" and "woke once for forty minutes" are different nights with the same
+awake seconds. Shorter awake runs stay in the chart but are not counted as interruptions;
+`nil` in `SleepStageSummary.awakeEpisodes` means *not counted*, never *none*.
+`docs/sleep-score.md` says what the score does with them.
+
 Everything the estimator needs is derived from the session; nothing is uploaded. The
 prepared chart is cached per night in
 `Application Support/SleepTracker/Insights/<session>.json` and deleted with the night.

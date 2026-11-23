@@ -21,6 +21,11 @@ same time. Read this before starting work; append a line when you stop.
 
 ## Entries
 
+- 2026-11-23 — **quality-control (t_6e284177)**. Integration branch for the three 2026-11-23
+  lanes (analyse-card exit, repo cleanup, score v3). Only `AGENT-NOTES.md` conflicted; both
+  entries below are kept verbatim. The cleanup branch had to be rebuilt from its lane
+  workspace (`b8dbcbd` never reached origin): `fix/repo-cleanup-t_a7aeca63` @ `8ecae62`,
+  tree byte-identical. Build + simulator still owed: no Xcode on your-host.
 - 2026-11-23 — **app-designer (t_470dc29b)**. `Views/RecordingView.swift` only: the card now has
   a presentation phase (`AnalysisPhase` + `heldNight`) instead of reading `presence == .analyzed`,
   so it holds "Analyzed — all done" for **1.2 s** and leaves on a `.move(.bottom)+opacity`
@@ -32,6 +37,17 @@ same time. Read this before starting work; append a line when you stop.
   `docs/DESIGN-analyze-card-exit.md`, diagram `docs/design/analyze-exit/`. **Not compiled**: no
   Xcode on this host — QA must run `scripts/ios.sh build` and the five checks in §"What still
   has to be proven".
+- 2026-11-23 — **default (t_3e24ac59)**. `SleepScore` **v3**: the number is now
+  `allowance × quality` — `100 × min(1, sleep / 8 h)` times a weighted mean of efficiency (20),
+  fragmentation (15, from the new `SleepStageSummary.awakeEpisodes`), phase mix (15), midpoint
+  consistency (15, circular spread over `InsightsStore.consistencyWindow`) and the morning note
+  (5, **penalty only**). Under 15 min of measured sleep is `nil`. `SleepPhaseEstimator.version`
+  → 3 as well, so a v2 chart cache recomputes instead of scoring a night without its
+  fragmentation term. Spec: `docs/sleep-score.md`; gates `check.sh score` and the new
+  `check.sh score-window`. Side fix: the local `separation` in `SleepPhaseEstimator.confidence`
+  shadowed the function it calls and did not compile under swiftc 6.1 — renamed to
+  `separationCredit` (same value). Only three UI call sites changed (they pass `savedSessions`
+  now); no layout, no copy, no band edges.
 
 - 2026-11-23 — **dev-jobs (t_0a54ca01)**. Closed the last two self-painted chips: the Insights
   scrub card's event chips are `.chip(.citation(.gold))` on a new `PillEnvironment.field` (they sit
