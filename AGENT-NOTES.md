@@ -21,6 +21,16 @@ same time. Read this before starting work; append a line when you stop.
 
 ## Entries
 
+- 2026-11-23 — **dev-jobs (t_0a54ca01)**. Closed the last two self-painted chips: the Insights
+  scrub card's event chips are `.chip(.citation(.gold))` on a new `PillEnvironment.field` (they sit
+  on `Theme.fieldFill`, so the card base would record a ratio the phone never paints), and the tab
+  bar keeps its `.ultraThinMaterial` but now takes `BarSurface` tokens with inks solved against the
+  worse of a real capture and `Surface.field`. `PillResolver` refuses the tile-only roles off
+  `.widgetNight`, and `verify-pill-contrast.swift` gained `capsuleAudit` (every `Capsule()` fill is a
+  paint, the bar's token, or one of five written exceptions — 130 checks). Do not change the bar's
+  tint (`BarSurface.tintSpec`) or the pinned capture values without retaking the still in
+  `docs/design/color/captures/`.
+
 - 2026-11-23 — **quality-control (t_6be74bbe)**. Merged the three widget lanes on
   `qa/integration-t_6be74bbe` (theming + frame + headless start) because they rewrite the same
   tile; the three conflicts and how they were settled are in `docs/widget-integration.md`. The
