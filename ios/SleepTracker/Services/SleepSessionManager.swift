@@ -39,6 +39,19 @@ final class SleepSessionManager: ObservableObject {
         analysisPresence[sessionID] ?? .notAnalyzed
     }
 
+    /// The single durable answer to "has this night been analysed?" — the predicate the
+    /// Sleep screen's card uses for its own visibility, and the one the guarded entry
+    /// point (`analyzeSession`) decides on. Memoised through `analysisPresence` because
+    /// `AnalysisStore.presence` decodes the file and a card must not do that while it
+    /// draws; both are built from the same file, so they cannot drift for long.
+    func isAnalyzed(_ sessionID: UUID) -> Bool {
+        presence(for: sessionID) == .analyzed
+    }
+
+    /// The one-shot rule and the per-night in-flight guard. Its directory is
+    /// `AppPaths.analysis`, the same store `analysisPresence` reads.
+    let analysisOneShot = AnalysisOneShot()
+
     private func refreshAnalysisPresence() {
         var next: [UUID: AnalysisStore.Presence] = [:]
         for session in savedSessions {
@@ -410,9 +423,13 @@ final class SleepSessionManager: ObservableObject {
         refreshMicrophonePermission()
     }
 
-    /// On-demand analysis: local enrichment (metrics + transcript), one provider call,
-    /// strict validation, stored next to the clips. The night is the only thing that
-    /// carries the audio, so enrichment happens first and in place.
+    /// On-demand analysis: one successful run per night.
+    ///
+    /// The rule lives in `AnalysisOneShot`. An analysed night comes back with its stored
+    /// result before a key is read, a payload is built or a provider is called; a second
+    /// trigger for the same night while its first run is in flight is refused instead of
+    /// spending the quota twice; a different night is not blocked by that guard. A failed
+    /// run stores nothing, so the retry that follows it still runs.
     ///
     /// - Parameter transcriber: `nil` skips transcription and keeps metrics only. Used
     ///   by the unattended probe, where a permission prompt would block a run nobody
@@ -422,18 +439,39 @@ final class SleepSessionManager: ObservableObject {
         _ session: SleepSession,
         transcriber: Transcriber? = SpeechTranscriber.shared
     ) async throws -> SessionAnalysis {
+        let outcome = try await analysisOneShot.runOnce(sessionID: session.id) {
+            try await self.runAnalysis(session, transcriber: transcriber)
+        }
+        switch outcome {
+        case .ran(let analysis):
+            return analysis
+        case .alreadyStored(let stored):
+            // The file is the truth and the memo may not have caught up (an analysis
+            // written by an earlier launch of this process). Heal it so the card's
+            // predicate agrees with the answer the caller just got.
+            if analysisPresence[session.id] != .analyzed {
+                analysisPresence[session.id] = .analyzed
+            }
+            log.notice("analysis skipped for \(session.id.uuidString.prefix(8), privacy: .public): already stored")
+            return stored
+        }
+    }
+
+    /// The actual run — only reached through `analyzeSession`, i.e. only for a night that
+    /// passed the one-shot rule.
+    private func runAnalysis(
+        _ session: SleepSession,
+        transcriber: Transcriber?
+    ) async throws -> SessionAnalysis {
         let config = LocalSettings.config()
         let policy = LocalSettings.policy()
         guard config.hasKey else {
             throw ProviderClient.ProviderError.missingKey
         }
-        // One analysis at a time: two taps would mean two provider calls and two
-        // writes to the same file.
-        guard analyzingSessionID == nil else {
-            throw AnalysisError.provider("An analysis is already running.")
-        }
+        // The single visible progress slot. The per-night guard is `AnalysisOneShot`;
+        // this only tells the card which night to put a spinner on.
         analyzingSessionID = session.id
-        defer { analyzingSessionID = nil }
+        defer { if analyzingSessionID == session.id { analyzingSessionID = nil } }
 
         let enriched = await AnalysisEngine.enrich(
             session: session,

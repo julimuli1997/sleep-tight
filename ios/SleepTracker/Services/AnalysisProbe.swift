@@ -96,6 +96,11 @@ enum AnalysisProbe {
         }
 
         let started = Date()
+        // The one-shot rule applies here too: a night that already has a stored analysis
+        // is not sent again, and without this line the probe would read like a real run.
+        if manager.isAnalyzed(session.id) {
+            record("analysis probe: night \(session.id.uuidString.prefix(8)) already analysed — the stored result is returned, nothing is sent")
+        }
         do {
             let analysis = try await manager.analyzeSession(session, transcriber: transcriber)
             let elapsed = Int(Date().timeIntervalSince(started) * 1000)

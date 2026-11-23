@@ -76,48 +76,39 @@ struct RecordingView: View {
                         ], startPoint: .top, endPoint: .bottom)
                     }
 
-                // Two rows, not one stack: the hero scrolls, the card does not. The pill
-                // bar is a fixed thing at the bottom of the window, so the card's distance
-                // to it must not be a leftover of how tall the rest of the page happens to
-                // be. Inside the stack it was exactly that — measured 15 pt *under* the
-                // capsule on a 402-pt phone, 80 pt under it on an SE and 145 pt above it
-                // on an iPad, from the same code, because `.center` centres a page taller
-                // than its viewport and floats one shorter. As a sibling the card ends
-                // `barClearance + 8` above the window's bottom edge: `barClearance` is the
-                // measured bar plus its 16 pt optical clearance (24 pt at accessibility
-                // sizes), so the gap under the card is 24 pt — and it follows the bar when
-                // its labels scale. Same expression `InsightsView` uses for the same
-                // reason. A sibling also means the scroll view clips at the card's edge:
-                // an inset would let the hero scroll *under* a translucent card.
-                VStack(spacing: 0) {
-                    // `ViewThatFits` is how this asks "does the hero fit?" without
-                    // measuring: a GeometryReader's height is stale on the first layout —
-                    // that is precisely why the page centres with an anchor instead of a
-                    // measured `minHeight`, and why a measured anchor of mine decided from
-                    // a 2-pt transient and never recovered. The first candidate is the hero
-                    // itself, so it wins whenever it fits and the frame around it centres
-                    // it; when it does not, the scrolling candidate wins.
-                    ViewThatFits(in: .vertical) {
-                        heroContent
-                        ScrollView {
-                            heroContent
-                        }
-                        // Anchored to the *bottom* so that the part that does not fit is
-                        // cut off the top of the moon's halo and not off the last line of
-                        // text — on an SE the hero is 148 pt taller than the room the card
-                        // leaves it, and centring there sliced "Tap the moon to start" in
-                        // half at the card's edge. At accessibility sizes the moon wins
-                        // instead (it is the tab's only control), which is the rule this
-                        // anchor already carried.
-                        .defaultScrollAnchor(dynamicTypeSize.isAccessibilitySize ? .top : .bottom)
-                        .scrollBounceBehavior(.basedOnSize)
+                // One page column, and the analysis card is the last thing in it: the
+                // hero and the card scroll together now, so nothing can move *behind* a
+                // card that stays put. The card used to be a sibling row beside a hero
+                // that scrolled on its own; that pairing left the hero's viewport clipped
+                // 49 pt above a card that never moved (measured on a 402-pt phone), which
+                // is what "content disappears behind the card" looked like.
+                //
+                // `ViewThatFits` still asks "does the page fit?" without measuring: a
+                // GeometryReader's height is stale on the first layout — that is why this
+                // page never uses a measured `minHeight`. Both candidates contain the
+                // card, so the fit test can only decide whether the page scrolls; it can
+                // never subtract the card from the hero's height.
+                ViewThatFits(in: .vertical) {
+                    // Fits: bottom-aligned while the card is present, so the card keeps
+                    // its `barClearance + 8`; centred once it is gone, which is the
+                    // analysed steady state exactly as it was.
+                    pageColumn
+                        .frame(maxHeight: .infinity,
+                               alignment: hasAnalysisCard ? .bottom : .center)
+                    // Does not fit: one scroll view for the whole page, anchored to the
+                    // *bottom* at rest so the part that does not fit is cut off the moon's
+                    // halo and not off the last line of text — on an SE the page is
+                    // taller than the room, and centring there sliced "Tap the moon to
+                    // start" in half. At accessibility sizes the moon wins instead (it is
+                    // the tab's only control), which is the rule this anchor already
+                    // carried.
+                    ScrollView {
+                        pageColumn
                     }
-                    .frame(maxHeight: .infinity, alignment: .center)
-
-                    analysisSection
-                        .padding(.horizontal, 22)
-                        .padding(.bottom, barClearance + 8)
+                    .defaultScrollAnchor(dynamicTypeSize.isAccessibilitySize ? .top : .bottom)
+                    .scrollBounceBehavior(.basedOnSize)
                 }
+                .frame(maxHeight: .infinity)
             }
             .navigationTitle("Sleep")
             .navigationBarTitleDisplayMode(.inline)
@@ -471,14 +462,41 @@ struct RecordingView: View {
 
     // MARK: - Analysis
 
+    /// The page as one column: hero first, the analysis card last. The card carries its
+    /// own `barClearance + 8` bottom margin, which is what ends it 24 pt above the capsule
+    /// at rest and 32 pt at accessibility sizes (measured on an SE 3, a 17 Pro and an iPad
+    /// mini). `barClearance` is the measured bar plus its optical clearance, so it follows
+    /// the bar when its labels scale; a `ScrollView` inside this `NavigationStack` page
+    /// does not receive the TabView's `safeAreaInset` (measured: its viewport ends at the
+    /// device safe area, 840 of 874), which is why the number stays explicit.
+    private var pageColumn: some View {
+        VStack(spacing: 0) {
+            heroContent
+            analysisSection
+        }
+    }
+
+    /// One predicate for "is the card on screen?": the column's alignment and the section
+    /// itself read it, so the layout can never reserve a slot the card does not fill. A
+    /// night with a stored analysis is not offered again — `isAnalyzed` is the durable
+    /// per-night answer, and it is the same one the guarded entry point decides on.
+    private var hasAnalysisCard: Bool {
+        guard let last = sessionManager.savedSessions.first else { return false }
+        return last.status != "recording" && !sessionManager.isAnalyzed(last.id)
+    }
+
     /// The card under the moon: the last finished night, and the one button that
     /// spends the user's provider quota. It replaces the upload card, because there is
     /// nowhere to upload to — the payload goes straight from this phone to the model.
     @ViewBuilder
     private var analysisSection: some View {
         if let lastSession = sessionManager.savedSessions.first,
-           lastSession.status != "recording" {
+           hasAnalysisCard {
             analysisCard(for: lastSession)
+                // Both paddings live *inside* the `if`: applied outside, an analysed
+                // night's `EmptyView` would still occupy the card's 86 pt bottom margin.
+                .padding(.horizontal, 22)
+                .padding(.bottom, barClearance + 8)
         }
     }
 
@@ -520,7 +538,7 @@ struct RecordingView: View {
                     Task { await analyze(session) }
                 }
                 .buttonStyle(PrimaryButtonStyle())
-                .disabled(sessionManager.analyzingSessionID != nil)
+                .disabled(isAnalyzing)
             }
 
             if let analysisError {

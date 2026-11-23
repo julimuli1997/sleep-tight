@@ -141,6 +141,28 @@ run request-budget \
     scripts/verify-request-budget.swift \
     ios/SleepTracker/Services/RequestBudget.swift
 
+# One analysis per night, and the file is the memory. The card's visibility and the
+# guarded entry point both read the stored analysis, so a repeat must come back with the
+# stored result before anything is enriched or sent — this drives the real gate and the
+# real store against a temporary tree with a spy in the provider's place. The Sleep
+# screen itself still needs a capture; this pins the rule behind it.
+run analysis-one-shot \
+    scripts/verify-analysis-one-shot.swift \
+    ios/SleepTracker/Services/AnalysisOneShot.swift \
+    ios/SleepTracker/Services/AnalysisStore.swift \
+    ios/SleepTracker/Services/JSONFileStore.swift \
+    ios/SleepTracker/Services/AnalysisEngine.swift \
+    ios/SleepTracker/Services/ProviderClient.swift \
+    ios/SleepTracker/Services/TransportPolicy.swift \
+    ios/SleepTracker/Services/RequestBudget.swift \
+    ios/SleepTracker/Services/PayloadBuilder.swift \
+    ios/SleepTracker/Services/LLMSettings.swift \
+    ios/SleepTracker/Services/AudioFeatures.swift \
+    ios/SleepTracker/Services/ClipLocator.swift \
+    ios/SleepTracker/Services/AppPaths.swift \
+    ios/SleepTracker/Services/StableHash.swift \
+    ios/SleepTracker/Models/SleepSession.swift
+
 # The widget is a bridge, not a screen: a snapshot the app writes, a command the widget
 # writes, and a palette the extension mirrors. Every one of those fails silently — a
 # renamed key or a fourth phase still draws a tile, just a wrong one — so the shapes,

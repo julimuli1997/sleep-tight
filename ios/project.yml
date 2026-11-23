@@ -48,8 +48,8 @@ targets:
         CFBundleURLTypes:
           - CFBundleURLName: com.julimuli1997.SleepTracker
             CFBundleURLSchemes: [sleeptight]
-        CFBundleShortVersionString: &appVersion "0.4.4"
-        CFBundleVersion: &appBuild "12"
+        CFBundleShortVersionString: &appVersion "0.4.5"
+        CFBundleVersion: &appBuild "13"
         UILaunchScreen:
           UIColorName: ""
         UIBackgroundModes:

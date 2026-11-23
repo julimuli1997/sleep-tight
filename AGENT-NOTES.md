@@ -51,6 +51,16 @@ same time. Read this before starting work; append a line when you stop.
   **Do not** give `StatusPill` / the widget's `pill(...)` a `Color` parameter again — that call site
   choosing both halves is the bug this lane closed.
 
+- 2026-11-23 — **dev-jobs (t_3bbd1da7)**. `Views/RecordingView.swift` is one page column: hero + the
+  analyse card as its **last in-flow child**, the card carrying `barClearance + 8` *inside* its `if` (no
+  sibling row, no slot when it goes). Card visibility and `analyzeSession` read one predicate; new
+  `Services/AnalysisOneShot.swift` returns a stored result **before** key/payload/provider, and its
+  in-flight guard is per night. Measured rest gap **24.0 pt** (17 Pro / SE 3 / iPad mini);
+  `-analysis.probe YES` on an analysed night answers in 1 ms with `hasKey=false`. **This supersedes the
+  2026-11-22 "do not put the card back into the scroll stack"** — that was about a card without its own
+  bar margin; in flow, with one, the gap is unchanged. No `force` re-run path: that is the bypass closed;
+  History's detail no longer offers "Ask again" and a night with an analysis is never re-sent.
+
 - 2026-11-22 — **dev-jobs (t_bef7ff7d)**. `Views/RecordingView.swift` only: the Sleep page is two rows
   now — hero (moon/status/meter) in a `ViewThatFits` that centres it while it fits and scrolls it when it
   does not, and the analysis card as its **sibling**, ending `barClearance + 8` above the window edge.

@@ -582,15 +582,22 @@ struct SessionDetailView: View {
             }
 
             if hasEvidence {
-                Button {
-                    Task { await analyze() }
-                } label: {
-                    HStack {
-                        Label(analysis == nil ? "Analyze with AI" : "Ask again", systemImage: "sparkles")
-                        if isAnalyzing { Spacer(); ProgressView() }
+                // One analysis per night (see `AnalysisOneShot`): a night that already
+                // has a stored result is not run again from here. The button that used to
+                // say "Ask again" would now come back with the stored result and send
+                // nothing, so it is not offered. A *failed* attempt stores nothing, so its
+                // retry still finds this button, as does a night never analysed at all.
+                if analysis == nil {
+                    Button {
+                        Task { await analyze() }
+                    } label: {
+                        HStack {
+                            Label("Analyze with AI", systemImage: "sparkles")
+                            if isAnalyzing { Spacer(); ProgressView() }
+                        }
                     }
+                    .disabled(isAnalyzing)
                 }
-                .disabled(isAnalyzing)
 
                 Button {
                     preview()
