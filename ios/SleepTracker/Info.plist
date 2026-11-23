@@ -50,6 +50,8 @@
 	<string>Sleep Tight uses motion sensors to track your sleep phases.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>
 	<string>Sleep Tight transcribes your own recordings on this iPhone so only text is sent to the model.</string>
+	<key>NSSupportsLiveActivities</key>
+	<true/>
 	<key>SleepTightHealthKitEnabled</key>
 	<false/>
 	<key>UIBackgroundModes</key>

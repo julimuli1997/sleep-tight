@@ -119,6 +119,19 @@ enum Theme {
     }
 }
 
+extension PillRole {
+    /// The app's score band as a resolver role. The word still comes from `SleepScore`;
+    /// only the colour is a role, and the resolver owns both halves of it.
+    static func score(_ band: SleepScore.Band) -> PillRole {
+        switch band {
+        case .excellent: return .verdict(.excellent)
+        case .good: return .verdict(.good)
+        case .fair: return .verdict(.fair)
+        case .low: return .verdict(.low)
+        }
+    }
+}
+
 // MARK: - Background
 
 /// Full-bleed night (or a lavender wash in light mode) with two soft blooms.
@@ -214,23 +227,31 @@ extension View {
 
 struct PrimaryButtonStyle: ButtonStyle {
     @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.colorSchemeContrast) private var contrast
 
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label
+        // One resolver call for both halves. The label is 17 pt semibold = P2, which is why
+        // the gradient is allowed at rest (3.65:1 at its lightest stop) and flattens to the
+        // indigo stop under Increase Contrast (cream 5.75:1). Disabled is *unfilled*:
+        // `.opacity(0.45)` over a brand fill measured 1.75–2.11:1 and was the one control in
+        // the app that could not be read (spec §5.3).
+        let env = PillEnvironment.app(scheme, contrast: contrast)
+        let paint = isEnabled ? PillResolver.paint(.control(.cta), env) : PillResolver.disabled(env)
+        return configuration.label
             .font(.system(.headline, design: .rounded))
             .frame(maxWidth: .infinity)
             .padding(.vertical, 16)
-            .foregroundStyle(.white)
+            .foregroundStyle(paint.ink)
             .background {
                 RoundedRectangle(cornerRadius: Theme.innerRadius, style: .continuous)
-                    .fill(Theme.accent)
-                    .opacity(isEnabled ? 1 : 0.45)
+                    .fill(paint.kind == .gradient ? AnyShapeStyle(Theme.accent) : AnyShapeStyle(paint.fill))
             }
             .overlay {
                 RoundedRectangle(cornerRadius: Theme.innerRadius, style: .continuous)
-                    .strokeBorder(.white.opacity(0.18), lineWidth: 1)
+                    .strokeBorder(.white.opacity(isEnabled ? 0.18 : 0), lineWidth: 1)
             }
-            .shadow(color: Theme.indigo.opacity(configuration.isPressed ? 0.18 : 0.32),
+            .shadow(color: isEnabled ? Theme.indigo.opacity(configuration.isPressed ? 0.18 : 0.32) : .clear,
                     radius: configuration.isPressed ? 8 : 18, y: configuration.isPressed ? 4 : 9)
             .scaleEffect(configuration.isPressed ? 0.985 : 1)
             .animation(.spring(response: 0.28, dampingFraction: 0.72), value: configuration.isPressed)
@@ -239,14 +260,24 @@ struct PrimaryButtonStyle: ButtonStyle {
 
 /// Quiet secondary action that still belongs to the same family.
 struct SoftButtonStyle: ButtonStyle {
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.colorSchemeContrast) private var contrast
+
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label
+        // 5.19:1 at rest, unchanged. The pressed state scales rather than deepening the
+        // fill: an alpha shift is the mechanism that produced the original collision, and
+        // the spec's state table keeps "pressed" colour-neutral.
+        let paint = PillResolver.paint(.control(.soft), .app(scheme, contrast: contrast))
+        return configuration.label
             .font(.system(.subheadline, design: .rounded).weight(.medium))
-            .foregroundStyle(Theme.indigo)
+            .foregroundStyle(paint.ink)
             .padding(.horizontal, 16)
             .padding(.vertical, 10)
-            .background {
-                Capsule().fill(Theme.indigo.opacity(configuration.isPressed ? 0.16 : 0.10))
+            .background { Capsule().fill(paint.fill) }
+            .overlay {
+                if let border = paint.border {
+                    Capsule().strokeBorder(border, lineWidth: paint.borderWidth)
+                }
             }
             .scaleEffect(configuration.isPressed ? 0.97 : 1)
             .animation(.spring(response: 0.25, dampingFraction: 0.75), value: configuration.isPressed)
@@ -255,20 +286,40 @@ struct SoftButtonStyle: ButtonStyle {
 
 // MARK: - Status pill
 
+/// A status text on a capsule. It takes a **role**, never a colour: `PillResolver` returns
+/// the fill, the ink and the border together, so the two can never be the same colour
+/// (`docs/DESIGN-color-and-contrast.md`, D1/D4).
 struct StatusPill: View {
     let text: String
-    let color: Color
+    let role: PillRole
     /// Tabular figures for pills that carry a number, so a changing score does not
     /// shift the capsule's width digit by digit. Off by default: every existing pill
     /// (History rows) is text-only and must not change.
     var monospacedDigits: Bool = false
 
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    /// Padding grows at accessibility sizes so the capsule keeps a margin around the
+    /// label; the *colour* target never moves with size (spec §5.4: P1 does not become P2
+    /// by growing). 4 pt is the shipped value at every default size.
+    private var verticalPadding: CGFloat { dynamicTypeSize > .xxLarge ? 6 : 4 }
+
     var body: some View {
-        content
+        let paint = PillResolver.paint(role, .app(scheme, contrast: contrast))
+        return content
             .padding(.horizontal, 9)
-            .padding(.vertical, 4)
-            .background(Capsule().fill(color.opacity(0.14)))
-            .foregroundStyle(color)
+            .padding(.vertical, verticalPadding)
+            .background {
+                if paint.fillRGB != nil { Capsule().fill(paint.fill) }
+            }
+            .overlay {
+                if let border = paint.border {
+                    Capsule().strokeBorder(border, lineWidth: paint.borderWidth)
+                }
+            }
+            .foregroundStyle(paint.ink)
     }
 
     @ViewBuilder
@@ -277,9 +328,13 @@ struct StatusPill: View {
             Text(text)
                 .font(.caption2.weight(.semibold))
                 .monospacedDigit()
+                .lineLimit(1)
+                .minimumScaleFactor(0.85)
         } else {
             Text(text)
                 .font(.caption2.weight(.semibold))
+                .lineLimit(1)
+                .minimumScaleFactor(0.85)
         }
     }
 }
@@ -478,6 +533,7 @@ struct MoonPillBar: View {
     @Namespace private var highlight
     @State private var keyboardVisible = false
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.colorSchemeContrast) private var contrast
 
     var body: some View {
         ZStack(alignment: .topTrailing) {
@@ -505,11 +561,11 @@ struct MoonPillBar: View {
         .accessibilityElement(children: .contain)
     }
 
-    private var idleTint: Color {
-        scheme == .dark ? Color(red: 0.612, green: 0.573, blue: 0.784)
-                        : Color(red: 0.478, green: 0.447, blue: 0.620)
-    }
-
+    /// The bar is chrome, not a pill: it keeps its material and has no state to encode. Its
+    /// two label inks are still measured — against a composite of that material sampled from
+    /// a capture and then guarded by the field surface (`BarSurface.fill`), because a
+    /// material cannot be solved but it can be measured. The tint and the hairline are ours;
+    /// neither is a literal here.
     private var capsule: some View {
         HStack(spacing: 4) {
             ForEach(pillTabs, id: \.self) { slot($0) }
@@ -518,15 +574,10 @@ struct MoonPillBar: View {
         .background {
             Capsule()
                 .fill(.ultraThinMaterial)
-                .overlay {
-                    Capsule().fill(scheme == .dark
-                        ? Color(red: 0.094, green: 0.078, blue: 0.204).opacity(0.55)
-                        : Color.white.opacity(0.45))
-                }
+                .overlay { Capsule().fill(BarSurface.tint(scheme)) }
         }
         .overlay {
-            Capsule().strokeBorder(scheme == .dark ? Theme.violet.opacity(0.22) : Color.black.opacity(0.05),
-                                   lineWidth: 1)
+            Capsule().strokeBorder(BarSurface.border(scheme), lineWidth: 1)
         }
         .shadow(color: scheme == .dark ? Color.black.opacity(0.5) : Color.black.opacity(0.10),
                 radius: scheme == .dark ? 24 : 18, y: 12)
@@ -542,6 +593,14 @@ struct MoonPillBar: View {
 
     private func slot(_ tab: AppTab) -> some View {
         let isActive = selection == tab
+        // The selected slot is the same filled brand block the chart's zoom uses: the
+        // gradient's violet stop is 3.50:1 under this 9.5 pt label and a gradient cannot
+        // answer a target, so the slot paints the role's solid indigo end (cream 5.75:1,
+        // and the resolver's own glass fallback under Increase Contrast).
+        let active = PillResolver.paint(.control(.zoomActive), .app(scheme, contrast: contrast))
+        // The idle slice: measured material, solved ink (4.60:1 on both appearances, 7.10
+        // under Increase Contrast). The shipped tint was 3.76:1 by day and 4.31:1 by night.
+        let idle = BarSurface.idleInk(scheme, contrast: contrast)
         return Button {
             withAnimation(.spring(response: 0.38, dampingFraction: 0.8)) { selection = tab }
         } label: {
@@ -555,11 +614,11 @@ struct MoonPillBar: View {
             }
             .frame(maxWidth: .infinity)
             .frame(height: 44)
-            .foregroundStyle(isActive ? Theme.cream : idleTint)
+            .foregroundStyle(isActive ? active.ink : idle.color)
             .background {
                 if isActive {
                     RoundedRectangle(cornerRadius: 19, style: .continuous)
-                        .fill(Theme.accent)
+                        .fill(active.fill)
                         .shadow(color: Theme.indigo.opacity(0.45), radius: 10, y: 5)
                         .matchedGeometryEffect(id: "activeSlot", in: highlight)
                 }

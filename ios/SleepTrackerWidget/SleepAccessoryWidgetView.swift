@@ -85,22 +85,21 @@ struct SleepAccessoryWidgetView: View {
             case .armed(let start):
                 header(Text("Armed for \(start, style: .time)"))
                 value(Text("in \(start, style: .relative)")).unredacted()
-                detail(Text("Tap to start now")).unredacted()
+                detail(Text("Open app")).unredacted()
             case .waiting(let start):
                 header(Text("Armed for \(start, style: .time)"))
                 line(Text("Waiting to start"), size: rectHeaderSize).unredacted()
-                detail(Text("Tap to start now")).unredacted()
+                detail(Text("Open app")).unredacted()
             case .overdue:
                 message(WidgetCopy.overdueMessage, hint: "Tap to open", size: rectHeaderSize)
             case .bridgeUnavailable, .microphoneOff, .startFailed, .staleRecording:
                 if let recovery = copy.recoveryCopy {
-                    message(recovery.title, hint: copy.opensWithoutStarting ? "Open app" : WidgetCopy.openAndStart,
-                            size: rectHeaderSize)
+                    message(recovery.title, hint: "Open app", size: rectHeaderSize)
                 }
             case .idle:
                 switch copy.age {
-                case .none: message("No night yet", hint: WidgetCopy.openAndStart, size: 17)
-                case .expired: message("No recent nights", hint: WidgetCopy.openAndStart, size: 16)
+                case .none: message("No night yet", hint: "Open app", size: 17)
+                case .expired: message("No recent nights", hint: "Open app", size: 16)
                 default:
                     header(Text(copy.age.dateWord ?? "Last night"))
                     value(Text(copy.duration ?? WidgetCopy.dash)).privacySensitive()

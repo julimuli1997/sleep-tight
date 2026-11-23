@@ -28,20 +28,25 @@ struct RenderWidget {
         let now = WidgetPreviewCases.now
         let fresh = WidgetPreviewCases.fresh.snapshot
         let start = now.addingTimeInterval(67 * 60)
+        // A tile that cannot start would render the "start in the app" hint instead of the
+        // pill, so the stills describe a phone that has granted the microphone and allows
+        // Live Activities — the configuration the start affordance is for.
+        let startable = WidgetCapability(microphone: .granted, startMode: .background, liveActivities: true)
         let armed = WidgetSnapshot(phase: .armed, armedStartsAt: start, lastNightSeconds: fresh.lastNightSeconds,
-                                   lastNightEndedAt: fresh.lastNightEndedAt, lastNightScore: fresh.lastNightScore)
+                                   lastNightEndedAt: fresh.lastNightEndedAt, lastNightScore: fresh.lastNightScore,
+                                   capability: startable)
         var expired = fresh
         expired.lastNightEndedAt = Calendar.current.date(byAdding: .day, value: -8, to: now)
         var missingScore = fresh
         missingScore.lastNightScore = nil
         let states: [(name: String, entry: SleepTimeEntry)] = [
             ("placeholder", WidgetPreviewCases.sample),
-            ("empty", .init(date: now, snapshot: .init())),
+            ("empty", .init(date: now, snapshot: .init(capability: startable))),
             ("idle", WidgetPreviewCases.fresh),
             ("aged", WidgetPreviewCases.stale),
             ("expired", .init(date: now, snapshot: expired)),
             ("armed", .init(date: now, snapshot: armed)),
-            ("armed-empty", .init(date: now, snapshot: .init(phase: .armed, armedStartsAt: start))),
+            ("armed-empty", .init(date: now, snapshot: .init(phase: .armed, armedStartsAt: start, capability: startable))),
             ("waiting", .init(date: start.addingTimeInterval(1), snapshot: armed)),
             ("overdue", .init(date: start.addingTimeInterval(WidgetBridge.armedGrace + 1), snapshot: armed)),
             ("recording", .init(date: now, snapshot: .init(phase: .recording, startedAt: now.addingTimeInterval(-13_282),

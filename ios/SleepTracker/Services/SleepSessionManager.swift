@@ -24,6 +24,10 @@ final class SleepSessionManager: ObservableObject {
     @Published var motionSampleCount = 0
     @Published var eventLimitReached = false
     @Published var savedSessions: [SleepSession] = []
+    /// The night `stopSession()` just finished, published here before the async save lands in
+    /// `savedSessions` (clip extraction happens in between). Read-only, and the widget is the
+    /// only consumer: it draws one idle snapshot from this instead of two.
+    private(set) var finishedSession: SleepSession?
     /// What each row may claim about its analysis, computed once per list change instead
     /// of on every render: `AnalysisStore.presence` decodes the file to tell "analysed"
     /// from "unreadable", and a row must not do that while it draws.
@@ -97,6 +101,8 @@ final class SleepSessionManager: ObservableObject {
     /// this process has no business writing the file — see `saveSessions`.
     private var sessionsLoaded = false
     private var isPreparingCapture = false
+    private var captureLimit: Task<Void, Never>?
+    private(set) var recordingDeadline: Date?
 
     private var storageDir: URL {
         AppPaths.ensure(AppPaths.sessions)
@@ -169,6 +175,48 @@ final class SleepSessionManager: ObservableObject {
         } catch {
             failStart(error)
         }
+    }
+
+    /// Already-authorized immediate capture with a hard deadline. The caller owns
+    /// the external authorization; it must still be valid at the instant we start.
+    func startBoundedSession(
+        id: UUID, armedDeadline: Date?, wallDeadline: Date,
+        deadline: ContinuousClock.Instant, canCapture: () -> Bool
+    ) async throws -> Bool {
+        guard !isRecording, !isPreparingCapture, sessionsLoaded else { return false }
+        guard armedDeadline == armedPlan?.start else { return false }
+        isPreparingCapture = true
+        defer { isPreparingCapture = false }
+        do {
+            if armedPlan == nil { try await detector.activateAuthorizedRecording() }
+            try Task.checkCancellation()
+            guard canCapture(), AVAudioApplication.shared.recordPermission == .granted else {
+                if armedPlan == nil { detector.abortArmed() }
+                return false
+            }
+            if let handle = armingHandle { scheduler.cancel(handle) }
+            try detector.beginCapture(until: deadline) { [weak self] in
+                guard let self, self.isRecording, self.currentSession?.id == id else { return }
+                self.stopSession()
+            }
+        } catch {
+            // If an already-armed user tapped Start, do not leave a failed placeholder
+            // or a scheduled callback that could start the mic later.
+            if armedPlan != nil { disarm() } else { detector.abortArmed() }
+            failStart(error)
+            throw error
+        }
+
+        recordingDeadline = wallDeadline
+        finishCaptureStart(at: Date(), id: id)
+        captureLimit = Task { [weak self] in
+            do { try await ContinuousClock().sleep(until: deadline, tolerance: .zero) }
+            catch { return }
+            guard let self, self.currentSession?.id == id else { return }
+            log.notice("bounded recording reached its limit; saving the night")
+            self.stopSession()
+        }
+        return true
     }
 
     /// Arm tonight: hold the session, wake shortly before the deadline to measure
@@ -330,7 +378,7 @@ final class SleepSessionManager: ObservableObject {
         }
     }
 
-    private func finishCaptureStart(at start: Date) {
+    private func finishCaptureStart(at start: Date, id: UUID = UUID()) {
         // Belt and braces: if the wake was late (or the plan was missed), the fade above
         // never finished — nothing may be playing when evidence starts.
         SoundPlayer.shared.stopImmediatelyForRecording()
@@ -341,7 +389,8 @@ final class SleepSessionManager: ObservableObject {
         discardAudio(ofEarlierNights: currentSession?.id)
         motionTracker.startTracking()
         // The session's startedAt is the honest capture start, not the arm time.
-        currentSession = SleepSession(startedAt: start)
+        currentSession = SleepSession(id: id, startedAt: start)
+        finishedSession = nil
         state = .recording
         armingHandle = nil
         errorMessage = nil
@@ -485,12 +534,27 @@ final class SleepSessionManager: ObservableObject {
 
         let (continuousURL, events, captureStart) = detector.stopRecording()
         let motionSamples = motionTracker.stopTracking()
-        session.endedAt = Date()
+        captureLimit?.cancel()
+        captureLimit = nil
+        let limit = recordingDeadline
+        recordingDeadline = nil
+        session.endedAt = limit.map { max(session.startedAt, min(Date(), $0)) } ?? Date()
         session.status = "recorded"
         session.motionSamples = motionSamples.map { s in
             MotionSampleData(timestamp: s.timestamp, accX: s.accX, accY: s.accY, accZ: s.accZ)
         }
+        // The night is finished *now*, but it lands in `savedSessions` only after the clips are
+        // extracted. The widget has to say "idle" immediately — so it must be able to read the
+        // duration from here in the meantime, or it draws idle with the *previous* night's
+        // number and corrects itself a second later (two redraws of one stop).
+        finishedSession = session
         let stoppedID = session.id
+        if limit != nil {
+            AudioSessionController.shared.deactivate()
+            // Keep a durable night even if the OS suspends during clip export.
+            savedSessions.insert(session, at: 0)
+            saveSessions()
+        }
         Task {
             if let continuousURL, !events.isEmpty, let captureStart {
                 // Extract into tmp, then adopt into managed storage (Application
@@ -506,10 +570,14 @@ final class SleepSessionManager: ObservableObject {
             }
             session.status = "recorded"
             // Insert, never re-insert: a night that is already stored keeps its place.
-            if !savedSessions.contains(where: { $0.id == stoppedID }) {
+            if let index = savedSessions.firstIndex(where: { $0.id == stoppedID }) {
+                savedSessions[index] = session
+            } else if limit == nil {
                 savedSessions.insert(session, at: 0)
             }
             saveSessions()
+            // Stored: from here the night is read from `savedSessions` like every other one.
+            if finishedSession?.id == stoppedID { finishedSession = nil }
             // Only adopt the stopped copy when this is still the night on screen. A new
             // recording can start while the clips are being extracted (tap stop, tap the
             // moon), and assigning unconditionally put the *finished* night back into

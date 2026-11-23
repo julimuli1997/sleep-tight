@@ -11,6 +11,7 @@ struct SoundsView: View {
     @ObservedObject private var player = SoundPlayer.shared
     @ObservedObject private var audioSession = AudioSessionController.shared
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.colorSchemeContrast) private var contrast
 
     @State private var showingImporter = false
     @State private var detail: SleepSound?
@@ -147,10 +148,12 @@ struct SoundsView: View {
         if let sound = player.current {
             HStack(spacing: 12) {
                 ZStack {
-                    Circle().fill(sound.category.tint.opacity(0.15)).frame(width: 38, height: 38)
+                    let paint = PillResolver.paint(.control(.icon(sound.category.tintRole)),
+                                                   .app(scheme, contrast: contrast))
+                    Circle().fill(paint.fill).frame(width: 38, height: 38)
                     Image(systemName: sound.category.symbol)
                         .font(.system(size: 16))
-                        .foregroundStyle(sound.category.tint)
+                        .foregroundStyle(paint.ink)
                 }
 
                 VStack(alignment: .leading, spacing: 2) {
@@ -167,11 +170,12 @@ struct SoundsView: View {
                 Button {
                     Task { await toggle(sound) }
                 } label: {
+                    let paint = PillResolver.paint(.control(.icon(.brand)), .app(scheme, contrast: contrast))
                     Image(systemName: player.isPlaying ? "pause.fill" : "play.fill")
                         .font(.system(size: 17, weight: .semibold))
                         .frame(width: 36, height: 36)
-                        .background(Circle().fill(Theme.indigo.opacity(0.12)))
-                        .foregroundStyle(Theme.indigo)
+                        .background(Circle().fill(paint.fill))
+                        .foregroundStyle(paint.ink)
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(player.isPlaying ? "Pause \(sound.title)" : "Play \(sound.title)")
@@ -251,16 +255,19 @@ private struct SoundCard: View {
     let showDetail: () -> Void
 
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.colorSchemeContrast) private var contrast
 
     var body: some View {
         Button(action: action) {
             VStack(alignment: .leading, spacing: 10) {
                 HStack {
                     ZStack {
-                        Circle().fill(sound.category.tint.opacity(0.15)).frame(width: 40, height: 40)
+                        let paint = PillResolver.paint(.control(.icon(sound.category.tintRole)),
+                                                       .app(scheme, contrast: contrast))
+                        Circle().fill(paint.fill).frame(width: 40, height: 40)
                         Image(systemName: isPlaying ? "pause.fill" : sound.category.symbol)
                             .font(.system(size: 17, weight: .medium))
-                            .foregroundStyle(sound.category.tint)
+                            .foregroundStyle(paint.ink)
                     }
                     Spacer()
                     if sound.favorite {
@@ -442,13 +449,16 @@ extension SoundCategory {
         }
     }
 
-    var tint: Color {
+    /// The category's hue, named by meaning. The circle's fill and its glyph are one
+    /// resolved pair (2.59:1 when the glyph was the same tint at 15 %); the view never
+    /// picks a colour.
+    var tintRole: RoleHue {
         switch self {
-        case .rain: return Theme.indigo
-        case .water: return Theme.mint
-        case .waves: return Theme.violet
-        case .fan: return Theme.goldInk
-        case .other: return Theme.goldInk
+        case .rain: return .brand
+        case .water: return .mint
+        case .waves: return .violet
+        case .fan: return .gold
+        case .other: return .gold
         }
     }
 }

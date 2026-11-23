@@ -58,6 +58,10 @@ struct InsightsContent: View {
     @StateObject private var playback = ClipPlaybackController()
 
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.colorSchemeContrast) private var contrast
+    /// A selected chip gains a checkmark while this is on: the deeper fill alone would
+    /// make hue the only signal (spec §5.4).
+    @Environment(\.accessibilityDifferentiateWithoutColor) private var differentiateWithoutColor
     /// The pill bar's measured clearance (see `MainTabView.barInset`), pushed down as an
     /// environment value because this page's `ScrollView` has to pad its own end.
     @Environment(\.barClearance) private var barClearance
@@ -377,7 +381,7 @@ struct InsightsContent: View {
         let band = score.map(SleepScore.band(for:))
         StatusPill(
             text: score.map { "\($0) · \(SleepScore.band(for: $0).verdictWord)" } ?? "— · No score yet",
-            color: band.map(color(for:)) ?? .secondary,
+            role: band.map(PillRole.score) ?? .verdict(.neutral),
             monospacedDigits: true
         )
         .layoutPriority(1)
@@ -391,15 +395,9 @@ struct InsightsContent: View {
     }
 
     /// Verdict colour — the second encoding behind the word, same pattern as the
-    /// hypnogram. Excellent and Good share mint on purpose; absence is secondary,
-    /// because "no data" is not "slept badly".
-    private func color(for band: SleepScore.Band) -> Color {
-        switch band {
-        case .excellent, .good: return Theme.mint
-        case .fair: return Theme.goldInk
-        case .low: return Theme.coral
-        }
-    }
+    /// hypnogram. Excellent and Good share mint on purpose; absence is neutral,
+    /// because "no data" is not "slept badly". The band becomes a *role* (`PillRole.score`),
+    /// so the fill and the ink are one measured pair.
 
     private func chartCard(_ data: NightChartData) -> some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -476,13 +474,17 @@ struct InsightsContent: View {
             zoomButton("30 m", active: abs(visibleLength - 1800) < 1) { setLength(1800) }
             zoomButton("10 m", active: abs(visibleLength - 600) < 1) { setLength(600) }
             Spacer()
+            // A glyph-only two-state control: the same quiet chip the zoom buttons beside
+            // it use in their unselected state, so the row reads as one control family.
+            let paint = PillResolver.paint(.chip(.quiet), .app(scheme, contrast: contrast))
             Button {
                 showsMotion.toggle()
             } label: {
                 Image(systemName: showsMotion ? "waveform.path" : "waveform.path.badge.minus")
                     .font(.system(size: 13, weight: .medium))
                     .frame(width: 30, height: 26)
-                    .background(Capsule().fill(Theme.fieldFill(scheme)))
+                    .background(Capsule().fill(paint.fill))
+                    .foregroundStyle(paint.ink)
             }
             .buttonStyle(.plain)
             .accessibilityLabel(showsMotion ? "Hide the movement strip" : "Show the movement strip")
@@ -490,15 +492,22 @@ struct InsightsContent: View {
     }
 
     private func zoomButton(_ title: String, active: Bool, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
+        // Active is a solid brand stop (cream 5.75:1); inactive is the unfilled state.
+        // The two are the same control in two modes, and neither picks its own ink.
+        let paint = PillResolver.paint(active ? .control(.zoomActive) : .chip(.quiet),
+                                       .app(scheme, contrast: contrast))
+        return Button(action: action) {
             Text(title)
                 .font(.caption2.weight(active ? .semibold : .medium))
                 .padding(.horizontal, 10)
                 .padding(.vertical, 5)
-                .background(Capsule().fill(active
-                                           ? AnyShapeStyle(Theme.accent)
-                                           : AnyShapeStyle(Theme.fieldFill(scheme))))
-                .foregroundStyle(active ? .white : .secondary)
+                .background(Capsule().fill(paint.fill))
+                .overlay {
+                    if let border = paint.border {
+                        Capsule().strokeBorder(border, lineWidth: paint.borderWidth)
+                    }
+                }
+                .foregroundStyle(paint.ink)
         }
         .buttonStyle(.plain)
     }
@@ -540,6 +549,14 @@ struct InsightsContent: View {
             } else {
                 HStack(spacing: 6) {
                     ForEach(nearby.prefix(3)) { event in
+                        // The same object as a History citation — a moment of the night
+                        // whose clip plays — one layer lower: this row sits on
+                        // `Theme.fieldFill`, so the resolver is told `.field` and measures
+                        // the tint it actually paints. It used to hard-code
+                        // `Theme.phase(.light).opacity(0.14)` with the label's ink
+                        // inherited, which is the one thing a pill may never do.
+                        let paint = PillResolver.paint(.chip(.citation(.gold)),
+                                                       .field(scheme, contrast: contrast))
                         Button {
                             play(event, in: data)
                         } label: {
@@ -547,7 +564,13 @@ struct InsightsContent: View {
                                 .font(.caption2)
                                 .padding(.horizontal, 7)
                                 .padding(.vertical, 4)
-                                .background(Capsule().fill(Theme.phase(.light).opacity(0.14)))
+                                .background(Capsule().fill(paint.fill))
+                                .overlay {
+                                    if let border = paint.border {
+                                        Capsule().strokeBorder(border, lineWidth: paint.borderWidth)
+                                    }
+                                }
+                                .foregroundStyle(paint.ink)
                         }
                         .buttonStyle(.plain)
                     }
@@ -775,6 +798,10 @@ struct InsightsContent: View {
                 .foregroundStyle(.secondary)
             HStack(spacing: 8) {
                 ForEach(NightSelfReport.allCases, id: \.self) { note in
+                    let paint = PillResolver.paint(
+                        selfReport == note ? .chip(.selected(.gold)) : .chip(.quiet),
+                        .app(scheme, contrast: contrast)
+                    )
                     Button {
                         selfReport = selfReport == note ? nil : note
                         if let id = selected?.id {
@@ -783,15 +810,23 @@ struct InsightsContent: View {
                             load(sessionID: id, resetWindow: false)
                         }
                     } label: {
-                        Label(note.title, systemImage: note.icon)
-                            .font(.caption2.weight(.medium))
-                            .padding(.horizontal, 9)
-                            .padding(.vertical, 5)
-                            .background(
-                                Capsule().fill(selfReport == note
-                                               ? Theme.phase(.light).opacity(0.22)
-                                               : Theme.fieldFill(scheme))
-                            )
+                        HStack(spacing: 3) {
+                            if selfReport == note && differentiateWithoutColor {
+                                Image(systemName: "checkmark")
+                                    .font(.caption2.weight(.bold))
+                            }
+                            Label(note.title, systemImage: note.icon)
+                                .font(.caption2.weight(.medium))
+                        }
+                        .padding(.horizontal, 9)
+                        .padding(.vertical, 5)
+                        .background(Capsule().fill(paint.fill))
+                        .overlay {
+                            if let border = paint.border {
+                                Capsule().strokeBorder(border, lineWidth: paint.borderWidth)
+                            }
+                        }
+                        .foregroundStyle(paint.ink)
                     }
                     .buttonStyle(.plain)
                 }
@@ -828,6 +863,8 @@ struct InsightsContent: View {
                             HStack(spacing: 6) {
                                 ForEach(pairs, id: \.1) { pair in
                                     let event = data.events.first { $0.id == pair.1 }
+                                    let paint = PillResolver.paint(.chip(.finding(.gold)),
+                                                                   .app(scheme, contrast: contrast))
                                     Button {
                                         jump(to: pair.1, in: data)
                                     } label: {
@@ -839,7 +876,13 @@ struct InsightsContent: View {
                                         .lineLimit(1)
                                         .padding(.horizontal, 7)
                                         .padding(.vertical, 4)
-                                        .background(Capsule().fill(Theme.goldInk.opacity(0.16)))
+                                        .background(Capsule().fill(paint.fill))
+                                        .overlay {
+                                            if let border = paint.border {
+                                                Capsule().strokeBorder(border, lineWidth: paint.borderWidth)
+                                            }
+                                        }
+                                        .foregroundStyle(paint.ink)
                                     }
                                     .buttonStyle(.plain)
                                 }

@@ -156,6 +156,30 @@ run widget-bridge \
     ios/SleepTracker/Services/SleepScore.swift \
     ios/SleepTracker/Services/AudioFeatures.swift
 
+# A pill receives a *role*, never a colour: `PillResolver` returns fill, ink and border from
+# one measured call, so a label cannot be painted in its own fill. This walks every
+# appearance × Increase Contrast × rendering mode × role × custom hue and fails below the
+# WCAG target. The expected numbers are the ones `docs/design/color/report.txt` prints — an
+# independent implementation — not a second copy of the formula.
+run contrast \
+    scripts/verify-pill-contrast.swift \
+    ios/Shared/ColorTokens.swift
+
+# "The tile must not jump when the night starts" is two claims, and both are arithmetic:
+# `WidgetFrame` is one function of (family, tile size) with no state input, and `WidgetPublish`
+# decides per family whether a snapshot change would change the pixels. The old card changed
+# the moon's presence, the value's size and the pill's height on one start; the old publisher
+# reloaded both families on every ten-minute heartbeat. `scripts/render-widget.swift` draws the
+# stills; this asserts the numbers behind them against the approved sheet (`t_5dccc0df` §1).
+run widget-frame \
+    scripts/verify-widget-frame.swift \
+    ios/Shared/WidgetFrame.swift \
+    ios/Shared/WidgetPublish.swift \
+    ios/Shared/WidgetShared.swift \
+    ios/Shared/WidgetCopy.swift \
+    ios/SleepTracker/Services/SleepScore.swift \
+    ios/SleepTracker/Models/SleepStage.swift
+
 # The stale-copy guard in `doctor` is shell, so it cannot have a swiftc harness: a
 # glob that misses "SleepTracker 2.xcodeproj" (or one that starts matching the real
 # project) would keep every harness above green while the next build failure was

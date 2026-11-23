@@ -48,6 +48,9 @@ struct VerifyWidgetBridge {
         v1TargetWiring()
         v1SnapshotAndCopy()
         liveSessionAndActions()
+        headlessIntentRouting()
+        boundedWidgetSession()
+        widgetStartAvailability()
         paletteIsMirrored()
         oneWriterInTheApp()
         noMicrophoneInTheExtension()
@@ -297,10 +300,10 @@ struct VerifyWidgetBridge {
         let fresh = WidgetCopy(sample, at: now, calendar: calendar)
         check("home accessibility speaks duration, labelled score and action",
               fresh.accessibilityLabel(home: true, redacted: false) ==
-              "Sleep Tight. Last night, 7 hours 13 minutes. Score 92 of 100, Excellent. Open Sleep Tight and start recording.")
-        check("empty home tile speaks the foreground start",
+              "Sleep Tight. Last night, 7 hours 13 minutes. Score 92 of 100, Excellent. Open Sleep Tight.")
+        check("empty tile doesn't promise that opening the app starts a recording",
               WidgetCopy(.init(), at: now).accessibilityLabel(home: true, redacted: false) ==
-              "Sleep Tight. No night recorded yet. Open Sleep Tight and start recording.")
+              "Sleep Tight. No night recorded yet. Open Sleep Tight.")
         check("privacy redaction never removes the live session or stop action",
               WidgetCopy(.init(phase: .recording, startedAt: now, sessionID: UUID()), at: now, calendar: calendar)
                   .accessibilityLabel(home: true, redacted: true).contains("Recording since"))
@@ -350,8 +353,9 @@ struct VerifyWidgetBridge {
                   && !WidgetCommand.stopSession(UUID()).matchesRecording(id)
                   && !WidgetCommand.stopSession(id).matchesRecording(nil)
                   && !WidgetCommand.stop.matchesRecording(id) && !WidgetCommand.start.matchesRecording(id))
-        check("the live timer needs just one entry and a 15-minute safety refresh",
-              WidgetCopy.entryDates(for: live, now: now) == [now]
+        check("the live timer schedules the stale flip and a 15-minute safety refresh",
+              WidgetCopy.entryDates(for: live, now: now)
+                == [now, now.addingTimeInterval(WidgetCopy.heartbeatLifetime + 1)]
                   && WidgetCopy.nextRefresh(for: live, now: now) == now.addingTimeInterval(900))
         check("stale heartbeat shows a recovery link rather than an active timer",
               WidgetCopy(live, at: now.addingTimeInterval(1801)).state == .staleRecording)
@@ -366,20 +370,92 @@ struct VerifyWidgetBridge {
         check("a dead channel does not masquerade as an empty or live widget",
               WidgetCopy(live, at: now, channelAvailable: false).state == .bridgeUnavailable)
         let failure = WidgetSnapshot(lastStartFailureAt: now)
-        check("start failure is a retry action that expires after 10 minutes",
+        check("start failure is a recovery state that expires after 10 minutes",
               WidgetCopy(failure, at: now.addingTimeInterval(599)).state == .startFailed
-                  && !WidgetCopy(failure, at: now).opensWithoutStarting
                   && WidgetCopy(failure, at: now.addingTimeInterval(600)).state == .idle
                   && WidgetCopy.entryDates(for: failure, now: now).contains(now.addingTimeInterval(600)))
         let blocked = WidgetSnapshot(capability: .init(microphone: .denied), lastStartFailureAt: now)
         check("mic denial outranks failure and opens Settings guidance without starting",
-              WidgetCopy(blocked, at: now).state == .microphoneOff && WidgetCopy(blocked, at: now).opensWithoutStarting)
+              WidgetCopy(blocked, at: now).state == .microphoneOff)
         let partial = try? decoder.decode(WidgetSnapshot.self, from: Data(#"{"phase":"idle","capability":{"startMode":"background"}}"#.utf8))
         check("partial capability decodes with conservative defaults",
               partial?.capability?.microphone == .undetermined && partial?.capability?.liveActivities == false)
         check("the app declares the scheme used by the recording link",
               source("ios/SleepTracker/Info.plist").contains("<string>sleeptight</string>")
                   && WidgetBridge.recordingURL.absoluteString == "sleeptight://recording")
+    }
+
+    static func headlessIntentRouting() {
+        let intents = source("ios/Shared/WidgetIntents.swift")
+        let newStart = block(in: intents, from: "struct StartWidgetRecordingIntent", to: "struct StopRecordingIntent")
+        check("bounded start is an iOS 18 app-process audio/live-activity intent, never foreground",
+              newStart.contains("AudioRecordingIntent, LiveActivityIntent")
+                  && newStart.contains("openAppWhenRun: Bool = false")
+                  && newStart.contains("IntentModes { .background }")
+                  && newStart.contains("#if SLEEP_TRACKER_APP"))
+        check("Home Screen binds the bounded start and has no foreground start button",
+              source("ios/SleepTrackerWidget/SleepTimeWidgetView.swift").contains("Button(intent: StartWidgetRecordingIntent")
+                  && !swiftFiles(under: "ios/SleepTrackerWidget").contains {
+                      source($0).contains("Button(intent: StartRecordingIntent")
+                  })
+
+        // The regression this card exists for. A source scan is the only test that can
+        // catch a re-introduced `openAppWhenRun = true`: the widget half never runs in a
+        // simulator, and a foreground demand is invisible until a real tap on a real
+        // Home Screen. Anything that would bring the app to the front fails here.
+        let startPath = swiftFiles(under: "ios/Shared")
+            + swiftFiles(under: "ios/SleepTrackerWidget")
+            + ["ios/SleepTracker/Services/WidgetSync.swift", "ios/SleepTracker/SleepTrackerApp.swift"]
+        let foregroundDemands = startPath.filter { path in
+            let text = source(path)
+            return text.contains("openAppWhenRun: Bool = true")
+                || text.contains("IntentModes { .foreground }")
+                || text.contains("UIApplication.shared")
+        }
+        check("nothing on the widget start path can ask for the app to come to the front",
+              foregroundDemands.isEmpty, foregroundDemands.joined(separator: ", "))
+        check("no app-scene gate is left on the start path",
+              !source("ios/SleepTracker/Services/WidgetSync.swift").contains("isOpeningAndStarting")
+                  && !source("ios/SleepTracker/Views/ContentView.swift").contains("isOpeningAndStarting")
+                  && !source("ios/SleepTracker/SleepTrackerApp.swift").contains("isOpeningAndStarting"))
+        check("the retired foreground start can only reload the tile",
+              block(in: intents, from: "struct StartRecordingIntent", to: "struct StopRecordingIntent")
+                  .contains("WidgetCenter.shared.reloadTimelines(ofKind: WidgetBridge.widgetKind)")
+                  && !intents.contains("openAndStart"))
+    }
+
+    static func boundedWidgetSession() {
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        let wire = #"{"phase":"recording","startedAt":"2027-01-15T08:00:00Z","sessionID":"A37ACF57-978E-42F4-91E6-08F0FD1EFC65","recordingDeadline":"2027-01-15T16:00:00Z"}"#
+        guard let live = try? decoder.decode(WidgetSnapshot.self, from: Data(wire.utf8)), let now = live.startedAt else {
+            check("bounded snapshot decodes", false)
+            return
+        }
+        let end = now.addingTimeInterval(28_800)
+        check("the production cap is eight hours", WidgetBridge.maximumRecordingSeconds == 28_800)
+        check("a bounded session is active right up to (but not at) its 8-hour deadline",
+              WidgetCopy(live, at: end.addingTimeInterval(-1)).isRecording
+                  && !WidgetCopy(live, at: end).isRecording)
+        check("the widget has an expiration entry without a recorder-process reload",
+              WidgetCopy.entryDates(for: live, now: now) == [now, end])
+    }
+
+    static func widgetStartAvailability() {
+        let now = Date()
+        let authorized = WidgetSnapshot(capability: .init(microphone: .granted, startMode: .background, liveActivities: true))
+        var denied = authorized
+        denied.capability?.microphone = .denied
+        var activityOff = authorized
+        activityOff.capability?.liveActivities = false
+        check("an authorized iOS 18 widget can start, but the same snapshot on iOS 17 cannot",
+              WidgetCopy(authorized, at: now).startAvailability(supportsBackground: true) == .available
+                  && WidgetCopy(authorized, at: now).startAvailability(supportsBackground: false) == .requiresNewerOS)
+        check("denied or undetermined microphone never offers a widget start",
+              WidgetCopy(denied, at: now).startAvailability(supportsBackground: true) == .microphoneRequired
+                  && WidgetCopy(.init(), at: now).startAvailability(supportsBackground: true) == .microphoneRequired)
+        check("disabled Live Activities never offer a widget start",
+              WidgetCopy(activityOff, at: now).startAvailability(supportsBackground: true) == .liveActivityRequired)
     }
 
     // MARK: - 6. The palette is mirrored, and the mirror cannot drift
@@ -453,7 +529,7 @@ struct VerifyWidgetBridge {
     }
 
     /// The extension is a guest: no microphone, no session manager, no audio types. This
-    /// is the structural reason "start" has to open the app, so it is worth an assertion —
+    /// The intent must dispatch to the app process, not pull audio APIs into the extension —
     /// a future edit that pulls `AudioSessionController` into the extension compiles and
     /// then never records anything.
     static func noMicrophoneInTheExtension() {

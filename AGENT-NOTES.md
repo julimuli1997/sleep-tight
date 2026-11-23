@@ -21,6 +21,36 @@ same time. Read this before starting work; append a line when you stop.
 
 ## Entries
 
+- 2026-11-23 — **dev-jobs (t_0a54ca01)**. Closed the last two self-painted chips: the Insights
+  scrub card's event chips are `.chip(.citation(.gold))` on a new `PillEnvironment.field` (they sit
+  on `Theme.fieldFill`, so the card base would record a ratio the phone never paints), and the tab
+  bar keeps its `.ultraThinMaterial` but now takes `BarSurface` tokens with inks solved against the
+  worse of a real capture and `Surface.field`. `PillResolver` refuses the tile-only roles off
+  `.widgetNight`, and `verify-pill-contrast.swift` gained `capsuleAudit` (every `Capsule()` fill is a
+  paint, the bar's token, or one of five written exceptions — 130 checks). Do not change the bar's
+  tint (`BarSurface.tintSpec`) or the pinned capture values without retaking the still in
+  `docs/design/color/captures/`.
+
+- 2026-11-23 — **quality-control (t_6be74bbe)**. Merged the three widget lanes on
+  `qa/integration-t_6be74bbe` (theming + frame + headless start) because they rewrite the same
+  tile; the three conflicts and how they were settled are in `docs/widget-integration.md`. The
+  frame's start pill now runs `StartWidgetRecordingIntent` (availability decides in-place start
+  vs `Open app`), every tile pill is painted by `PillResolver`, and `verify-widget-frame.swift`
+  gained a gate that fails if the tile picks a colour itself (104 checks). `check.sh` 14/14,
+  signed simulator + device build 0 warnings, `-widget.probe bounded` green, installed on the
+  iPhone (launch blocked: locked). `main` untouched — no merge go yet.
+
+- 2026-11-23 — **dev-jobs (t_3dda5ac5)**. Adaptive theming per `docs/DESIGN-color-and-contrast.md`:
+  new `ios/Shared/ColorTokens.swift` (tokens + `PillResolver` → `PillPaint{fill,ink,border,ratio}`,
+  initialiser `fileprivate` to the resolver) and the gate `scripts/verify-pill-contrast.swift`
+  (`scripts/check.sh contrast`, 96 checks; expected numbers come from `docs/design/color/report.txt`,
+  not from a second copy of the formula). Every pill/chip/circle in Views and the widget now takes a
+  **role**, never a colour; `PrimaryButtonStyle`'s `.opacity(0.45)` is gone (disabled = `Surface.field`
+  + `Ink.secondary`). The default widget tile was re-rendered before/after with
+  `scripts/render-widget.swift` and diffed per pixel: ≤1/255, i.e. unchanged.
+  **Do not** give `StatusPill` / the widget's `pill(...)` a `Color` parameter again — that call site
+  choosing both halves is the bug this lane closed.
+
 - 2026-11-22 — **dev-jobs (t_bef7ff7d)**. `Views/RecordingView.swift` only: the Sleep page is two rows
   now — hero (moon/status/meter) in a `ViewThatFits` that centres it while it fits and scrolls it when it
   does not, and the analysis card as its **sibling**, ending `barClearance + 8` above the window edge.

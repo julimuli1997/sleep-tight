@@ -3,7 +3,6 @@ import SwiftUI
 struct ContentView: View {
     @EnvironmentObject var sessionManager: SleepSessionManager
     let sleepRoute: UUID?
-    let isOpeningAndStarting: Bool
 
     /// Owns cross-screen navigation ("show this event on the graph"). Created here so the
     /// History list and the graph it pushes share one instance.
@@ -12,14 +11,7 @@ struct ContentView: View {
     /// No login gate: with no backend there is no account, and a screen that asks for
     /// one would be the last piece of the retired server still standing in the way.
     var body: some View {
-        let starting = isOpeningAndStarting && !sessionManager.isRecording
         MainTabView(sleepRoute: sleepRoute)
-            .opacity(starting ? 0 : 1)
-            .accessibilityHidden(starting)
-            .allowsHitTesting(!starting)
-            .overlay {
-                if starting { ProgressView("Starting recording…") }
-            }
             .tint(Theme.indigo)
             .environmentObject(insightsRouter)
             .modifier(WidthProbe())

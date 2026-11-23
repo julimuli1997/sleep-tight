@@ -235,7 +235,7 @@ struct SessionRowView: View {
                         // "Wed 18. Nov" truncated to "Wed 18...." the moment the arrow
                         // shared that line.
                         HStack(spacing: 8) {
-                            StatusPill(text: statusText, color: statusColor)
+                            StatusPill(text: statusText, role: statusRole)
                                 .fixedSize()
                             Spacer(minLength: 0)
                             chevron
@@ -262,7 +262,7 @@ struct SessionRowView: View {
                             .foregroundStyle(.secondary)
                     }
                     Spacer(minLength: 8)
-                    StatusPill(text: statusText, color: statusColor)
+                    StatusPill(text: statusText, role: statusRole)
                         .fixedSize()
                     chevron
                 }
@@ -292,15 +292,17 @@ struct SessionRowView: View {
     }
 
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.colorSchemeContrast) private var contrast
 
     private var statusIcon: some View {
-        ZStack {
+        let paint = PillResolver.paint(statusRole, .app(colorScheme, contrast: contrast))
+        return ZStack {
             Circle()
-                .fill(statusColor.opacity(0.13))
+                .fill(paint.fill)
                 .frame(width: 42, height: 42)
             Image(systemName: statusIconName)
                 .font(.system(size: 17, weight: .medium))
-                .foregroundStyle(statusColor)
+                .foregroundStyle(paint.ink)
         }
     }
 
@@ -338,9 +340,11 @@ struct SessionRowView: View {
         return hasAnalysis ? "Analyzed" : "Recorded"
     }
 
-    private var statusColor: Color {
-        if session.status == "recording" { return Theme.coral }
-        return hasAnalysis ? Theme.mint : Theme.goldInk
+    /// The row's status is a *verdict role*, like the score pill: the icon circle and the
+    /// capsule then carry the same solved pair instead of two independent tints.
+    private var statusRole: PillRole {
+        if session.status == "recording" { return .verdict(.live) }
+        return hasAnalysis ? .verdict(.good) : .verdict(.fair)
     }
 
     private var statusIconName: String {
@@ -367,6 +371,9 @@ struct FindingCard: View {
     /// file: it still works after the clip was deleted.
     let onShowOnGraph: (UUID) -> Void
 
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.colorSchemeContrast) private var contrast
+
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .firstTextBaseline) {
@@ -384,6 +391,10 @@ struct FindingCard: View {
                 let shown = Array(citations.prefix(4))
                 HStack(spacing: 6) {
                     ForEach(shown) { citation in
+                        let paint = PillResolver.paint(
+                            citation.isPlayable ? .chip(.citation(.brand)) : .chip(.quiet),
+                            .app(scheme, contrast: contrast)
+                        )
                         HStack(spacing: 0) {
                             Button {
                                 onPlay(citation.id)
@@ -409,7 +420,15 @@ struct FindingCard: View {
                             .buttonStyle(.plain)
                             .accessibilityLabel("Show event \(citation.index) on the graph")
                         }
-                        .background(Color.accentColor.opacity(citation.isPlayable ? 0.15 : 0.07))
+                        // Fill and ink from one call: the chip used to inherit its ink and
+                        // tint the system accent underneath it (3.30:1 on the blue).
+                        .foregroundStyle(paint.ink)
+                        .background(Capsule().fill(paint.fill))
+                        .overlay {
+                            if let border = paint.border {
+                                Capsule().strokeBorder(border, lineWidth: paint.borderWidth)
+                            }
+                        }
                         .clipShape(Capsule())
                     }
                     if citations.count > shown.count {

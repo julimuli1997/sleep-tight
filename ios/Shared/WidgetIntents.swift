@@ -1,27 +1,47 @@
 import AppIntents
 import Foundation
+import WidgetKit
 
-// Keep the v1 type name so an already-rendered Start button continues to work after an update.
+// Retire cached foreground buttons safely on upgrade. A legacy tap must not start
+// a differently scoped recording or leave a command for the next app launch.
 struct StartRecordingIntent: AppIntent {
-    static var title: LocalizedStringResource = "Open & start"
-    static var description = IntentDescription("Opens Sleep Tight and starts listening.")
+    static var title: LocalizedStringResource = "Refresh Sleep Tight widget"
     static var isDiscoverable: Bool = false
-    static var openAppWhenRun: Bool = true
+    static var openAppWhenRun: Bool = false
     @available(iOS 26, macOS 26, *)
-    static var supportedModes: IntentModes { .foreground }
+    static var supportedModes: IntentModes { .background }
 
     @Parameter(title: "Armed start time") var armedDeadline: Date?
 
     init() {}
 
+    func perform() async -> some IntentResult {
+        WidgetCenter.shared.reloadTimelines(ofKind: WidgetBridge.widgetKind)
+        return .result()
+    }
+}
+
+#if os(iOS)
+@available(iOS 18, *)
+struct StartWidgetRecordingIntent: AudioRecordingIntent, LiveActivityIntent {
+    static var title: LocalizedStringResource = "Start recording (up to 8 hours)"
+    static var description = IntentDescription("Starts a limited sleep recording without opening the app.")
+    static var isDiscoverable: Bool = false
+    static var openAppWhenRun: Bool = false
+    @available(iOS 26, macOS 26, *)
+    static var supportedModes: IntentModes { .background }
+
+    @Parameter(title: "Armed start time") var armedDeadline: Date?
+
+    init() {}
     init(armedDeadline: Date?) { self.armedDeadline = armedDeadline }
 
     @MainActor
     func perform() async throws -> some IntentResult {
         #if SLEEP_TRACKER_APP
-        await WidgetSync.shared.openAndStart(armedDeadline: armedDeadline)
+        try await WidgetSync.shared.startFromWidget(armedDeadline: armedDeadline)
         #else
-        // A foreground intent runs in the host app. Never leave a deferred start in the store.
+        // The system must dispatch this intent to the app's copy of perform().
         try requireHostApp()
         #endif
         return .result()
@@ -29,6 +49,7 @@ struct StartRecordingIntent: AppIntent {
 
     private func requireHostApp() throws { throw WidgetIntentError.hostRequired }
 }
+#endif
 
 struct StopRecordingIntent: AppIntent {
     static var title: LocalizedStringResource = "Stop the night"
@@ -67,7 +88,7 @@ private enum WidgetIntentError: LocalizedError {
 
     var errorDescription: String? {
         switch self {
-        case .hostRequired: "Open Sleep Tight to start recording."
+        case .hostRequired: "Widget recording is unavailable. Open Sleep Tight to record in the app."
         case .syncUnavailable: "Couldn't reach Sleep Tight to stop recording."
         }
     }
