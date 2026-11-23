@@ -9,34 +9,18 @@ on:
       - qa/macos-build-*
 
 jobs:
-  build-and-check:
-    runs-on: macos-15
-    timeout-minutes: 45
+  probe-images:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-26]
     steps:
-      - uses: actions/checkout@v4
-
-      - name: Toolchain
+      - name: Installed Xcodes
         run: |
+          ls -1 /Applications | grep -i '^xcode' || true
+          for app in /Applications/Xcode*.app; do
+            printf '%s -> ' "$app"
+            /usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app/Contents/Info.plist" 2>/dev/null || echo '?'
+          done
           xcodebuild -version
-          xcode-select -p
-          xcrun simctl list runtimes
-          swift --version
-
-      - name: Install xcodegen
-        run: brew install xcodegen
-
-      - name: Simulator build (scripts/ios.sh build)
-        run: scripts/ios.sh build
-
-      - name: Logic harnesses (scripts/check.sh)
-        run: scripts/check.sh
-
-      - name: Collect logs
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: build-logs
-          path: |
-            .build/ios/xcodebuild.log
-            **/sleep-tight-checks/*.log
-          if-no-files-found: warn
