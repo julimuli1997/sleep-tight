@@ -88,14 +88,25 @@ def tonal(hue, surface, alpha=0.14, T=4.5, interactive=False, ic=False, glass_cr
                         border=border,alpha=alpha)
     g=over(hue,0.24,surface)
     ink=CREAM if glass_cream else max([NIGHT,CREAM],key=lambda c:cr(c,g))
-    return dict(kind="glass",fill=g,ink=ink,src="cream" if glass_cream else "extreme",
-                ratio=cr(ink,g),border=hue,alpha=0.24)
+    d=dict(kind="glass",fill=g,ink=ink,src="cream" if glass_cream else "extreme",
+           ratio=cr(ink,g),border=hue,alpha=0.24)
+    if d["ratio"]>=T: return d
+    # §4.5's last step: a mid-tone surface with a light hue makes a fill no brand ink can
+    # carry (gold at 22 % on the field is 6.54:1 under Increase Contrast), so the fill goes.
+    return outline(hue,surface,T,ic=ic)
 
 def glass(hue, surface, T=4.5, border=None, ink=None):
     g=over(hue,0.24,surface)
     ink=ink or max([NIGHT,CREAM],key=lambda c:cr(c,g))
     return dict(kind="glass",fill=g,ink=ink,src="extreme",ratio=cr(ink,g),
                 border=border or hue,alpha=0.24)
+
+def outline(hue, surface, T=4.5, ic=False):
+    """No fill, the surface's own ink, the hue kept only in the edge. Always solvable."""
+    extreme=max([NIGHT,CREAM],key=lambda c:cr(c,surface))
+    ink=extreme if cr(extreme,surface)>=T else shade(extreme,surface,T+MARGIN,away(surface))
+    return dict(kind="outline",fill=None,ink=ink,src="outline",ratio=cr(ink,surface),
+                border=border_for(hue,surface,4.0 if ic else 3.0),alpha=1.0)
 
 def solid(hue, surface, T=4.5, glass_cream=False):
     """Filled control. Only the two brand inks may sit on a solid fill: no hue
@@ -149,6 +160,8 @@ for sc,surf,pal in (("light",CARD_LIGHT,LIGHT),("dark",CARD_DARK,DARK)):
           +(f" border {hexs(d['border'])}" if d["border"] else ""))
 
 P("\n== 4. Other app sites ==")
+FIELD_LIGHT=over((0,0,0),0.035,CARD_LIGHT)
+FIELD_DARK=over((1,1,1),0.07,CARD_DARK)
 sites=[
  ("zoom pill, active", rgb("#8B6FFA"), (1,1,1), solid(rgb("#5A4AE1"),CARD_LIGHT)),
  ("error card, coral@0.12", over(rgb("#D6493E"),0.12,CARD_LIGHT), rgb("#D6493E"), tonal(rgb("#D6493E"),CARD_LIGHT,0.12)),
@@ -157,6 +170,9 @@ sites=[
  ("history citation, accent@0.15", over(rgb("#007AFF"),0.15,CARD_LIGHT), rgb("#007AFF"), tonal(rgb("#5A4AE1"),CARD_LIGHT,0.15,interactive=True)),
  ("sounds category circle", over(rgb("#C28B2D"),0.15,CARD_LIGHT), rgb("#C28B2D"), tonal(rgb("#C28B2D"),CARD_LIGHT,0.15)),
  ("soft button, indigo@0.10", over(rgb("#5A4AE1"),0.10,CARD_LIGHT), rgb("#5A4AE1"), tonal(rgb("#5A4AE1"),CARD_LIGHT,0.10,interactive=True)),
+ # The scrub card's event chips: gold @0.14 with the ink inherited, on the *field* the row
+ # draws (a card base would record a ratio the phone never paints).
+ ("scrub chip, gold@0.14 on field", over(rgb("#C28B2D"),0.14,FIELD_LIGHT), NIGHT, tonal(rgb("#C28B2D"),FIELD_LIGHT,0.15,interactive=True)),
 ]
 for label,bf,ink,d in sites:
     before=cr(ink,bf) if ink else None
@@ -164,6 +180,29 @@ for label,bf,ink,d in sites:
                        "after":{**d,"fill":hexs(d["fill"]),"ink":hexs(d["ink"]),"ratio":round(d["ratio"],2),
                                 "border":hexs(d["border"]) if d["border"] else None}})
     P(f"{label:32s} before {hexs(bf)} / {hexs(ink)} {before:5.2f}:1 -> after {hexs(d['fill'])} / {hexs(d['ink'])} {d['ratio']:5.2f}:1 {d['kind']}")
+
+P("\n== 4b. The scrub card's chips on the field (T=4.5 and T=7.0) ==")
+M["scrubChip"]={}
+for name,surf in (("light",FIELD_LIGHT),("dark",FIELD_DARK)):
+    gold=rgb("#C28B2D") if name=="light" else rgb("#F2D398")
+    M["scrubChip"][name]={}
+    for T in (4.5,7.0):
+        d=tonal(gold,surf,0.15,T,interactive=True,ic=T>4.5)
+        M["scrubChip"][name][str(T)]={"fill":hexs(d["fill"]),"ink":hexs(d["ink"]),"ratio":round(d["ratio"],2),
+                                       "border":hexs(d["border"]) if d["border"] else None,
+                                       "border_ratio":round(cr(d["border"],surf),2) if d["border"] else None}
+        P(f"{name:5s} T={T} fill {hexs(d['fill'])} ink {hexs(d['ink'])} {d['ratio']:5.2f}:1 [{d['src']}]"
+          +(f" border {hexs(d['border'])} {cr(d['border'],surf):5.2f}:1" if d["border"] else ""))
+
+# The mid-tone limit — why the field could not simply be declared "supported". A light hue at
+# 22 % on the night's field makes a fill that neither brand ink carries, so the fill goes.
+d=tonal(rgb("#F2D398"),FIELD_DARK,0.22,7.0,interactive=True,ic=True)
+M["scrubChip"]["outline"]={"kind":d["kind"],"fill":hexs(d["fill"]) if d["fill"] else None,
+                           "ink":hexs(d["ink"]),"ratio":round(d["ratio"],2),
+                           "border":hexs(d["border"]) if d["border"] else None}
+P(f"dark  T=7.0 selected(gold) on the field -> {d['kind']} "
+  f"{'no fill' if not d['fill'] else hexs(d['fill'])} + {hexs(d['ink'])} {d['ratio']:5.2f}:1"
+  +(f" border {hexs(d['border'])}" if d["border"] else ""))
 
 P("\n== 5. Widget stop (solid role, night surface #17143E) ==")
 custom={"Match moon (default)":CORAL_D,"Preset Indigo":rgb("#A08CFF"),"Preset Gold":rgb("#F2D398"),
@@ -260,6 +299,50 @@ for name,surf,pal in (("light",CARD_LIGHT,LIGHT),("dark",CARD_DARK,DARK)):
         M["borders"][name][k]={"t3":hexs(b3),"r3":round(cr(b3,surf),2),
                                "t4":hexs(b4),"r4":round(cr(b4,surf),2)}
         P(f"{name:5s} {k:7s} 3.0 -> {hexs(b3)} {cr(b3,surf):5.2f}:1   4.0 -> {hexs(b4)} {cr(b4,surf):5.2f}:1")
+
+P("\n== 14. Floating tab bar (a material, measured) ==")
+# `.ultraThinMaterial` is a grey veil: darker than the backdrop by day, lighter than it by
+# night. A model built from AppBackground alone (background stop + our tint) predicts
+# #F5F3FE / #231849 — wrong in the direction that flatters the inks. So the fill is measured
+# on a capture instead: iPhone 17 simulator, iOS 27.2, 1206x2622 still, capsule at
+# x 62..1140 / y 2338..2496, glyph-free band y 2344..2356 sampled in 48 px patches.
+#   light  #EFEEF6 (x 360) .. #ECEBF5 (x 1040)   worst for a dark ink = #ECEBF5
+#   night  #251F3F (x 360) .. #2C264A (x 1040)   worst for a light ink = #2C264A
+# The labels are solved against the worse of that patch and the app's own field surface
+# (`Surface.field`, the lightest thing it paints behind the bar), because one still only
+# pins one state of a composite that moves with what scrolls under it. The tint is pinned
+# next to the fill: change the tint and the capture has to be retaken.
+BAR_TINT={"light":((1,1,1),0.45),"dark":(rgb("#181434"),0.55)}
+IDLE={"light":(0.478,0.447,0.620),"dark":(0.612,0.573,0.784)}
+BAR_MEASURED={"light":rgb("#ECEBF5"),"dark":rgb("#2C264A")}
+BAR_FIELD={"light":FIELD_LIGHT,"dark":FIELD_DARK}
+BAR_FILL={}
+for name in ("light","dark"):
+    measured=BAR_MEASURED[name]; field=BAR_FIELD[name]; shipped=IDLE[name]
+    BAR_FILL[name]=field if cr(shipped,field) < cr(shipped,measured) else measured
+M["bar"]={}
+for name in ("light","dark"):
+    fill=BAR_FILL[name]; shipped=IDLE[name]; tint,a=BAR_TINT[name]
+    M["bar"][name]={"fill":hexs(fill),"tint":hexs(tint),"tintAlpha":a,
+                    "measured":hexs(BAR_MEASURED[name]),
+                    "shippedInk":hexs(shipped),"shippedRatio":round(cr(shipped,fill),2)}
+    P(f"{name:5s} fill {hexs(fill)}  tint {hexs(tint)}@{a}  (capture {hexs(BAR_MEASURED[name])})")
+    P(f"{name:5s} idle shipped {hexs(shipped)} {cr(shipped,fill):5.2f}:1")
+    for T in (4.5,7.0):
+        ink=shipped if cr(shipped,fill)>=T else shade(shipped,fill,T+MARGIN,away(fill))
+        M["bar"][name][str(T)]={"ink":hexs(ink),"ratio":round(cr(ink,fill),2)}
+        P(f"{name:5s} T={T}: ink {hexs(ink)} {cr(ink,fill):5.2f}:1")
+    active=solid(rgb("#5A4AE1"),CARD_LIGHT if name=="light" else CARD_DARK,4.5)
+    M["bar"][name]["active"]={"fill":hexs(active["fill"]),"ink":hexs(active["ink"]),
+                              "ratio":round(active["ratio"],2)}
+    P(f"{name:5s} active slot (zoomActive role) fill {hexs(active['fill'])} ink {hexs(active['ink'])} {active['ratio']:5.2f}:1")
+# What the selected slot painted before: cream on `Theme.accent`'s two stops. Not a measured
+# number — a derivation, and enough on its own: a gradient cannot answer a target, and its
+# violet end was already 3.50:1 under a 9.5 pt label.
+M["bar"]["replaced"]={"indigoStop":round(cr(CREAM,rgb("#5A4AE1")),2),
+                      "violetStop":round(cr(CREAM,rgb("#8B6FFA")),2)}
+P(f"what it replaced: cream on the accent gradient {cr(CREAM,rgb('#5A4AE1')):5.2f}:1 at the indigo "
+  f"stop, {cr(CREAM,rgb('#8B6FFA')):5.2f}:1 at the violet one")
 
 json.dump(M,open(os.path.join(HERE,"matrix.json"),"w"),indent=1)
 open(os.path.join(HERE,"report.txt"),"w").write("\n".join(report)+"\n")

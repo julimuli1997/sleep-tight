@@ -533,6 +533,7 @@ struct MoonPillBar: View {
     @Namespace private var highlight
     @State private var keyboardVisible = false
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.colorSchemeContrast) private var contrast
 
     var body: some View {
         ZStack(alignment: .topTrailing) {
@@ -560,11 +561,11 @@ struct MoonPillBar: View {
         .accessibilityElement(children: .contain)
     }
 
-    private var idleTint: Color {
-        scheme == .dark ? Color(red: 0.612, green: 0.573, blue: 0.784)
-                        : Color(red: 0.478, green: 0.447, blue: 0.620)
-    }
-
+    /// The bar is chrome, not a pill: it keeps its material and has no state to encode. Its
+    /// two label inks are still measured — against a composite of that material sampled from
+    /// a capture and then guarded by the field surface (`BarSurface.fill`), because a
+    /// material cannot be solved but it can be measured. The tint and the hairline are ours;
+    /// neither is a literal here.
     private var capsule: some View {
         HStack(spacing: 4) {
             ForEach(pillTabs, id: \.self) { slot($0) }
@@ -573,15 +574,10 @@ struct MoonPillBar: View {
         .background {
             Capsule()
                 .fill(.ultraThinMaterial)
-                .overlay {
-                    Capsule().fill(scheme == .dark
-                        ? Color(red: 0.094, green: 0.078, blue: 0.204).opacity(0.55)
-                        : Color.white.opacity(0.45))
-                }
+                .overlay { Capsule().fill(BarSurface.tint(scheme)) }
         }
         .overlay {
-            Capsule().strokeBorder(scheme == .dark ? Theme.violet.opacity(0.22) : Color.black.opacity(0.05),
-                                   lineWidth: 1)
+            Capsule().strokeBorder(BarSurface.border(scheme), lineWidth: 1)
         }
         .shadow(color: scheme == .dark ? Color.black.opacity(0.5) : Color.black.opacity(0.10),
                 radius: scheme == .dark ? 24 : 18, y: 12)
@@ -597,6 +593,14 @@ struct MoonPillBar: View {
 
     private func slot(_ tab: AppTab) -> some View {
         let isActive = selection == tab
+        // The selected slot is the same filled brand block the chart's zoom uses: the
+        // gradient's violet stop is 3.50:1 under this 9.5 pt label and a gradient cannot
+        // answer a target, so the slot paints the role's solid indigo end (cream 5.75:1,
+        // and the resolver's own glass fallback under Increase Contrast).
+        let active = PillResolver.paint(.control(.zoomActive), .app(scheme, contrast: contrast))
+        // The idle slice: measured material, solved ink (4.60:1 on both appearances, 7.10
+        // under Increase Contrast). The shipped tint was 3.76:1 by day and 4.31:1 by night.
+        let idle = BarSurface.idleInk(scheme, contrast: contrast)
         return Button {
             withAnimation(.spring(response: 0.38, dampingFraction: 0.8)) { selection = tab }
         } label: {
@@ -610,11 +614,11 @@ struct MoonPillBar: View {
             }
             .frame(maxWidth: .infinity)
             .frame(height: 44)
-            .foregroundStyle(isActive ? Theme.cream : idleTint)
+            .foregroundStyle(isActive ? active.ink : idle.color)
             .background {
                 if isActive {
                     RoundedRectangle(cornerRadius: 19, style: .continuous)
-                        .fill(Theme.accent)
+                        .fill(active.fill)
                         .shadow(color: Theme.indigo.opacity(0.45), radius: 10, y: 5)
                         .matchedGeometryEffect(id: "activeSlot", in: highlight)
                 }

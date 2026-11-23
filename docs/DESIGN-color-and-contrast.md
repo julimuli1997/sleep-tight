@@ -381,15 +381,66 @@ pill ever uses indigo in dark. All four fills keep their exact hex.
 | microphone-denied card | 3.67:1 | text at `#C3362E` on `#FAE9E8` | 4.60:1 |
 | soft button | 5.19:1 ✓ | unchanged | 5.19:1 |
 | primary CTA, disabled | 1.75–2.11:1 | `#F6F6F6` / `#6E6E73` | 4.70:1 |
+| scrub card's event chip | 16.68:1 by luck (gold `@0.14`, ink inherited) | `#EEE6D8` / `#905B00` + border | 4.60:1 |
 
 The zoom control is the one place a *look* changes on purpose: white on the violet gradient stop is
 3.65:1 for an 11 pt label. It becomes the solid indigo end of the same gradient, which is the same
 brand, one step darker.
 
+The scrub card's chip is the one site that needed a **surface** of its own. It is the same object
+as a History citation — a moment of the night whose clip plays — but it sits on `Theme.fieldFill`,
+one layer below the card, so it resolves through `PillEnvironment.field`. The distinction is not
+cosmetic: the field is `#F6F6F6` by day and `#333156` by night, and the *same* gold chip resolved
+against the card base records 7.24:1 where the phone paints 5.92:1. Two chips that agree in role
+and disagree in layer must therefore disagree in expected value, and `fieldChips` asserts both.
+
+Its old 16.68:1 was an accident: gold at 14 % with the label's ink inherited from the card. Nothing
+forced that ink to stay legible, and a second copy of a 14 % alpha lived at the call site. The chip
+now carries a measured ink like every other pill, which is *lower* contrast and correct — 4.60:1 is
+a solved pair, 16.68:1 was an unmeasured one.
+
 ### 7.3 Widget
 
 §4.3 reproduces the approved widget table. The default tile does not change: Stop 7.07:1, Start
 10.17–14.44:1 (cream on `#453471` … `#23253A`), selected Start 7.92:1, `Open` outlined.
+
+### 7.4 Floating tab bar
+
+The bar is the one text-on-a-fill surface that is not a pill: it is chrome, it has no state to
+encode, and it keeps its `.ultraThinMaterial`. It is therefore **outside** the resolver — and it is
+still measured, because "outside the spec" was the reason nobody had checked the only remaining
+text-on-a-fill in the app.
+
+A material cannot be solved. It can be sampled, once, on a still, and pinned. The still, the method
+and the numbers:
+
+| | |
+|---|---|
+| capture | `docs/design/color/captures/tab-bar-light.png` / `-dark.png` (strips of the 1206 × 2622 still) |
+| device | iPhone 17 simulator, iOS 27.2, `xcrun simctl io … screenshot` |
+| screen | Sleep tab, empty state — the bar floats over `AppBackground` only |
+| geometry | capsule x 62…1140, y 2338…2496 |
+| sampled | glyph-free band y 2344…2356, 48 px patches, x 340…1135 (labels start below y 2400) |
+| light fill | `#EFEEF6` (x 360) → `#ECEBF5` (x 1040); worst for a dark ink = `#ECEBF5` |
+| night fill | `#251F3F` (x 360) → `#2C264A` (x 1040); worst for a light ink = `#2C264A` |
+
+The solve target is the **worse** of that patch and `Surface.field` — the lightest surface the app
+paints behind the bar — because one still only pins one state of a composite that moves with
+whatever scrolls under it. By day the patch is worse (3.76:1 < 3.98:1), by night the field is
+(4.31:1 < 4.94:1). `BarSurface.fill` implements that rule, and `tabBar` re-derives it.
+
+| Slot | Before | After | |
+|---|---|---|---|
+| idle, light | `#7A729E` on `#ECEBF5` | `#6C648F` | 3.76 → 4.60:1 |
+| idle, night | `#9C92C8` on `#333156` | `#A197CD` | 4.31 → 4.60:1 |
+| idle, Increase Contrast (both) | — | `#504871` / `#C8BEF6` | 7.10:1 |
+| selected slot | cream on `Theme.accent` | `#5A4AE1` / `#FFFAEC`, the zoom's role | 3.50 → 5.75:1 |
+
+The selected slot is not a new decision: it is `.control(.zoomActive)`, the same solid the chart's
+zoom wears, for the same reason — a gradient cannot answer a target, and its violet stop was already
+3.50:1 under a 9.5 pt label. The only thing the bar keeps of its own is the tint (`#FFFFFF@0.45` by
+day, `#181434@0.55` by night, both pinned next to the fill: change one and the capture has to be
+retaken) and the hairline.
 
 ---
 
@@ -482,7 +533,13 @@ Assertions, in this order:
 3. every interactive control's border ≥ 3.0 (4.5 IC) against its surface;
 4. `.accented` / vibrant returns no `Primitive` colour as a fill;
 5. idle→recording changes no role's height (the widget contract, re-asserted here);
-6. default settings reproduce the eight §4.2 pairs bit-for-bit.
+6. default settings reproduce the eight §4.2 pairs bit-for-bit;
+7. the scrub card's chips resolve on `Surface.field`, not on the card base (§7.2);
+8. the bar's two inks clear the target on the worse of its capture and `Surface.field` (§7.4);
+9. a tile-only role (`Start`/`Stop`/`Open`) resolves on whatever surface it is given, and returns
+   no widget alpha off the tile (§13.3);
+10. every `Capsule()` fill in `Views/` and `SleepTrackerWidget/` is a `PillPaint`, the bar's token,
+    or one of the five written exceptions — a sixth fails the gate (§13.4).
 
 `python3 spec_numbers.py` is the reference implementation of all of the above and prints the
 matrix used in this document; the Swift port must match it to 2 decimals.
@@ -537,3 +594,42 @@ Four decisions taken during implementation:
    passing `0.16` is a call site choosing a fill again. `.control(.soft)` grows its 3:1 hairline only
    under Increase Contrast: §5.1 lists a border for it, §7.2 says the soft button is unchanged, and
    unchanged is the acceptance criterion.
+
+---
+
+## 14. Implementation status (card `t_0a54ca01`)
+
+The follow-up to §13: the last two places that painted their own colour, plus the hardening that
+makes the mistake they represent impossible rather than unlikely. Gate is still
+`scripts/check.sh contrast` (`scripts/verify-pill-contrast.swift`, now 130 assertions).
+
+| Site | Was | Is |
+|---|---|---|
+| `InsightsView` scrub card, nearest-sounds row | `Capsule().fill(Theme.phase(.light).opacity(0.14))`, ink inherited | `.chip(.citation(.gold))` on `PillEnvironment.field` (§7.2) |
+| `InsightsView` zoom row, motion toggle | `Capsule().fill(Theme.fieldFill(scheme))`, ink inherited | `.chip(.quiet)` on `.app(...)` |
+| `Theme.MoonPillBar` | `.ultraThinMaterial` + hand-mixed tint + `idleTint` labels + `Theme.accent` slot | same material, `BarSurface` tokens and solved inks (§7.4) |
+| `PillResolver.paint(.open, .app(.light))` | resolved the widget's cream chrome over a card (1.03:1) | returns the surface's own ink; the three tile roles refuse anything but `.widgetNight` |
+
+Three decisions:
+
+1. **`.chip(.citation(.gold))` for the scrub chip, not a new `.chip(.event(...))`.** The card offered
+   both. A citation *is* what that chip is — an event whose clip plays — and creating a second role
+   for the same object would have meant two roles whose only difference is the card they sit on.
+   What actually differed was the **surface**, which is now `PillEnvironment.field`: `Surface.field`
+   is the same composite `Theme.fieldFill` paints (0.035 black / 0.07 white over the card base), so
+   the resolver measures the one thing the phone shows. The 14 % was not pinned; it was the accident.
+   The chip's hue is `.gold` because `Theme.phase(.light)`'s hue is the gold one — the phase palette
+   only feeds the hypnogram's own drawing now.
+2. **The bar keeps its material and gets a token, not a comment.** The card allowed "document why
+   it is outside the spec" as an alternative. That would have left the only unmeasured text-on-a-fill
+   in the app unmeasured and a comment is not a gate. `BarSurface` pins the tint, the capture values
+   and the solved inks, and `tabBar` re-derives the rule — the solve target is the *worse* of the
+   capture patch and `Surface.field`, so a still can never flatter the ink. The material itself is
+   still not a pill and is still not painted by a `PillPaint`; that is why `capsuleAudit` carries it
+   as a named exception instead of pretending it is one.
+3. **The tile's chrome refuses a non-tile surface instead of resolving one.** `paint(.open, .app(…))`
+   used to return 72 % cream over the card — 1.03:1 against the surface it would lie on — because the
+   alpha is only meaningful over the widget's fixed gradient. `PillRole.isTileChrome` sends those
+   three roles through `unfilled` off the tile, which resolves on the surface they are actually on;
+   `tileChromeOffTheTile` asserts the refusal *and* that the tile still gets its exact chrome (Open
+   7.65:1, Start's 10 % tint).

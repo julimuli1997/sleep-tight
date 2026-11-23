@@ -411,6 +411,16 @@ struct RecordingView: View {
         .card()
     }
 
+    /// The input level, as one bar.
+    ///
+    /// These four capsules are the one family in the app that is *not* a pill and must not
+    /// become one: nothing is written on them, and their colours are the measurement itself
+    /// (quiet → loud). A pill's rule — a role, never a fill — exists so a label cannot end
+    /// up in its own colour; there is no label here. The level is also given as text right
+    /// below (`gateSummary`), which is the accessible channel; this bar is the glance.
+    /// `scripts/verify-pill-contrast.swift` (`capsuleAudit`) lists these four as the only
+    /// hand-painted `Capsule()` fills in the app, each with this reason, so a fifth one
+    /// cannot appear without someone editing the gate.
     private var meterBar: some View {
         let normalized = normalizeLevel(sessionManager.currentLevel)
         return GeometryReader { geo in

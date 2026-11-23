@@ -38,6 +38,14 @@ finding citation, @0.16          before #F5ECDD / #C28B2D  2.56:1 -> after #F5EC
 history citation, accent@0.15    before #D9EBFF / #007AFF  3.30:1 -> after #E6E4FA / #5A4AE1  4.81:1 tonal
 sounds category circle           before #F6EEE0 / #C28B2D  2.59:1 -> after #F6EEE0 / #956000  4.60:1 tonal
 soft button, indigo@0.10         before #EEEDFC / #5A4AE1  5.19:1 -> after #EEEDFC / #5A4AE1  5.19:1 tonal
+scrub chip, gold@0.14 on field   before #EFE7DA / #0B0D26 15.56:1 -> after #EEE6D8 / #905B00  4.60:1 tonal
+
+== 4b. The scrub card's chips on the field (T=4.5 and T=7.0) ==
+light T=4.5 fill #EEE6D8 ink #905B00  4.60:1 [hue.shade] border #B98221  3.10:1
+light T=7.0 fill #EEE6D8 ink #703E00  7.10:1 [hue.shade] border #A26D00  4.10:1
+dark  T=4.5 fill #504960 ink #F2D398  5.92:1 [hue] border #F2D398  8.52:1
+dark  T=7.0 fill #504960 ink #FFE9AD  7.10:1 [hue.shade] border #F2D398  8.52:1
+dark  T=7.0 selected(gold) on the field -> outline no fill + #FFFAEC 11.79:1 border #F2D398
 
 == 5. Widget stop (solid role, night surface #17143E) ==
 T=4.5 Match moon (default) fill #F27A6D ink #0B0D26  7.07:1 solid
@@ -116,3 +124,16 @@ dark  mint    3.0 -> #6AD8C2  8.80:1   4.0 -> #6AD8C2  8.80:1
 dark  goldInk 3.0 -> #F2D398 10.47:1   4.0 -> #F2D398 10.47:1
 dark  coral   3.0 -> #F27A6D  5.60:1   4.0 -> #F27A6D  5.60:1
 dark  indigo  3.0 -> #A08CFF  5.54:1   4.0 -> #A08CFF  5.54:1
+
+== 14. Floating tab bar (a material, measured) ==
+light fill #ECEBF5  tint #FFFFFF@0.45  (capture #ECEBF5)
+light idle shipped #7A729E  3.76:1
+light T=4.5: ink #6C648F  4.60:1
+light T=7.0: ink #504871  7.10:1
+light active slot (zoomActive role) fill #5A4AE1 ink #FFFAEC  5.75:1
+dark  fill #333156  tint #181434@0.55  (capture #2C264A)
+dark  idle shipped #9C92C8  4.31:1
+dark  T=4.5: ink #A197CD  4.60:1
+dark  T=7.0: ink #C8BEF6  7.10:1
+dark  active slot (zoomActive role) fill #5A4AE1 ink #FFFAEC  5.75:1
+what it replaced: cream on the accent gradient  5.75:1 at the indigo stop,  3.50:1 at the violet one

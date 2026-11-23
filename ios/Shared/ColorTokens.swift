@@ -120,6 +120,9 @@ enum Palette {
     /// The dark card's *nominal* value. The visible card stays translucent; anything
     /// that must be measured is composited over this opaque base (spec §3.2).
     static let cardDark = RGB("#242149")
+    /// The dark-mode tint the floating tab bar paints over its material. Not a pill colour:
+    /// the bar is chrome, and `BarSurface` is the only reader.
+    static let barTintNight = RGB("#181434")
 }
 
 // MARK: - Layer 2: semantic tokens
@@ -212,7 +215,14 @@ enum PillBand: Equatable {
 enum ChipKind: Equatable {
     /// A quiet filter chip in the brand hue.
     case neutral
-    /// An event on the hypnogram, cited from a History finding — 15 % fill.
+    /// An event on the hypnogram whose clip plays — cited from a finding or from the
+    /// scrub card — 15 % fill.
+    ///
+    /// One role for both sites, not one per card: the object is the same (a moment of the
+    /// night you can listen to), and the hue is what the two cards differ in. What they do
+    /// *not* differ in is the layer: a scrub-card chip sits on `Surface.field`, one layer
+    /// below the card, so it resolves through `PillEnvironment.field` and never through a
+    /// call-site alpha (it used to hard-code `gold @ 0.14` over `Theme.fieldFill`).
     case citation(RoleHue)
     /// A citation from the Insights analysis card — 16 % fill.
     ///
@@ -229,7 +239,12 @@ enum ControlKind: Equatable {
     /// The primary call to action. 17 pt semibold = P2, so the brand gradient is allowed
     /// where its lightest stop already clears 3.0:1.
     case cta
-    /// The active half of the chart's zoom selector: a solid brand stop.
+    /// The active half of a segmented control — the chart's zoom selector and the tab
+    /// bar's selected slot — a solid brand stop.
+    ///
+    /// Both used to draw `Theme.accent` (indigo → violet) under a label below 17 pt: the
+    /// zoom at 11 pt, the tab at 9.5 pt. Cream on violet is 3.50:1 and the gradient cannot
+    /// answer a target, so both flatten to the indigo end of the same gradient.
     case zoomActive
     /// A quiet brand action.
     case soft
@@ -251,6 +266,16 @@ enum PillRole: Equatable {
     case chip(ChipKind)
     case control(ControlKind)
     case note(NoteKind)
+
+    /// The three roles that exist only on the tile. Their ink is measured against the
+    /// widget's *fixed* night gradient, which is what makes their alpha fills provable —
+    /// and what makes them unmeasurable anywhere else (`paint` refuses them off the tile).
+    var isTileChrome: Bool {
+        switch self {
+        case .start, .stop, .open: return true
+        default: return false
+        }
+    }
 }
 
 enum PillRendering: Equatable {
@@ -263,11 +288,18 @@ enum PillRendering: Equatable {
 
 enum PillSurface: Equatable {
     case card
+    /// One layer down: a chip that sits on `Surface.field` rather than on the card base —
+    /// the scrub card's event row, whose backdrop is `Theme.fieldFill`. The field is
+    /// darker than the card in *both* appearances (light `#F6F6F6`, dark `#333156`), so a
+    /// chip resolved against the card base would record a ratio the phone never paints:
+    /// the same gold chip is 7.24:1 over the dark card and 5.92:1 over the dark field.
+    case field
     case widgetNight
 
     func rgb(_ scheme: ColorScheme) -> RGB {
         switch self {
         case .card: return Surface.cardBase(scheme)
+        case .field: return Surface.field(scheme)
         case .widgetNight: return Surface.widgetNight
         }
     }
@@ -287,6 +319,13 @@ struct PillEnvironment {
     static func app(_ scheme: ColorScheme, contrast: ColorSchemeContrast = .standard) -> PillEnvironment {
         PillEnvironment(scheme: scheme, contrast: contrast, rendering: .full,
                         surface: .card, pillTint: nil)
+    }
+
+    /// A control on a field inside a card — the scrub card's chips. Same resolver, one
+    /// surface lower; never a second alpha at the call site.
+    static func field(_ scheme: ColorScheme, contrast: ColorSchemeContrast = .standard) -> PillEnvironment {
+        PillEnvironment(scheme: scheme, contrast: contrast, rendering: .full,
+                        surface: .field, pillTint: nil)
     }
 
     static func widget(_ rendering: PillRendering,
@@ -423,6 +462,14 @@ enum PillResolver {
         // Drawing a custom fill there is exactly the 1.00:1 collision.
         guard env.rendering == .full else { return accented(role) }
 
+        // Start, Stop and Open are the tile's chrome: their two alpha fills are only
+        // provable over the widget's *fixed* gradient. Off the tile the same arithmetic is
+        // meaningless — 72 % cream over a white card is 1.03:1 against the card it lies on
+        // — and nothing draws it there (WIDGET-SPEC §5). Refusing it here makes the
+        // mistake impossible rather than unlikely: these three roles can only ever reach
+        // a paint whose ink was solved against the surface it is actually on.
+        if role.isTileChrome, env.surface != .widgetNight { return unfilled(env) }
+
         switch role {
         case .stop:
             let hue = env.pillTint ?? RoleHue.coral.rgb(.dark)
@@ -520,7 +567,28 @@ enum PillResolver {
                                  ratio: ratio, target: target)
             }
         }
-        return glass(hue, surface: surface, target: target, ink: nil, env)
+        let glassed = glass(hue, surface: surface, target: target, ink: nil, env)
+        if let ratio = glassed.ratio, ratio >= target { return glassed }
+        // §4.5, the last step, and the reason the field surface could not simply be declared
+        // supported: a mid-tone surface (`#333156` in the night) with a light hue at 22 % makes
+        // a fill that neither brand ink can carry — gold on the field under Increase Contrast
+        // measured 6.54:1 — and a deeper tint only moves it further from both. So the fill is
+        // what goes: the label takes the surface's own ink, the hue stays in the hairline.
+        return outline(hue, surface: surface, target: target, env)
+    }
+
+    /// No fill, the surface's own ink, the hue kept only in the edge. Always solvable, which
+    /// is what makes "every pill clears its target" a guarantee and not a sample.
+    private static func outline(_ hue: RGB, surface: RGB, target: Double,
+                                _ env: PillEnvironment) -> PillPaint {
+        let extreme = Ink.onBrand(surface)
+        let ink = extreme.contrast(surface) >= target
+            ? extreme
+            : shade(extreme, to: target + solveMargin, against: surface)
+        return PillPaint(kind: .outline, fillRGB: nil, inkRGB: ink,
+                         borderRGB: border(hue, on: surface, env),
+                         borderWidth: env.isIncreaseContrast ? 1.5 : 1,
+                         ratio: ink.contrast(surface), target: target)
     }
 
     /// A border is solved against the surface the control sits on, never against the
@@ -629,6 +697,117 @@ enum PillResolver {
             }
         }
         return best ?? (searchDarker ? Palette.night900 : Palette.cream)
+    }
+}
+
+// MARK: - The floating tab bar
+//
+// The bar is the one text-on-a-fill surface in the app that is not a pill: it is chrome,
+// with no state to encode, and it keeps its `.ultraThinMaterial`. A material cannot be
+// *solved* the way a card can — but it can be *measured*, once, on a shipped capture, and
+// then pinned. That is the difference between "outside the spec" and "checked".
+//
+// Measured, not modelled, on purpose: `.ultraThinMaterial` is a grey veil, so it is *darker*
+// than the backdrop by day and *lighter* than it by night. A model built from `AppBackground`
+// alone (background stop + our tint) predicts light #F5F3FE and night #231849 — wrong in
+// exactly the direction that flatters the inks. The numbers below come from the running app:
+//
+//   device      iPhone 17 simulator (iOS 27.2), 1206 × 2622 px, `simctl io screenshot`
+//   screen      the Sleep tab, empty state — the bar floats over `AppBackground` only, which
+//               is the lightest thing that can pass under it (see `fill`)
+//   geometry    capsule x 62…1140, y 2338…2496 in that capture
+//   sampled     the glyph-free band y 2344…2356, 48 px wide patches, x 340…1135 (the active
+//               slot's indigo pill starts at x 62, the labels sit below y 2400, so the band
+//               is material only)
+//   result      light  #EFEEF6 (x 360) → #ECEBF5 (x 1040)   ← worst for a dark ink
+//               night  #251F3F (x 360) → #2C264A (x 1040)   ← worst for a light ink
+//
+// Both of the bar's shipped inks failed that fill: the light idle label was 3.76:1 and the
+// night's 4.29:1 under a 9.5 pt label that needs 4.5, and the selected slot's label sat on
+// `Theme.accent`'s gradient (cream 5.75:1 on the indigo stop, 3.50:1 on the violet one, so
+// 2.84–3.74:1 across the real sweep). `scripts/verify-pill-contrast.swift` (`tabBar`)
+// re-derives every number below, and asserts the capture values and the guard rule.
+
+/// One resolved pair of ink-on-fill for the bar. Not a `PillPaint`: nothing may paint the
+/// bar with `fill` — it draws a material, and `fill` is the value the ink was solved
+/// against, not a colour anyone applies.
+struct BarInk {
+    /// The composite the label was solved on, at its worse end.
+    let fill: RGB
+    /// The ink to draw: the result of the solve, never a literal at the call site.
+    let ink: RGB
+    let ratio: Double
+    let target: Double
+
+    /// The ink as the view draws it. `ink` stays the measured value the harness reads.
+    var color: Color { ink.color }
+}
+
+enum BarSurface {
+    /// The tint we paint over the material — the bar's only colour of its own.
+    ///
+    /// Pinned, because the fill below was measured *with* it: changing either number
+    /// invalidates the measurement, so `tabBar` asserts this spec. A tint change has to be
+    /// followed by a new capture, not silently by a stale ratio.
+    static func tintSpec(_ scheme: ColorScheme) -> (rgb: RGB, alpha: Double) {
+        scheme == .dark ? (Palette.barTintNight, 0.55) : (RGB.white, 0.45)
+    }
+
+    static func tint(_ scheme: ColorScheme) -> Color {
+        let spec = tintSpec(scheme)
+        return spec.rgb.color.opacity(spec.alpha)
+    }
+
+    /// The bar's hairline: the brand's violet edge in the night, a 5 % black by day. A
+    /// decoration, so it is not solved — but it is a token like everything else on the bar.
+    static func border(_ scheme: ColorScheme) -> Color {
+        scheme == .dark ? Palette.violet.color.opacity(0.22) : Color.black.opacity(0.05)
+    }
+
+    /// The label ink the bar shipped with, before this card. Kept as data, because the
+    /// solve below and the guard rule both start from it (and the harness reports the
+    /// untouched ratio as the "before").
+    static func shippedInk(_ scheme: ColorScheme) -> RGB {
+        scheme == .dark ? RGB("#9C92C8") : RGB("#7A729E")
+    }
+
+    /// What the capture shows at the bar's worse end: the darkest clean patch by day, the
+    /// lightest by night. See the table above for device, geometry and patch coordinates.
+    static func measuredWorst(_ scheme: ColorScheme) -> RGB {
+        scheme == .dark ? RGB("#2C264A") : RGB("#ECEBF5")
+    }
+
+    /// What the labels are solved against: whichever of the capture and the app's own
+    /// `Surface.field` leaves the shipped ink *less* room, per appearance.
+    ///
+    /// The capture alone is not enough. The bar floats over whatever the tab scrolls, so the
+    /// composite moves with its backdrop, and a single still only pins one state of it. The
+    /// field is the lightest surface this app paints behind the bar (a card is darker than
+    /// the washed backdrop in the night, and `Surface.raised` is only used inside sheets,
+    /// where the bar is not on screen), so taking the worse of the two covers both: on a
+    /// still it is the measured patch, in the night it is the field one notch above it.
+    ///
+    /// The cases that move it further only move it the safe way: an opaque material (Reduce
+    /// Transparency) is `#F2F2F7` by day and `#1C1C1E` by night, i.e. further from both inks.
+    static func fill(_ scheme: ColorScheme) -> RGB {
+        let measured = measuredWorst(scheme)
+        let field = Surface.field(scheme)
+        let shipped = shippedInk(scheme)
+        return shipped.contrast(field) < shipped.contrast(measured) ? field : measured
+    }
+
+    /// An unselected slot's label. 9.5 pt semibold is P1, so the text target — and re-solved
+    /// for Increase Contrast (7.0) like every other label in the app. The shipped tints are
+    /// shaded one step where the fill does not carry them.
+    static func idleInk(_ scheme: ColorScheme,
+                        contrast: ColorSchemeContrast = .standard) -> BarInk {
+        let fill = fill(scheme)
+        let target = contrast == .increased ? 7.0 : 4.5
+        let shipped = shippedInk(scheme)
+        let ink = shipped.contrast(fill) >= target
+            ? shipped
+            : PillResolver.shade(shipped, to: target + PillResolver.solveMargin, against: fill)
+        return BarInk(fill: fill, ink: ink, ratio: ink.contrast(fill), target: target)
     }
 }
 

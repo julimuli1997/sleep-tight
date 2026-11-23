@@ -474,13 +474,17 @@ struct InsightsContent: View {
             zoomButton("30 m", active: abs(visibleLength - 1800) < 1) { setLength(1800) }
             zoomButton("10 m", active: abs(visibleLength - 600) < 1) { setLength(600) }
             Spacer()
+            // A glyph-only two-state control: the same quiet chip the zoom buttons beside
+            // it use in their unselected state, so the row reads as one control family.
+            let paint = PillResolver.paint(.chip(.quiet), .app(scheme, contrast: contrast))
             Button {
                 showsMotion.toggle()
             } label: {
                 Image(systemName: showsMotion ? "waveform.path" : "waveform.path.badge.minus")
                     .font(.system(size: 13, weight: .medium))
                     .frame(width: 30, height: 26)
-                    .background(Capsule().fill(Theme.fieldFill(scheme)))
+                    .background(Capsule().fill(paint.fill))
+                    .foregroundStyle(paint.ink)
             }
             .buttonStyle(.plain)
             .accessibilityLabel(showsMotion ? "Hide the movement strip" : "Show the movement strip")
@@ -545,6 +549,14 @@ struct InsightsContent: View {
             } else {
                 HStack(spacing: 6) {
                     ForEach(nearby.prefix(3)) { event in
+                        // The same object as a History citation — a moment of the night
+                        // whose clip plays — one layer lower: this row sits on
+                        // `Theme.fieldFill`, so the resolver is told `.field` and measures
+                        // the tint it actually paints. It used to hard-code
+                        // `Theme.phase(.light).opacity(0.14)` with the label's ink
+                        // inherited, which is the one thing a pill may never do.
+                        let paint = PillResolver.paint(.chip(.citation(.gold)),
+                                                       .field(scheme, contrast: contrast))
                         Button {
                             play(event, in: data)
                         } label: {
@@ -552,7 +564,13 @@ struct InsightsContent: View {
                                 .font(.caption2)
                                 .padding(.horizontal, 7)
                                 .padding(.vertical, 4)
-                                .background(Capsule().fill(Theme.phase(.light).opacity(0.14)))
+                                .background(Capsule().fill(paint.fill))
+                                .overlay {
+                                    if let border = paint.border {
+                                        Capsule().strokeBorder(border, lineWidth: paint.borderWidth)
+                                    }
+                                }
+                                .foregroundStyle(paint.ink)
                         }
                         .buttonStyle(.plain)
                     }

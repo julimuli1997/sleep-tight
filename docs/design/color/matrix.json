@@ -288,6 +288,21 @@
     "border": "#5A4AE1",
     "alpha": 0.1
    }
+  },
+  {
+   "label": "scrub chip, gold@0.14 on field",
+   "before_fill": "#EFE7DA",
+   "before_ink": "#0B0D26",
+   "before_ratio": 15.56,
+   "after": {
+    "kind": "tonal",
+    "fill": "#EEE6D8",
+    "ink": "#905B00",
+    "src": "hue.shade",
+    "ratio": 4.6,
+    "border": "#B98221",
+    "alpha": 0.15
+   }
   }
  ],
  "widget": [
@@ -522,6 +537,47 @@
   "washLight": "#FAF9FF",
   "bloomCard": "#614EA3"
  },
+ "scrubChip": {
+  "light": {
+   "4.5": {
+    "fill": "#EEE6D8",
+    "ink": "#905B00",
+    "ratio": 4.6,
+    "border": "#B98221",
+    "border_ratio": 3.1
+   },
+   "7.0": {
+    "fill": "#EEE6D8",
+    "ink": "#703E00",
+    "ratio": 7.1,
+    "border": "#A26D00",
+    "border_ratio": 4.1
+   }
+  },
+  "dark": {
+   "4.5": {
+    "fill": "#504960",
+    "ink": "#F2D398",
+    "ratio": 5.92,
+    "border": "#F2D398",
+    "border_ratio": 8.52
+   },
+   "7.0": {
+    "fill": "#504960",
+    "ink": "#FFE9AD",
+    "ratio": 7.1,
+    "border": "#F2D398",
+    "border_ratio": 8.52
+   }
+  },
+  "outline": {
+   "kind": "outline",
+   "fill": null,
+   "ink": "#FFFAEC",
+   "ratio": 11.79,
+   "border": "#F2D398"
+  }
+ },
  "states": {
   "light": {
    "field": "#F6F6F6",
@@ -642,6 +698,54 @@
     "t4": "#A08CFF",
     "r4": 5.54
    }
+  }
+ },
+ "bar": {
+  "light": {
+   "fill": "#ECEBF5",
+   "tint": "#FFFFFF",
+   "tintAlpha": 0.45,
+   "measured": "#ECEBF5",
+   "shippedInk": "#7A729E",
+   "shippedRatio": 3.76,
+   "4.5": {
+    "ink": "#6C648F",
+    "ratio": 4.6
+   },
+   "7.0": {
+    "ink": "#504871",
+    "ratio": 7.1
+   },
+   "active": {
+    "fill": "#5A4AE1",
+    "ink": "#FFFAEC",
+    "ratio": 5.75
+   }
+  },
+  "dark": {
+   "fill": "#333156",
+   "tint": "#181434",
+   "tintAlpha": 0.55,
+   "measured": "#2C264A",
+   "shippedInk": "#9C92C8",
+   "shippedRatio": 4.31,
+   "4.5": {
+    "ink": "#A197CD",
+    "ratio": 4.6
+   },
+   "7.0": {
+    "ink": "#C8BEF6",
+    "ratio": 7.1
+   },
+   "active": {
+    "fill": "#5A4AE1",
+    "ink": "#FFFAEC",
+    "ratio": 5.75
+   }
+  },
+  "replaced": {
+   "indigoStop": 5.75,
+   "violetStop": 3.5
   }
  }
 }
