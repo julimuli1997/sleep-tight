@@ -27,16 +27,15 @@ why the transcript exists, and why the payload is a whitelist of documented keys
 
 ## Verified so far
 
-`AudioFeatures` reproduces the backend's numbers **exactly** for the reference clip
-`storage/1_4bd89852cba3.m4a` — peak 0.1 dBFS, rms −29.9 dBFS, zcr 2186.6/s, centroid
-960.0 Hz, band energies identical. The harness compares against values measured by
-running the original Python implementation, not against notes:
+The parity claim that used to stand here — `AudioFeatures` reproducing the backend's
+numbers exactly for the reference clip `storage/1_4bd89852cba3.m4a` — is **retired**.
+That clip came from the old server's clip storage and was never tracked in any ref
+(`archive/backend` included), so the comparison cannot be re-run by anyone.
+`docs/PLAN.md` §3 records the sweep and the decision that replaced it.
 
-```bash
-swiftc -parse-as-library -O -o /tmp/verify-features \
-  scripts/verify-audio-features.swift ios/SleepTracker/Services/AudioFeatures.swift
-/tmp/verify-features storage/1_4bd89852cba3.m4a
-```
+`scripts/verify-audio-features.swift` still exists, but its expected values belong to
+that one missing clip: it is a manual harness that only means something when pointed at
+a clip you measured yourself, and it is deliberately not part of `scripts/check.sh`.
 
 ## The pieces, and where they run
 
@@ -138,3 +137,7 @@ The byte/age budget in `AudioClipStore` remains as a backstop for the current ni
   (share sheet, zip of `sessions.json` + clips) is the natural next safeguard.
 * The provider key now lives on the device. It is the one secret the app holds, so
   it belongs in the Keychain and nowhere else — not in UserDefaults, not in logs.
+* There is no `.env` and no environment variable to set. The app reads none, the
+  scripts read none, and the backend's `.env.example` (secrets, database URL, CORS,
+  Whisper and analysis-worker tuning) was deleted with the service; those values live
+  on in `archive/backend` for reference only.

@@ -22,8 +22,8 @@ same time. Read this before starting work; append a line when you stop.
 ## Entries
 
 - 2026-11-23 — **quality-control (t_6e284177)**. Integration branch for the three 2026-11-23
-  lanes (analyse-card exit, repo cleanup, score v3). Only `AGENT-NOTES.md` conflicted; both
-  entries below are kept verbatim. The cleanup branch had to be rebuilt from its lane
+  lanes (analyse-card exit, repo cleanup, score v3). Only `AGENT-NOTES.md` conflicted; the
+  three lane entries below are kept verbatim. The cleanup branch had to be rebuilt from its lane
   workspace (`b8dbcbd` never reached origin): `fix/repo-cleanup-t_a7aeca63` @ `8ecae62`,
   tree byte-identical. Build + simulator still owed: no Xcode on your-host.
 - 2026-11-23 — **app-designer (t_470dc29b)**. `Views/RecordingView.swift` only: the card now has
@@ -48,6 +48,16 @@ same time. Read this before starting work; append a line when you stop.
   shadowed the function it calls and did not compile under swiftc 6.1 — renamed to
   `separationCredit` (same value). Only three UI call sites changed (they pass `savedSessions`
   now); no layout, no copy, no band edges.
+- 2026-11-23 — **default (t_a7aeca63)**. Repo cleanup after the backend's retirement:
+  `.env.example` deleted and the gitignored local `.env` removed from the main checkout;
+  `.gitignore` dropped the database/clip-storage/pytest/venv/packaging rules that only
+  existed for the FastAPI service (Python bytecode rules stay for `scripts/*.py`) and now
+  keeps just a two-line `.env` guard — nothing reads the environment, but
+  `backup/local-before-merge` still tracks an old `SECRET_KEY` `.env`, so a stray one must
+  never be staged. `docs/local-first.md` no longer points at the untracked `storage/…m4a`
+  fixture (PLAN §3 retired that parity claim). Verified: `scripts/check.sh` 15/15 and
+  `scripts/ios.sh build` green. `scripts/verify-audio-features.swift` stays — its
+  replacement belongs to PLAN §3's `fix/audio-truncation` lane.
 
 - 2026-11-23 — **dev-jobs (t_0a54ca01)**. Closed the last two self-painted chips: the Insights
   scrub card's event chips are `.chip(.citation(.gold))` on a new `PillEnvironment.field` (they sit
