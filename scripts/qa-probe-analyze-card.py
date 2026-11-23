@@ -174,6 +174,48 @@ def seed(args):
     print(f"session {session['id']}", flush=True)
 
 
+def provider(args):
+    """Bring the app's own analysis probe up against the stub and print its log.
+
+    The probe runs `analyzeSession` from the manager, the same path the card's button
+    takes, so its log is the ground truth for "does this configuration reach a model
+    and store a result" — without needing a tap.
+    """
+    udid, device_name = pick_device()
+    print(f"device: {device_name} ({udid})", flush=True)
+    sh(["xcrun", "simctl", "boot", udid], check=False)
+    sh(["xcrun", "simctl", "bootstatus", udid, "-b"])
+    sh(["xcrun", "simctl", "ui", udid, "appearance", "dark"])
+    sh(["xcrun", "simctl", "uninstall", udid, BUNDLE], check=False)
+    sh(["xcrun", "simctl", "install", udid, args.app])
+    data_dir = Path(sh(["xcrun", "simctl", "get_app_container", udid, BUNDLE, "data"]).stdout.strip())
+
+    session = night()
+    seed_night(data_dir, session)
+    seed_provider(udid, args.base_url, data_dir)
+
+    sh(["xcrun", "simctl", "terminate", udid, BUNDLE], check=False)
+    sh(["xcrun", "simctl", "launch", udid, BUNDLE, "-analysis.probe", "YES"])
+
+    log = data_dir / "Documents" / "analysis-probe.log"
+    Path(args.out).mkdir(parents=True, exist_ok=True)
+    deadline = time.time() + 90
+    text = ""
+    while time.time() < deadline:
+        if log.exists():
+            text = log.read_text(encoding="utf-8", errors="replace")
+            if "probe end" in text or "error" in text.lower() or "OK in" in text:
+                break
+        time.sleep(1)
+    print("=== analysis-probe.log ===", flush=True)
+    print(text or "(no log written)", flush=True)
+    sh(["xcrun", "simctl", "io", udid, "screenshot", str(Path(args.out) / "provider-run.png")], check=False)
+    stored = list((data_dir / "Library" / "Application Support" / "SleepTracker" / "Analysis").glob("*.json"))
+    print(f"stored analyses: {[p.name for p in stored]}", flush=True)
+    print(json.dumps({"session": session["id"]}), flush=True)
+    return 0 if stored else 1
+
+
 def main():
     ap = argparse.ArgumentParser()
     sub = ap.add_subparsers(dest="mode", required=True)
@@ -188,6 +230,12 @@ def main():
     p_seed.add_argument("--udid", required=True)
     p_seed.add_argument("--base-url", required=True)
     p_seed.set_defaults(func=seed)
+
+    p_provider = sub.add_parser("provider")
+    p_provider.add_argument("--app", required=True)
+    p_provider.add_argument("--base-url", required=True)
+    p_provider.add_argument("--out", required=True)
+    p_provider.set_defaults(func=provider)
 
     args = ap.parse_args()
     args.func(args)

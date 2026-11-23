@@ -67,27 +67,25 @@ tmo 600 xcodebuild test-without-building -project ios/SleepTracker.xcodeproj -sc
     -only-testing:SleepTrackerUITests/AnalyzeCardUITests >"$OUT/test.log" 2>&1 &
 TEST_PID=$!
 
-# The provider stub logs every request; the first line *is* the tap. Starting the
-# filmstrip before the tap just records the home screen and the launch.
-stage "wait for the analysis request"
-STUB_LOG="/tmp/provider-stub-$PORT.log"
-for _ in $(seq 1 300); do
-    [ -s "$STUB_LOG" ] && break
-    kill -0 "$TEST_PID" 2>/dev/null || break
-    sleep 1
-done
-
-# Film regardless: a run that never reaches the stub still has something to show (the
-# error line), and starting only on the request missed exactly that case.
+# Film from the moment the test starts: the tap is a second or two in, and a run that
+# never reaches the stub still has something to show (the error line on the card).
 stage "filmstrip"
 (
     i=0
-    while [ "$i" -lt 200 ] && kill -0 "$TEST_PID" 2>/dev/null; do
+    while [ "$i" -lt 150 ] && kill -0 "$TEST_PID" 2>/dev/null; do
         i=$((i + 1))
         xcrun simctl io "$UDID" screenshot "$OUT/raw-$(printf %03d "$i").png" >/dev/null 2>&1 || true
     done
 ) &
 LOOP=$!
+
+stage "watch for the analysis request"
+STUB_LOG="/tmp/provider-stub-$PORT.log"
+for _ in $(seq 1 200); do
+    [ -s "$STUB_LOG" ] && break
+    kill -0 "$TEST_PID" 2>/dev/null || break
+    sleep 1
+done
 
 wait "$TEST_PID"
 STATUS=$?

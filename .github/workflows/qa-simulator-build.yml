@@ -123,4 +123,45 @@ jobs:
             shots-ui/test.log
             shots-ui/build.log
             shots-ui/stub.log
+            shots-ui/stub-requests.log
           if-no-files-found: warn
+
+  provider-probe:
+    runs-on: macos-15
+    needs: build-and-check
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Select Xcode 26.x
+        run: |
+          set -euo pipefail
+          newest=$(ls -d /Applications/Xcode_26.*.app 2>/dev/null | sort -V | tail -1)
+          sudo xcode-select -s "$newest"
+          xcodebuild -version
+
+      - name: Install xcodegen
+        run: brew install xcodegen
+
+      - name: Simulator build
+        run: scripts/ios.sh build
+
+      - name: Run the app's analysis probe against the stub
+        run: |
+          set -euo pipefail
+          python3 scripts/provider-stub.py --port 8904 --scenario ok >/tmp/stub.out 2>&1 &
+          sleep 2
+          python3 scripts/qa-probe-analyze-card.py provider \
+            --app .build/ios/Build/Products/Debug-iphonesimulator/SleepTracker.app \
+            --base-url http://127.0.0.1:8904/v1 \
+            --out shots-provider
+          cat /tmp/provider-stub-8904.log || true
+
+      - name: Upload provider probe output
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: provider-probe
+          path: shots-provider/*
+          if-no-files-found: warn
+
