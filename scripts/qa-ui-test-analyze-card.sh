@@ -59,28 +59,42 @@ DATA="$(xcrun simctl get_app_container "$UDID" "$BUNDLE" data)"
 python3 scripts/qa-probe-analyze-card.py seed --data "$DATA" --udid "$UDID" \
     --base-url "http://127.0.0.1:$PORT/v1"
 
-echo "==> filmstrip"
-stage "filmstrip"
-(
-    i=0
-    while [ "$i" -lt 60 ]; do
-        i=$((i + 1))
-        xcrun simctl io "$UDID" screenshot "$OUT/raw-$(printf %03d "$i").png" >/dev/null 2>&1 || true
-    done
-) &
-LOOP=$!
-
 echo "==> xcodebuild test"
-stage "test"
+stage "test (background, so the filmstrip can follow the tap)"
 set +e
 tmo 600 xcodebuild test-without-building -project ios/SleepTracker.xcodeproj -scheme SleepTrackerQA \
     -destination "$DEST" -derivedDataPath .build/ios-ui \
-    -only-testing:SleepTrackerUITests/AnalyzeCardUITests >"$OUT/test.log" 2>&1
+    -only-testing:SleepTrackerUITests/AnalyzeCardUITests >"$OUT/test.log" 2>&1 &
+TEST_PID=$!
+
+# The provider stub logs every request; the first line *is* the tap. Starting the
+# filmstrip before the tap just records the home screen and the launch.
+stage "wait for the analysis request"
+STUB_LOG="/tmp/provider-stub-$PORT.log"
+for _ in $(seq 1 300); do
+    [ -s "$STUB_LOG" ] && break
+    kill -0 "$TEST_PID" 2>/dev/null || break
+    sleep 1
+done
+
+if [ -s "$STUB_LOG" ]; then
+    stage "filmstrip"
+    (
+        i=0
+        while [ "$i" -lt 24 ]; do
+            i=$((i + 1))
+            xcrun simctl io "$UDID" screenshot "$OUT/raw-$(printf %03d "$i").png" >/dev/null 2>&1 || true
+        done
+    ) &
+    LOOP=$!
+fi
+
+wait "$TEST_PID"
 STATUS=$?
 set -e
 
-kill "$LOOP" 2>/dev/null || true
-wait "$LOOP" 2>/dev/null || true
+[ -n "${LOOP:-}" ] && { kill "$LOOP" 2>/dev/null || true; wait "$LOOP" 2>/dev/null || true; }
+cp "$STUB_LOG" "$OUT/stub-requests.log" 2>/dev/null || true
 
 # Keep only frames that differ from their predecessor: a static screen is a wasted
 # 3 MB, and the interesting part is a handful of frames around the tap.
