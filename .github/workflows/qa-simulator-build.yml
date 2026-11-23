@@ -1,0 +1,42 @@
+# Temporary QA gate: compile and exercise the integration branch on real Xcode.
+# Lives on qa/macos-build-* branches only; not part of the shipped project.
+name: QA simulator build
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - qa/macos-build-*
+
+jobs:
+  build-and-check:
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Toolchain
+        run: |
+          xcodebuild -version
+          xcode-select -p
+          xcrun simctl list runtimes
+          swift --version
+
+      - name: Install xcodegen
+        run: brew install xcodegen
+
+      - name: Simulator build (scripts/ios.sh build)
+        run: scripts/ios.sh build
+
+      - name: Logic harnesses (scripts/check.sh)
+        run: scripts/check.sh
+
+      - name: Collect logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-logs
+          path: |
+            .build/ios/xcodebuild.log
+            **/sleep-tight-checks/*.log
+          if-no-files-found: warn
