@@ -59,6 +59,7 @@
 		9FC5BDD17D30BD166E4CBC45 /* SleepPhaseEstimator.swift in Sources */ = {isa = PBXBuildFile; fileRef = DCD6B5D204307E40FD82039F /* SleepPhaseEstimator.swift */; };
 		A249839FA58F13C58DDABB30 /* StableHash.swift in Sources */ = {isa = PBXBuildFile; fileRef = 18D17EC5627E1D72D167D70D /* StableHash.swift */; };
 		A4F09FD7C474051251DC9665 /* SleepAccessoryWidgetView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E72AE1710F68C64FDAC0A42F /* SleepAccessoryWidgetView.swift */; };
+		AA959C923BEFEAEAB9B24E77 /* AnalysisOneShot.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4F9D4B5707BFB7895A7AE1FE /* AnalysisOneShot.swift */; };
 		B4FAEC8AD9DE7F8E7412C1D5 /* MorningNoteStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 38F7B8CC3218F065893AC6A6 /* MorningNoteStore.swift */; };
 		B52E6DC4EB98D874301C3E02 /* AnalysisProbe.swift in Sources */ = {isa = PBXBuildFile; fileRef = DD636928E0975B8D72712D42 /* AnalysisProbe.swift */; };
 		B63BDEFFD7B36B441A648B22 /* AudioEventDetector.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7C2ECDCCC0A545DAACF59C16 /* AudioEventDetector.swift */; };
@@ -144,6 +145,7 @@
 		44F5D68642718F246789CC08 /* WidgetPreviews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WidgetPreviews.swift; sourceTree = "<group>"; };
 		4A8C896EF154D4B27300B80D /* ProviderClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProviderClient.swift; sourceTree = "<group>"; };
 		4B027A968BAD0B3D73E32A82 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
+		4F9D4B5707BFB7895A7AE1FE /* AnalysisOneShot.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AnalysisOneShot.swift; sourceTree = "<group>"; };
 		4FED0ECBC8B6724C904BDE79 /* ClipLocator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClipLocator.swift; sourceTree = "<group>"; };
 		518BB3F194F92B81C84D9689 /* LocalSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalSettings.swift; sourceTree = "<group>"; };
 		5C42C900E59EF91EC484E766 /* ClipPlayer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClipPlayer.swift; sourceTree = "<group>"; };
@@ -229,6 +231,7 @@
 			children = (
 				F902A2093B468E4895432DA7 /* AlarmController.swift */,
 				5FEAE31D49CB7AFEB2C5FC30 /* AnalysisEngine.swift */,
+				4F9D4B5707BFB7895A7AE1FE /* AnalysisOneShot.swift */,
 				DD636928E0975B8D72712D42 /* AnalysisProbe.swift */,
 				9092F43954FD3B975CDE6480 /* AnalysisStore.swift */,
 				EA1D64971ED5ABAA4EE47D32 /* AppPaths.swift */,
@@ -461,6 +464,7 @@
 				1B1CEAE95FEFEC67A6D0BF19 /* AISettingsView.swift in Sources */,
 				166EC1185F2E45BC11C7F11D /* AlarmController.swift in Sources */,
 				B833BC1B25A8F03A0A324067 /* AnalysisEngine.swift in Sources */,
+				AA959C923BEFEAEAB9B24E77 /* AnalysisOneShot.swift in Sources */,
 				B52E6DC4EB98D874301C3E02 /* AnalysisProbe.swift in Sources */,
 				C3FF99357EE0CAC30BF9E77A /* AnalysisStore.swift in Sources */,
 				284D4610246A521798104C4C /* AppPaths.swift in Sources */,

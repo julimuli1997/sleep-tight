@@ -14,18 +14,20 @@ struct StoredAnalysis: Codable, Equatable {
 }
 
 enum AnalysisStore {
-    static func url(for sessionID: UUID) -> URL {
-        AppPaths.ensure(AppPaths.analysis)
+    /// The file for one night. `directory` defaults to the app's own; the harness passes
+    /// a temporary tree so `AnalysisOneShot` can be exercised without the real container.
+    static func url(for sessionID: UUID, in directory: URL = AppPaths.analysis) -> URL {
+        AppPaths.ensure(directory)
             .appendingPathComponent("\(sessionID.uuidString).json")
     }
 
     @discardableResult
-    static func save(_ stored: StoredAnalysis, for sessionID: UUID) -> Bool {
-        JSONFileStore.save(stored, to: url(for: sessionID))
+    static func save(_ stored: StoredAnalysis, for sessionID: UUID, in directory: URL = AppPaths.analysis) -> Bool {
+        JSONFileStore.save(stored, to: url(for: sessionID, in: directory))
     }
 
-    static func load(for sessionID: UUID) -> StoredAnalysis? {
-        JSONFileStore.load(StoredAnalysis.self, from: url(for: sessionID))
+    static func load(for sessionID: UUID, in directory: URL = AppPaths.analysis) -> StoredAnalysis? {
+        JSONFileStore.load(StoredAnalysis.self, from: url(for: sessionID, in: directory))
     }
 
     /// What a row may claim about a night's analysis — and the weaker claim wins.
@@ -47,10 +49,16 @@ enum AnalysisStore {
         case unknown
     }
 
-    static func presence(for sessionID: UUID) -> Presence {
-        let fileURL = AppPaths.analysis.appendingPathComponent("\(sessionID.uuidString).json")
+    static func presence(in directory: URL, for sessionID: UUID) -> Presence {
+        let fileURL = directory.appendingPathComponent("\(sessionID.uuidString).json")
         guard FileManager.default.fileExists(atPath: fileURL.path) else { return .notAnalyzed }
-        return load(for: sessionID) == nil ? .unknown : .analyzed
+        return load(for: sessionID, in: directory) == nil ? .unknown : .analyzed
+    }
+
+    /// The app's own directory. The directory form exists for the harness
+    /// (`scripts/verify-analysis-one-shot.swift`), which must not touch the container.
+    static func presence(for sessionID: UUID) -> Presence {
+        presence(in: AppPaths.analysis, for: sessionID)
     }
 
     static func delete(for sessionID: UUID) {
