@@ -105,3 +105,31 @@ targets:
         # An extension is a guest in the app: no private API, no UIApplication.
         APPLICATION_EXTENSION_API_ONLY: YES
         SKIP_INSTALL: YES
+
+  # QA-only: exists on qa/macos-build-* branches so the analyse card's timing can be
+  # exercised in a simulator. Not shipped, not part of the app target.
+  SleepTrackerUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - path: SleepTrackerUITests
+    dependencies:
+      - target: SleepTracker
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.julimuli1997.SleepTrackerUITests
+        TEST_TARGET_NAME: SleepTracker
+        GENERATE_INFOPLIST_FILE: YES
+
+schemes:
+  SleepTrackerQA:
+    build:
+      targets:
+        SleepTracker: all
+        SleepTrackerUITests: [test]
+    run:
+      config: Debug
+    test:
+      config: Debug
+      targets:
+        - SleepTrackerUITests

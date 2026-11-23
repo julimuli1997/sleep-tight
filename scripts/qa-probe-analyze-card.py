@@ -1,21 +1,21 @@
 #!/usr/bin/env python3
-"""QA probe for the analyse-card recentring (task t_6e284177).
+"""QA probe for the analyse-card workstream (kanban t_6e284177).
 
-Measures, on a real iOS simulator, the two states the design doc pins:
+Two modes:
 
-    card present  hero centred in the room above the card
-    analysed      card gone, hero 73 pt lower (the page takes back the room)
+    # 1. steady states, no tapping: a night that is not analysed (card offered) and one
+    #    that is (card gone, page recentred). Writes one screenshot per state.
+    python3 scripts/qa-probe-analyze-card.py steady --app <SleepTracker.app> --out <dir>
 
-It does not tap: the seeded night is either not analysed (card offered) or already
-analysed (no card), which is exactly the pair of steady states in
-docs/DESIGN-analyze-card-exit.md. Screenshots are written next to this log and
-published as a workflow artifact, so the numbers can be re-measured from pixels.
+    # 2. seed only: a recorded night plus a loopback provider, for the UI test that taps
+    #    the button (scripts/qa-ui-test-analyze-card.sh does the tapping through XCUITest).
+    python3 scripts/qa-probe-analyze-card.py seed --data <app data container> --base-url <url>
 
-    python3 scripts/qa-probe-analyze-card.py --app <SleepTracker.app> --out <dir>
+The analysis directory is `Application Support/SleepTracker/Analysis` (`AppPaths.root`),
+not Documents — only `sessions.json` and the legacy clips live in Documents.
 """
 import argparse
 import json
-import os
 import subprocess
 import sys
 import time
@@ -45,26 +45,19 @@ def run_json(cmd):
 
 def pick_device():
     devices = run_json(["xcrun", "simctl", "list", "devices", "available", "--json"])["devices"]
-    by_name = {}
+    found = {}
     for runtime, entries in devices.items():
         if RUNTIME not in runtime:
             continue
         for entry in entries:
-            by_name.setdefault(entry["name"], entry["udid"])
+            found.setdefault(entry["name"], entry["udid"])
     for name in PREFERRED:
-        if name in by_name:
-            return by_name[name], name
-    udids = list(by_name.values())
-    if udids:
-        return udids[0], next(k for k, v in by_name.items() if v == udids[0])
+        if name in found:
+            return found[name], name
+    if found:
+        name = next(iter(found))
+        return found[name], name
     raise SystemExit(f"no iPhone simulator on runtime {RUNTIME}")
-
-
-def boot(udid):
-    sh(["xcrun", "simctl", "boot", udid], check=False)
-    sh(["xcrun", "simctl", "bootstatus", udid, "-b"])
-    # A white status bar on a dark app, and a deterministic appearance.
-    sh(["xcrun", "simctl", "ui", udid, "appearance", "dark"], check=False)
 
 
 def night(seconds_ago_start=29_000, seconds_ago_end=200):
@@ -91,14 +84,14 @@ def seed_night(data_dir: Path, session):
 
 
 def seed_analysis(data_dir: Path, session):
-    """Write what AnalysisStore writes, so `presence(for:)` answers `.analyzed`.
+    """What AnalysisStore writes, so `presence(for:)` answers `.analyzed`.
 
     JSONEncoder's default date strategy is seconds since 2001-01-01, and the store
     decodes with the same default — a string date would not decode.
     """
-    analysis_dir = data_dir / "Documents" / "Analysis"
+    analysis_dir = data_dir / "Library" / "Application Support" / "SleepTracker" / "Analysis"
     analysis_dir.mkdir(parents=True, exist_ok=True)
-    created = time.time() - 978_307_200  # now, in seconds since the 2001 epoch
+    created = time.time() - 978_307_200
     stored = {
         "analysis": {
             "summary": "QA seed: a recorded night, analysed.",
@@ -118,6 +111,19 @@ def seed_analysis(data_dir: Path, session):
     print(f"seeded {path}", flush=True)
 
 
+def seed_provider(udid, base_url, model="qa-stub"):
+    config = {
+        "provider": "custom",
+        "model": model,
+        "base_url": base_url,
+        "has_key": False,
+        "key_hint": None,
+    }
+    sh(["xcrun", "simctl", "spawn", udid, "defaults", "write", BUNDLE,
+        "provider.config", "-data", json.dumps(config).encode().hex()])
+    sh(["xcrun", "simctl", "spawn", udid, "defaults", "read", BUNDLE, "provider.config"])
+
+
 def launch_and_shot(udid, out_dir: Path, name, settle=4.0):
     sh(["xcrun", "simctl", "terminate", udid, BUNDLE], check=False)
     sh(["xcrun", "simctl", "launch", udid, BUNDLE])
@@ -128,38 +134,53 @@ def launch_and_shot(udid, out_dir: Path, name, settle=4.0):
     return shot
 
 
-def main():
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--app", required=True)
-    ap.add_argument("--out", required=True)
-    args = ap.parse_args()
-
+def steady(args):
     out_dir = Path(args.out)
     out_dir.mkdir(parents=True, exist_ok=True)
-
     udid, device_name = pick_device()
     print(f"device: {device_name} ({udid})", flush=True)
-    boot(udid)
-
+    sh(["xcrun", "simctl", "boot", udid], check=False)
+    sh(["xcrun", "simctl", "bootstatus", udid, "-b"])
     sh(["xcrun", "simctl", "uninstall", udid, BUNDLE], check=False)
     sh(["xcrun", "simctl", "install", udid, args.app])
     data_dir = Path(sh(["xcrun", "simctl", "get_app_container", udid, BUNDLE, "data"]).stdout.strip())
 
     session = night()
     seed_night(data_dir, session)
-
-    # 1. The card is offered: hero centred above the card.
     launch_and_shot(udid, out_dir, "01-card-present")
 
-    # 2. The analysis exists: card gone, hero takes the room back.
     seed_analysis(data_dir, session)
     launch_and_shot(udid, out_dir, "02-analysed")
-
-    # 3. Relaunch again: still no card (the durable one-shot predicate).
     launch_and_shot(udid, out_dir, "03-analysed-relaunch")
 
-    print(json.dumps({"device": device_name, "udid": udid, "session": session["id"]}),
-          flush=True)
+    print(json.dumps({"device": device_name, "udid": udid, "session": session["id"]}), flush=True)
+
+
+def seed(args):
+    data_dir = Path(args.data)
+    session = night()
+    seed_night(data_dir, session)
+    seed_provider(args.udid, args.base_url)
+    print(f"session {session['id']}", flush=True)
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    sub = ap.add_subparsers(dest="mode", required=True)
+
+    p_steady = sub.add_parser("steady")
+    p_steady.add_argument("--app", required=True)
+    p_steady.add_argument("--out", required=True)
+    p_steady.set_defaults(func=steady)
+
+    p_seed = sub.add_parser("seed")
+    p_seed.add_argument("--data", required=True)
+    p_seed.add_argument("--udid", required=True)
+    p_seed.add_argument("--base-url", required=True)
+    p_seed.set_defaults(func=seed)
+
+    args = ap.parse_args()
+    args.func(args)
 
 
 if __name__ == "__main__":

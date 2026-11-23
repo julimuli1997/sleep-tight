@@ -1,0 +1,81 @@
+#!/usr/bin/env bash
+# QA gate driver: taps the analyse button through XCUITest while a screenshot loop
+# records a filmstrip, so the completion hold and the exit can be measured, not assumed.
+#
+#   scripts/qa-ui-test-analyze-card.sh <simulator-udid> [out-dir]
+#
+# Seeds a recorded night and a loopback provider (scripts/provider-stub.py, scenario
+# "ok") into the app container, then runs SleepTrackerUITests/AnalyzeCardUITests.
+# Exits with the test's status; the filmstrip survives either way.
+set -Eeuo pipefail
+
+UDID="${1:?simulator udid}"
+OUT="${2:-shots}"
+PORT=8904
+BUNDLE=com.julimuli1997.SleepTracker
+mkdir -p "$OUT"
+
+python3 scripts/provider-stub.py --port "$PORT" --scenario ok >"$OUT/stub.log" 2>&1 &
+STUB=$!
+trap 'kill "$STUB" 2>/dev/null || true' EXIT
+sleep 1
+
+# The UI test target is generated from project.yml, which the app's project does not
+# carry on the shipped branch.
+scripts/ios.sh gen --force >"$OUT/gen.log" 2>&1
+
+echo "==> build-for-testing"
+xcodebuild build-for-testing -project ios/SleepTracker.xcodeproj -scheme SleepTrackerQA \
+    -destination "generic/platform=iOS Simulator" -derivedDataPath .build/ios-ui \
+    CODE_SIGNING_ALLOWED=NO >"$OUT/build.log" 2>&1 || {
+        tail -30 "$OUT/build.log"; exit 1;
+    }
+
+APP=.build/ios-ui/Build/Products/Debug-iphonesimulator/SleepTracker.app
+xcrun simctl boot "$UDID" 2>/dev/null || true
+xcrun simctl bootstatus "$UDID" -b >/dev/null
+xcrun simctl uninstall "$UDID" "$BUNDLE" >/dev/null 2>&1 || true
+xcrun simctl install "$UDID" "$APP"
+DATA="$(xcrun simctl get_app_container "$UDID" "$BUNDLE" data)"
+python3 scripts/qa-probe-analyze-card.py seed --data "$DATA" --udid "$UDID" \
+    --base-url "http://127.0.0.1:$PORT/v1"
+
+echo "==> filmstrip"
+(
+    i=0
+    while [ "$i" -lt 100 ]; do
+        i=$((i + 1))
+        xcrun simctl io "$UDID" screenshot "$OUT/raw-$(printf %03d "$i").png" >/dev/null 2>&1 || true
+    done
+) &
+LOOP=$!
+
+echo "==> xcodebuild test"
+set +e
+xcodebuild test-without-building -project ios/SleepTracker.xcodeproj -scheme SleepTrackerQA \
+    -destination "id=$UDID" -derivedDataPath .build/ios-ui \
+    -only-testing:SleepTrackerUITests/AnalyzeCardUITests >"$OUT/test.log" 2>&1
+STATUS=$?
+set -e
+
+kill "$LOOP" 2>/dev/null || true
+wait "$LOOP" 2>/dev/null || true
+
+# Keep only frames that differ from their predecessor: a static screen is a wasted
+# 3 MB, and the interesting part is a handful of frames around the tap.
+kept=0
+prev=""
+for f in "$OUT"/raw-*.png; do
+    [ -e "$f" ] || continue
+    sum="$(md5sum "$f" | cut -d' ' -f1)"
+    if [ "$sum" != "$prev" ]; then
+        cp "$f" "$OUT/frame-$(printf %03d "$kept").png"
+        kept=$((kept + 1))
+    fi
+    prev="$sum"
+done
+rm -f "$OUT"/raw-*.png
+echo "kept $kept distinct frame(s)"
+
+grep -E "Test Case|Executed|error:|failed" "$OUT/test.log" | tail -20 || true
+exit "$STATUS"

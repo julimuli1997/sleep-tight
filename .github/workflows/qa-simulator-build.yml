@@ -35,6 +35,14 @@ jobs:
       - name: Logic harnesses (scripts/check.sh)
         run: scripts/check.sh
 
+      - name: Phase estimator harness (not part of check.sh)
+        run: |
+          swiftc -parse-as-library -O -o /tmp/verify-phases \
+            scripts/verify-phase-estimator.swift \
+            ios/SleepTracker/Models/SleepStage.swift \
+            ios/SleepTracker/Services/SleepPhaseEstimator.swift
+          /tmp/verify-phases
+
       - name: Collect logs
         if: always()
         uses: actions/upload-artifact@v4
@@ -79,4 +87,40 @@ jobs:
           path: |
             shots/*.png
             .build/ios/xcodebuild.log
+          if-no-files-found: warn
+
+  ui-test:
+    runs-on: macos-15
+    needs: build-and-check
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Select Xcode 26.x
+        run: |
+          set -euo pipefail
+          newest=$(ls -d /Applications/Xcode_26.*.app 2>/dev/null | sort -V | tail -1)
+          sudo xcode-select -s "$newest"
+          xcodebuild -version
+
+      - name: Install xcodegen
+        run: brew install xcodegen
+
+      - name: Tap the analyse button, record the filmstrip
+        run: |
+          set -euo pipefail
+          UDID=$(xcrun simctl list devices available | grep -m1 "iPhone 17 Pro (" | sed -E 's/.*\(([0-9A-Fa-f-]{36})\).*/\1/')
+          echo "simulator: $UDID"
+          bash scripts/qa-ui-test-analyze-card.sh "$UDID" shots-ui
+
+      - name: Upload filmstrip and logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ui-test-frames
+          path: |
+            shots-ui/frame-*.png
+            shots-ui/test.log
+            shots-ui/build.log
+            shots-ui/stub.log
           if-no-files-found: warn
