@@ -21,6 +21,18 @@ same time. Read this before starting work; append a line when you stop.
 
 ## Entries
 
+- 2026-11-23 — **default (t_3e24ac59)**. `SleepScore` **v3**: the number is now
+  `allowance × quality` — `100 × min(1, sleep / 8 h)` times a weighted mean of efficiency (20),
+  fragmentation (15, from the new `SleepStageSummary.awakeEpisodes`), phase mix (15), midpoint
+  consistency (15, circular spread over `InsightsStore.consistencyWindow`) and the morning note
+  (5, **penalty only**). Under 15 min of measured sleep is `nil`. `SleepPhaseEstimator.version`
+  → 3 as well, so a v2 chart cache recomputes instead of scoring a night without its
+  fragmentation term. Spec: `docs/sleep-score.md`; gates `check.sh score` and the new
+  `check.sh score-window`. Side fix: the local `separation` in `SleepPhaseEstimator.confidence`
+  shadowed the function it calls and did not compile under swiftc 6.1 — renamed to
+  `separationCredit` (same value). Only three UI call sites changed (they pass `savedSessions`
+  now); no layout, no copy, no band edges.
+
 - 2026-11-23 — **dev-jobs (t_0a54ca01)**. Closed the last two self-painted chips: the Insights
   scrub card's event chips are `.chip(.citation(.gold))` on a new `PillEnvironment.field` (they sit
   on `Theme.fieldFill`, so the card base would record a ratio the phone never paints), and the tab

@@ -35,13 +35,25 @@ import Foundation
 enum SleepPhaseEstimator {
     /// Bump when the arithmetic changes: the cache key includes it, so old cached
     /// charts are recomputed instead of silently surviving a fix.
-    static let version = 2
+    ///
+    /// - 2: low-signal nights, per-segment confidence, wake-run floor.
+    /// - 3: the summary counts wake bouts (`awakeEpisodes`). The phases are unchanged,
+    ///      but v2 caches decode that field as `nil` — a night would then be scored
+    ///      without its fragmentation term purely because its chart was opened
+    ///      earlier. Recompute instead of scoring two vintages of the same night
+    ///      differently.
+    static let version = 3
 
     static let epochSeconds: TimeInterval = 30
     /// No phase shorter than this survives smoothing. Awake is exempt (a real
     /// awakening is often short) but still has a 60 s floor against one bed shake.
     static let minimumDwell: TimeInterval = 10 * 60
     static let awakeMinimumDwell: TimeInterval = 60
+    /// An awake stretch counts as one wake-up from five minutes up: below that it is
+    /// a turn-over or a stretch, the thing `awakeMinimumDwell` already refuses to
+    /// smooth away but the score should not count as an interruption. Five minutes is
+    /// also the usual sleep-medicine threshold for a wake bout.
+    static let wakeBoutMinimum: TimeInterval = 5 * 60
     /// Same burst threshold the event detector uses (`|a| - 1 > 0.15`).
     static let burstMagnitude: Double = 0.15
     /// An epoch needs this many samples to count as data at all.
@@ -487,11 +499,14 @@ enum SleepPhaseEstimator {
     ) -> Double {
         guard !epochs.isEmpty else { return 0.05 }
         let density = epochs.map { min(1, Double($0.count) / epochSeconds) }.reduce(0, +) / Double(epochs.count)
-        let separation = epochs.map { separation($0, phase: phase, stillLevel: stillLevel, lightLevel: lightLevel) }
+        // Named `separationCredit`, not `separation`: a local of the same name shadows
+        // the function it calls, which older toolchains resolved and current ones
+        // reject outright. Same value, compiles everywhere.
+        let separationCredit = epochs.map { separation($0, phase: phase, stillLevel: stillLevel, lightLevel: lightLevel) }
             .reduce(0, +) / Double(epochs.count)
         let durationFactor = min(1, run.duration / 1200)
 
-        var value = 0.40 * density + 0.35 * separation + 0.25 * durationFactor
+        var value = 0.40 * density + 0.35 * separationCredit + 0.25 * durationFactor
         value *= baselineFactor
         if nearGap { value *= 0.85 }
         if selfReport == .restless { value *= 0.85 }
@@ -549,6 +564,11 @@ enum SleepPhaseEstimator {
             .filter { $0.phase == .deep }
             .map(\.duration)
             .max() ?? 0
+        // Every surviving wake bout, not their total: "woke four times" and "woke
+        // once for forty minutes" are different nights with the same awake seconds.
+        let wakeBouts = segments
+            .filter { $0.phase == .awake && $0.duration >= wakeBoutMinimum }
+            .count
 
         return SleepStageSummary(
             durations: durations,
@@ -560,7 +580,8 @@ enum SleepPhaseEstimator {
             lowSignal: lowSignal,
             eventCounts: counts,
             burstCount: epochs.reduce(0) { $0 + $1.bursts },
-            longestDeepSeconds: longestDeep
+            longestDeepSeconds: longestDeep,
+            awakeEpisodes: wakeBouts
         )
     }
 
@@ -621,7 +642,9 @@ enum SleepPhaseEstimator {
             lowSignal: false,
             eventCounts: counts,
             burstCount: 0,
-            longestDeepSeconds: 0
+            longestDeepSeconds: 0,
+            // No segments, so no wake bouts: `nil` (not counted), never 0.
+            awakeEpisodes: nil
         )
         return Result(
             segments: [PhaseSegment(start: start, end: end, phase: .unknown, confidence: 0)],

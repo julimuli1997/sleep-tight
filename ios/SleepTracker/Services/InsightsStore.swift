@@ -14,6 +14,13 @@ enum InsightsStore {
     private static let baselineKey = "insights.baseline.v1"
     private static let taughtKey = "insights.baseline.taught.v1"
 
+    /// The consistency window — this night plus up to six before it, each between one
+    /// and sixteen hours long and no older than a fortnight. See `consistencyWindow`.
+    private static let consistencyWindowSize = 7
+    private static let consistencyNightMinimum: TimeInterval = 3600
+    private static let consistencyNightMaximum: TimeInterval = 16 * 3600
+    private static let consistencyLookback: TimeInterval = 14 * 24 * 3600
+
     // MARK: - Loading
 
     /// Cache-first. `recompute` is for the debug affordance in Settings.
@@ -78,7 +85,13 @@ enum InsightsStore {
     ///
     /// Call this once per night view, not from a `body` that re-evaluates per level
     /// update: the first call for an uncached night runs the phase estimator.
-    static func score(for session: SleepSession) -> Int? {
+    ///
+    /// `history` is every session the caller already holds in memory — the score reads
+    /// it for the consistency window (this night plus up to six before it). It is a
+    /// required argument on purpose: a default of `[]` would let one screen silently
+    /// drop the consistency term and print a different number than another screen for
+    /// the same night.
+    static func score(for session: SleepSession, history: [SleepSession]) -> Int? {
         // The morning note changes the estimate, and the fingerprint is built from
         // it. Reading the note here instead of taking it as an argument means the
         // score can never be computed against a different note than the chart was.
@@ -98,12 +111,86 @@ enum InsightsStore {
         }
 
         return SleepScore.score(
-            SleepScore.Input(
-                startedAt: session.startedAt,
-                endedAt: session.endedAt,
-                summary: summary
-            )
+            scoreInput(for: session, summary: summary, history: history)
         )
+    }
+
+    /// Everything `SleepScore` is allowed to see, assembled from the app's own data:
+    /// the session's own window, the cached summary the chart drew, and the morning
+    /// note.
+    ///
+    /// Kept here rather than in the view so there is exactly one place that decides
+    /// how a night maps to a score input — the graph screen, the Sleep tab card and
+    /// the widget all come through this function, and therefore cannot disagree.
+    static func scoreInput(
+        for session: SleepSession,
+        summary: SleepStageSummary?,
+        history: [SleepSession],
+        timeZone: TimeZone = .current
+    ) -> SleepScore.Input {
+        let window = consistencyWindow(for: session, history: history)
+        return SleepScore.Input(
+            startedAt: session.startedAt,
+            endedAt: session.endedAt,
+            summary: summary,
+            midpointsOfDay: window.compactMap { midpointMinutes(of: $0, timeZone: timeZone) },
+            // The same note the chart's fingerprint was built from.
+            selfReport: MorningNoteStore.note(for: session.id)
+        )
+    }
+
+    // MARK: - Consistency window
+
+    /// The nights the consistency term is measured over: **this night first, then up
+    /// to six completed nights before it**, newest first.
+    ///
+    /// Backwards only, and that is the point: a night's score must never change
+    /// because a later night was recorded. Regularity is a fact about the week that
+    /// led to a night, so two builds (and two screens) agree on a past night forever.
+    ///
+    /// Nights are dropped from the window when they cannot describe a habit: a
+    /// recording shorter than an hour or longer than sixteen (a test night, a phone
+    /// left running), a night more than a fortnight older than this one (a gap that
+    /// long is not a routine), and the session itself is never counted twice.
+    static func consistencyWindow(for session: SleepSession, history: [SleepSession]) -> [SleepSession] {
+        guard hasScoreableLength(session) else { return [] }
+        let prior = history
+            .filter { candidate in
+                candidate.id != session.id
+                    && hasScoreableLength(candidate)
+                    && candidate.startedAt < session.startedAt
+                    && session.startedAt.timeIntervalSince(candidate.startedAt) <= consistencyLookback
+            }
+            .sorted { $0.startedAt > $1.startedAt }
+            .prefix(consistencyWindowSize - 1)
+        return [session] + prior
+    }
+
+    /// A recording that can carry a midpoint: finished, and between one and sixteen
+    /// hours long. A five-minute test night and a phone left recording for a day both
+    /// have a midpoint that says nothing about a routine.
+    private static func hasScoreableLength(_ session: SleepSession) -> Bool {
+        guard let endedAt = session.endedAt else { return false }
+        let length = endedAt.timeIntervalSince(session.startedAt)
+        return length >= consistencyNightMinimum && length <= consistencyNightMaximum
+    }
+
+    /// The sleep midpoint as **local-clock minutes of day** (`0..<1440`).
+    ///
+    /// Minutes of day, not a timestamp: two nights whose midpoints sit either side of
+    /// midnight are ten minutes apart, and only an angle can express that (see
+    /// `SleepScore`'s circular spread). This is the one place the score's inputs touch
+    /// a `Calendar`, and it stays here so the arithmetic needs no time zone.
+    static func midpointMinutes(of session: SleepSession, timeZone: TimeZone = .current) -> Double? {
+        guard let endedAt = session.endedAt else { return nil }
+        let midpoint = session.startedAt.addingTimeInterval(
+            endedAt.timeIntervalSince(session.startedAt) / 2
+        )
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = timeZone
+        let parts = calendar.dateComponents([.hour, .minute], from: midpoint)
+        guard let hour = parts.hour, let minute = parts.minute else { return nil }
+        return Double(hour) * 60 + Double(minute)
     }
 
     // MARK: - Session → estimator input

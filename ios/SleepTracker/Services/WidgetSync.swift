@@ -31,9 +31,13 @@ final class WidgetSync: ObservableObject {
     /// One publish per burst. A stop sets `state`, inserts into `savedSessions` and enriches
     /// within a second of each other; three sinks, three hops, and the tile blinked three times.
     private var pendingPublish: Task<Void, Never>?
+    /// The score is cached between publishes because computing it can decode a chart
+    /// file. The key is everything the number depends on: the night, its morning note,
+    /// **and its consistency window** — deleting a night from the middle of that window
+    /// changes the score of every night after it, and a memo keyed on the id alone
+    /// would leave yesterday's number on the Home Screen.
     private struct ScoreMemo {
-        let sessionID: UUID
-        let note: NightSelfReport?
+        let key: String
         let score: Int?
     }
     private var scoreMemo: ScoreMemo?
@@ -277,8 +281,11 @@ final class WidgetSync: ObservableObject {
             snapshot.lastNightSeconds = max(0, Int(ended.timeIntervalSince(last.startedAt)))
             snapshot.lastNightEndedAt = ended
             let note = MorningNoteStore.note(for: last.id)
-            if scoreMemo?.sessionID != last.id || scoreMemo?.note != note {
-                scoreMemo = ScoreMemo(sessionID: last.id, note: note, score: InsightsStore.score(for: last))
+            let history = manager.savedSessions
+            let window = InsightsStore.consistencyWindow(for: last, history: history)
+            let key = "\(last.id.uuidString)|\(note?.rawValue ?? "-")|\(window.map(\.id.uuidString).joined(separator: ","))"
+            if scoreMemo?.key != key {
+                scoreMemo = ScoreMemo(key: key, score: InsightsStore.score(for: last, history: history))
             }
             snapshot.lastNightScore = scoreMemo?.score
         } else {
