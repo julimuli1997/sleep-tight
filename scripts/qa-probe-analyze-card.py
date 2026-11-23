@@ -141,6 +141,9 @@ def steady(args):
     print(f"device: {device_name} ({udid})", flush=True)
     sh(["xcrun", "simctl", "boot", udid], check=False)
     sh(["xcrun", "simctl", "bootstatus", udid, "-b"])
+    # The design numbers are dark-theme numbers, and the pixel measurement needs the
+    # moon to be the brightest thing on screen — a light background defeats both.
+    sh(["xcrun", "simctl", "ui", udid, "appearance", "dark"])
     sh(["xcrun", "simctl", "uninstall", udid, BUNDLE], check=False)
     sh(["xcrun", "simctl", "install", udid, args.app])
     data_dir = Path(sh(["xcrun", "simctl", "get_app_container", udid, BUNDLE, "data"]).stdout.strip())
