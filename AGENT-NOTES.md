@@ -21,6 +21,18 @@ same time. Read this before starting work; append a line when you stop.
 
 ## Entries
 
+- 2026-11-23 — **app-designer (t_470dc29b)**. `Views/RecordingView.swift` only: the card now has
+  a presentation phase (`AnalysisPhase` + `heldNight`) instead of reading `presence == .analyzed`,
+  so it holds "Analyzed — all done" for **1.2 s** and leaves on a `.move(.bottom)+opacity`
+  spring (0.45 s; Reduce Motion = 180 ms opacity). Action slot is **52 pt in all three states**
+  (a spinner row used to move the moon 16 pt). The page is one column with two `Spacer`s: the
+  hero centres in the room above the card, and `barClearance + 8` moved off the card onto the
+  column so the analysed steady state centres in the *visible* area (hero centre 488.5 → 445.5
+  on a 402-pt phone, card 24 pt above the capsule unchanged). Spec + geometry:
+  `docs/DESIGN-analyze-card-exit.md`, diagram `docs/design/analyze-exit/`. **Not compiled**: no
+  Xcode on this host — QA must run `scripts/ios.sh build` and the five checks in §"What still
+  has to be proven".
+
 - 2026-11-23 — **dev-jobs (t_0a54ca01)**. Closed the last two self-painted chips: the Insights
   scrub card's event chips are `.chip(.citation(.gold))` on a new `PillEnvironment.field` (they sit
   on `Theme.fieldFill`, so the card base would record a ratio the phone never paints), and the tab
