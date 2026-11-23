@@ -111,7 +111,13 @@ def seed_analysis(data_dir: Path, session):
     print(f"seeded {path}", flush=True)
 
 
-def seed_provider(udid, base_url, model="qa-stub"):
+def seed_provider(udid, base_url, data_dir, model="qa-stub"):
+    """Write the app's own `provider.config` into *its* preferences file.
+
+    `defaults write <bundle id>` from `simctl spawn` lands in the simulator's shared
+    preferences, which the app never reads; the app reads its container's
+    `Library/Preferences/<bundle id>.plist`, and `defaults` accepts that path directly.
+    """
     config = {
         "provider": "custom",
         "model": model,
@@ -119,9 +125,10 @@ def seed_provider(udid, base_url, model="qa-stub"):
         "has_key": False,
         "key_hint": None,
     }
-    sh(["xcrun", "simctl", "spawn", udid, "defaults", "write", BUNDLE,
+    plist = str(data_dir / "Library" / "Preferences" / BUNDLE)
+    sh(["xcrun", "simctl", "spawn", udid, "defaults", "write", plist,
         "provider.config", "-data", json.dumps(config).encode().hex()])
-    sh(["xcrun", "simctl", "spawn", udid, "defaults", "read", BUNDLE, "provider.config"])
+    sh(["xcrun", "simctl", "spawn", udid, "defaults", "read", plist, "provider.config"])
 
 
 def launch_and_shot(udid, out_dir: Path, name, settle=4.0):
@@ -163,7 +170,7 @@ def seed(args):
     data_dir = Path(args.data)
     session = night()
     seed_night(data_dir, session)
-    seed_provider(args.udid, args.base_url)
+    seed_provider(args.udid, args.base_url, data_dir)
     print(f"session {session['id']}", flush=True)
 
 

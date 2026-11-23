@@ -77,17 +77,17 @@ for _ in $(seq 1 300); do
     sleep 1
 done
 
-if [ -s "$STUB_LOG" ]; then
-    stage "filmstrip"
-    (
-        i=0
-        while [ "$i" -lt 24 ]; do
-            i=$((i + 1))
-            xcrun simctl io "$UDID" screenshot "$OUT/raw-$(printf %03d "$i").png" >/dev/null 2>&1 || true
-        done
-    ) &
-    LOOP=$!
-fi
+# Film regardless: a run that never reaches the stub still has something to show (the
+# error line), and starting only on the request missed exactly that case.
+stage "filmstrip"
+(
+    i=0
+    while [ "$i" -lt 200 ] && kill -0 "$TEST_PID" 2>/dev/null; do
+        i=$((i + 1))
+        xcrun simctl io "$UDID" screenshot "$OUT/raw-$(printf %03d "$i").png" >/dev/null 2>&1 || true
+    done
+) &
+LOOP=$!
 
 wait "$TEST_PID"
 STATUS=$?
@@ -97,20 +97,25 @@ set -e
 cp "$STUB_LOG" "$OUT/stub-requests.log" 2>/dev/null || true
 
 # Keep only frames that differ from their predecessor: a static screen is a wasted
-# 3 MB, and the interesting part is a handful of frames around the tap.
-kept=0
+# 3 MB, and the interesting part is a handful of frames around the tap. The last 24
+# distinct frames are kept — the run, not the launch, is what this filmstrip is for.
+distinct=()
 prev=""
 for f in "$OUT"/raw-*.png; do
     [ -e "$f" ] || continue
     sum="$(md5sum "$f" | cut -d' ' -f1)"
-    if [ "$sum" != "$prev" ]; then
-        cp "$f" "$OUT/frame-$(printf %03d "$kept").png"
-        kept=$((kept + 1))
-    fi
+    [ "$sum" != "$prev" ] && distinct+=("$f")
     prev="$sum"
 done
+total=${#distinct[@]}
+start=$(( total > 24 ? total - 24 : 0 ))
+kept=0
+for f in "${distinct[@]:$start}"; do
+    cp "$f" "$OUT/frame-$(printf %03d "$kept").png"
+    kept=$((kept + 1))
+done
 rm -f "$OUT"/raw-*.png
-echo "kept $kept distinct frame(s)"
+echo "kept $kept distinct frame(s) of $total"
 
 grep -E "Test Case|Executed|error:|failed" "$OUT/test.log" | tail -20 || true
 exit "$STATUS"

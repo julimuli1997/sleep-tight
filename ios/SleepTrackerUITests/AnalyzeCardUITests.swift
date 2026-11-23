@@ -21,6 +21,11 @@ final class AnalyzeCardUITests: XCTestCase {
                       "the card was not offered — was a night seeded into the container?\n\(app.debugDescription)")
         analyze.tap()
 
+        // A failed run shows its sentence on the card; print the tree so the reason is in
+        // the log instead of guessed at.
+        Thread.sleep(forTimeInterval: 6)
+        print("=== element tree 6 s after the tap ===\n\(app.debugDescription)")
+
         // The completion row is one combined accessibility element; its label carries the
         // sentence plus whatever the checkmark image contributes, so match on the words.
         let done = app.descendants(matching: .any)
