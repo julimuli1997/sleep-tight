@@ -45,9 +45,12 @@ xcrun simctl boot "$UDID" 2>/dev/null || true
 tmo 300 xcrun simctl bootstatus "$UDID" -b >/dev/null
 
 stage "build-for-testing"
+# Ad-hoc signed on purpose: an unsigned simulator build cannot write the Keychain, and
+# the provider client refuses to run without a stored key (measured: "No API key is
+# stored for this provider."). Ad-hoc is enough for simulator Keychain access.
 tmo 900 xcodebuild build-for-testing -project ios/SleepTracker.xcodeproj -scheme SleepTrackerQA \
     -destination "$DEST" -derivedDataPath .build/ios-ui \
-    CODE_SIGNING_ALLOWED=NO >"$OUT/build.log" 2>&1 || {
+    CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY="-" >"$OUT/build.log" 2>&1 || {
         tail -30 "$OUT/build.log"; exit 1;
     }
 
@@ -59,15 +62,12 @@ DATA="$(xcrun simctl get_app_container "$UDID" "$BUNDLE" data)"
 python3 scripts/qa-probe-analyze-card.py seed --data "$DATA" --udid "$UDID" \
     --base-url "http://127.0.0.1:$PORT/v1"
 
-# The provider client insists on a stored key even for loopback, and an unsigned
-# simulator build cannot write one through the app. Store it from inside the simulator
-# instead, in the same service/account the app reads.
-stage "store a provider key"
-xcrun simctl spawn "$UDID" security add-generic-password -U \
-    -s com.julimuli1997.SleepTracker -a providerKey -w sk-qa-stub 2>&1 || \
-    echo "security add-generic-password failed"
-xcrun simctl spawn "$UDID" security find-generic-password \
-    -s com.julimuli1997.SleepTracker -a providerKey 2>&1 | head -3 || true
+# A key the stub never checks. The test imports it through `-provider.importKey YES`
+# after xcodebuild installs its own build (the Keychain belongs to that binary), so this
+# only stages the file.
+stage "stage a provider key"
+printf 'sk-qa-stub\n' >"$DATA/Documents/provider-key.import"
+ls -l "$DATA/Documents/provider-key.import"
 
 echo "==> xcodebuild test"
 stage "test (background, so the filmstrip can follow the tap)"

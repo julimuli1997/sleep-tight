@@ -7,13 +7,25 @@ import XCTest
 /// cannot tell those two apart, so this test asserts the order of the two states while
 /// the host records a filmstrip (`scripts/qa-ui-test-analyze-card.sh`).
 ///
+/// The first launch imports the seeded provider key through the app's documented
+/// `-provider.importKey YES` path — the Keychain belongs to the installed binary, so it
+/// has to be written after xcodebuild installed this build, not before.
+///
 /// Not part of the app: this target exists only on `qa/macos-build-*` branches.
 final class AnalyzeCardUITests: XCTestCase {
 
     func testCompletionStateIsShownBeforeTheCardLeaves() throws {
         continueAfterFailure = false
         let app = XCUIApplication()
-        app.launchArguments += ["-ui.tab", "sleep"]
+
+        // 1. Store the key (inert unless the seed file is there).
+        app.launchArguments = ["-provider.importKey", "YES"]
+        app.launch()
+        Thread.sleep(forTimeInterval: 3)
+        app.terminate()
+
+        // 2. The night's card, the tap, the completion state.
+        app.launchArguments = ["-ui.tab", "sleep"]
         app.launch()
 
         let analyze = app.buttons["Analyze this night"]
@@ -21,17 +33,12 @@ final class AnalyzeCardUITests: XCTestCase {
                       "the card was not offered — was a night seeded into the container?\n\(app.debugDescription)")
         analyze.tap()
 
-        // A failed run shows its sentence on the card; print the tree so the reason is in
-        // the log instead of guessed at.
-        Thread.sleep(forTimeInterval: 6)
-        print("=== element tree 6 s after the tap ===\n\(app.debugDescription)")
-
         // The completion row is one combined accessibility element; its label carries the
-        // sentence plus whatever the checkmark image contributes, so match on the words.
+        // sentence plus whatever the checkmark image contributes, so match on the word.
         let done = app.descendants(matching: .any)
             .matching(NSPredicate(format: "label CONTAINS[c] %@", "Analyzed"))
             .firstMatch
-        let appeared = done.waitForExistence(timeout: 120)
+        let appeared = done.waitForExistence(timeout: 90)
         XCTAssertTrue(appeared,
                       "no completion state: the card left (or never confirmed) before saying it finished\n"
                       + app.debugDescription)
