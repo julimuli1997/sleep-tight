@@ -1,5 +1,7 @@
 # Temporary QA gate: compile and exercise the integration branch on real Xcode.
 # Lives on qa/macos-build-* branches only; not part of the shipped project.
+# The app needs the iOS 26 SDK (AppIntents `IntentModes`, guarded by
+# `@available(iOS 26, ...)`), so the run selects the newest Xcode 26.x on the image.
 name: QA simulator build
 
 on:
@@ -10,15 +12,19 @@ on:
 
 jobs:
   build-and-check:
-    runs-on: macos-26
+    runs-on: macos-15
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
 
-      - name: Toolchain
+      - name: Select Xcode 26.x
         run: |
+          set -euo pipefail
+          newest=$(ls -d /Applications/Xcode_26.*.app 2>/dev/null | sort -V | tail -1)
+          echo "selected: $newest"
+          sudo xcode-select -s "$newest"
           xcodebuild -version
-          xcrun simctl list runtimes
+          xcrun simctl list runtimes | head -20
           swift --version
 
       - name: Install xcodegen
