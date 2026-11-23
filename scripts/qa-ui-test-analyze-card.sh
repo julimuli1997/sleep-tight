@@ -59,6 +59,16 @@ DATA="$(xcrun simctl get_app_container "$UDID" "$BUNDLE" data)"
 python3 scripts/qa-probe-analyze-card.py seed --data "$DATA" --udid "$UDID" \
     --base-url "http://127.0.0.1:$PORT/v1"
 
+# The provider client insists on a stored key even for loopback, and an unsigned
+# simulator build cannot write one through the app. Store it from inside the simulator
+# instead, in the same service/account the app reads.
+stage "store a provider key"
+xcrun simctl spawn "$UDID" security add-generic-password -U \
+    -s com.julimuli1997.SleepTracker -a providerKey -w sk-qa-stub 2>&1 || \
+    echo "security add-generic-password failed"
+xcrun simctl spawn "$UDID" security find-generic-password \
+    -s com.julimuli1997.SleepTracker -a providerKey 2>&1 | head -3 || true
+
 echo "==> xcodebuild test"
 stage "test (background, so the filmstrip can follow the tap)"
 set +e
