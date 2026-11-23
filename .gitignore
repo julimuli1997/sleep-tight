@@ -1,44 +1,23 @@
-# Python
+# Python bytecode from the dev-only tooling in `scripts/` and `docs/design/`.
+# There is no Python service any more — these rules exist so a helper run does not
+# leave `__pycache__/` in `git status`.
 __pycache__/
 *.py[cod]
 *$py.class
-*.egg-info/
-dist/
-build/
-.eggs/
 
-# Virtual envs
-.venv/
-venv/
-
-# Environment / secrets
+# No env file exists and nothing here reads the environment (the provider key
+# lives in the Keychain). The pattern stays so a stray `.env` — e.g. the one the
+# `backup/local-before-merge` branch still tracks — can never be staged by
+# `git add -A`.
 .env
 .env.*
-!.env.example
 
-# Database
-*.db
-*.db-journal
-*.sqlite
-*.sqlite-journal
-
-# Audio storage (never commit user data)
-storage/*
-!storage/.gitkeep
-
-# IDE
+# IDE / macOS
 .vscode/
 .idea/
 *.swp
 *.swo
 .DS_Store
-
-# Test artifacts
-.pytest_cache/
-.coverage
-htmlcov/
-tests/storage_test/
-logs/
 
 # Xcode user state / Finder duplicates
 xcuserdata/
@@ -52,12 +31,6 @@ ios/SleepTracker/**/* [0-9].swift
 
 # iOS build cache (scripts/ios.sh)
 .build/
-
-# SQLite sidecars (WAL mode): runtime artifacts, and the -wal holds recently
-# written pages — including rows that were deleted.
-*.db-wal
-*.db-shm
-*.db-journal
 
 # Agent worktrees (AGENT-NOTES rule 3 says they are gitignored — until now they
 # were not, so every session that used one left the root tree showing

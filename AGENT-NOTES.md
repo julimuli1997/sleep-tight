@@ -21,6 +21,17 @@ same time. Read this before starting work; append a line when you stop.
 
 ## Entries
 
+- 2026-11-23 — **default (t_a7aeca63)**. Repo cleanup after the backend's retirement:
+  `.env.example` deleted and the gitignored local `.env` removed from the main checkout;
+  `.gitignore` dropped the database/clip-storage/pytest/venv/packaging rules that only
+  existed for the FastAPI service (Python bytecode rules stay for `scripts/*.py`) and now
+  keeps just a two-line `.env` guard — nothing reads the environment, but
+  `backup/local-before-merge` still tracks an old `SECRET_KEY` `.env`, so a stray one must
+  never be staged. `docs/local-first.md` no longer points at the untracked `storage/…m4a`
+  fixture (PLAN §3 retired that parity claim). Verified: `scripts/check.sh` 15/15 and
+  `scripts/ios.sh build` green. `scripts/verify-audio-features.swift` stays — its
+  replacement belongs to PLAN §3's `fix/audio-truncation` lane.
+
 - 2026-11-23 — **dev-jobs (t_0a54ca01)**. Closed the last two self-painted chips: the Insights
   scrub card's event chips are `.chip(.citation(.gold))` on a new `PillEnvironment.field` (they sit
   on `Theme.fieldFill`, so the card base would record a ratio the phone never paints), and the tab
