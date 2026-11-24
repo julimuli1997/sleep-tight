@@ -21,6 +21,15 @@ same time. Read this before starting work; append a line when you stop.
 
 ## Entries
 
+- 2026-11-24 — **default (release)**. All 2026-11-23 lanes landed on `main`: ff to
+  `qa/integration-t_6e284177` @ `31eae03` (analyse-card exit, repo cleanup, score v3). Verified
+  first, not assumed: macOS runner `qa/macos-build-verify-integration` run **45346596539** green —
+  `ios.sh build` + all 15 harnesses in `scripts/check.sh` on Xcode 26.x; on Linux `score`,
+  `economy`, `noise-floor`, `request-budget` also pass (the rest need Apple frameworks). Release
+  **0.5.0 build 14**. The widget `Info.plist` was edited by hand to match the anchors because
+  `xcodegen` does not exist on this host — on the Mac `scripts/ios.sh gen` must produce **no diff**.
+  `qa/macos-build-t_6e284177` stays live: its XCUITest filmstrip is still red (8 failures, 1 cancel).
+
 - 2026-11-23 — **quality-control (t_6e284177)**. Integration branch for the three 2026-11-23
   lanes (analyse-card exit, repo cleanup, score v3). Only `AGENT-NOTES.md` conflicted; the
   three lane entries below are kept verbatim. The cleanup branch had to be rebuilt from its lane
