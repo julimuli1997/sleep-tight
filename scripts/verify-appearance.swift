@@ -135,6 +135,17 @@ struct Harness {
               occurrences(of: "app.appearance", under: "ios/Shared") == 0,
               "\(occurrences(of: "app.appearance", under: "ios/Shared")) hit(s)")
 
+        // The superseded contract (`t_2e85af80`: key `appearance.mode`, argument
+        // `-ui.appearance`, type `AppearanceMode`) is retired by the delivery-lead decision
+        // on `t_701b5074`. No alias and no fallback may exist: a second key is a second
+        // source of truth, and a write to the old one would silently outlive this build.
+        check("the superseded `appearance.mode` key appears nowhere in the app",
+              occurrences(of: "appearance.mode", under: "ios") == 0,
+              "\(occurrences(of: "appearance.mode", under: "ios")) hit(s)")
+        check("the superseded `-ui.appearance` argument is not handled",
+              occurrences(of: "ui.appearance", under: "ios") == 0,
+              "\(occurrences(of: "ui.appearance", under: "ios")) hit(s)")
+
         // 8. A relaunch. The value is written the way `@AppStorage` writes it, flushed, and
         //    read by a *new process* — the only version of "persists across restart" that
         //    cannot pass on cfprefsd's in-process cache.

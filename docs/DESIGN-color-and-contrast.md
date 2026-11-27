@@ -662,7 +662,7 @@ possible version: one row, three values, no colour picker.
   (2.20:1 on the white card), the player's play glyph `.indigo` (2.99:1 on the dark card base);
   they are now 4.72 / 5.60:1 and 6.00 / 5.54:1. Measured against the §4 targets, not a new palette |
 
-The gate is `scripts/check.sh appearance` (`scripts/verify-appearance.swift`, **53** assertions: the
+The gate is `scripts/check.sh appearance` (`scripts/verify-appearance.swift`, **55** assertions: the
 default, the `@AppStorage` round trip, eight corrupt shapes plus a non-string and a missing key —
 each left untouched, the copy, the `.unspecified / .light / .dark` mapping, the key, two source
 gates (the widget target cannot name the key, and no call site re-spells it), then the three that
@@ -670,7 +670,8 @@ need more than one pass: **a relaunch** (the value is flushed and read back by a
 process, twice, plus a corrupt value surviving a relaunch unrewritten), **the launch-argument
 route** (`-app.appearance dark` resolves through `NSArgumentDomain`, an unknown value falls back to
 System), and **the OS matrix** (`.system` follows a light *and* a dark iPhone, `.light`/`.dark` ignore
-both until the user switches back).
+both until the user switches back). Two more assert the superseded contract stays dead:
+`appearance.mode` and `-ui.appearance` appear nowhere under `ios/` — no alias, no fallback.
 
 Its other half is `scripts/check.sh appearance-screens` (`scripts/verify-appearance-screens.swift`,
 34 assertions over the fourteen views): every literal `Color(red:…)`/`.white`/`.black` in a paint
@@ -701,4 +702,28 @@ between two shots.
 Captures: `design/screenshots/appearance-settings-light-402.png`,
 `-dark-402.png`, `appearance-forced-light-dark-phone-402.png`, `-xxxl-402.png`.
 The probe (`ios/SleepTracker/Services/AppearanceProbe.swift`) is inert without its flag.
+
+#### Re-verified on a fresh clone, second host run (card `t_c55e2d52`)
+
+A separate run — a bundle clone of the branch, not the tree the feature was built in — reproduced
+the claims above and added the two the first run never made: a real relaunch, and a corrupt value at
+launch. iPhone 17 Pro / **iOS 26.5**, `st-appearance-t_e1eb40cb`, `simctl` only, status bar excluded,
+pixel diff by `scripts/diffpng.swift` (CoreGraphics; no Pillow on the host).
+
+| Claim | Measured |
+| --- | --- |
+| A clean install is `System` and **writes no key** | after the first launch the container has no `com.julimuli1997.SleepTracker.plist` yet — the `@AppStorage` default is a read, not a write |
+| Forced Light == system Light | 0.118 % of the body, **all of it rows 810–1010, x 134–344**: the picker's own value text (`Light` vs `System`) |
+| Forced Dark == system Dark | 0.139 %, the same row plus the home indicator |
+| History and Sounds follow | **0 differing pixels** in both |
+| The switch is live, one process | +10 s Dark vs forced Dark 0.073 %, +18 s Light and +26 s System vs system Light 0.199 % / 0.082 % — outside the value label, every difference is the home indicator (rows 2505–2542) |
+| System resumes following the phone | at +26 s the phone was flipped dark → light: 0.056 % vs system Dark, then 0.057 % vs system Light |
+| **The choice survives a relaunch** | the probe writes `dark`, the app is killed at +6.5 s; `PlistBuddy -c "Print :app.appearance"` on the container reads `dark`, and the next launch with **no launch argument** paints system Dark (0.056 %, indicator only) on a light phone |
+| An unreadable value is `System` | `-app.appearance sepia` == system Light (0.017 %, indicator only) |
+
+Two traps this run hit, worth knowing before re-running it: `simctl ui <device> appearance` can
+report `dark` while the phone keeps painting light (the home screen came out byte-identical) — a
+device that was booted before the toggle first used needs a `shutdown`/`boot`, after which the same
+two home screens differ by 88.7 %; and a plist read *before* the relaunch can still show the previous
+value because cfprefsd has not flushed the file yet, even though the next launch reads the new one.
 
