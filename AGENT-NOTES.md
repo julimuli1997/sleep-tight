@@ -22,12 +22,16 @@ same time. Read this before starting work; append a line when you stop.
 ## Entries
 
 - 2026-11-24 — **default (branch audit + docs)**. Audited all 20 remote branches against `main`:
-  15 tips were already ancestors of `main` (deleted, no content lost); 4 hold only superseded code
-  (`feat/widget-headless`'s headless start is `WidgetIntents.openAppWhenRun = false` on `main`, its
-  74×72 idle layout is `WidgetFrame.moonMedium`; `feat/widget-session`'s accented Stop pill is the
-  pill-role resolver) — not merged, pending a decision. `docs/widget-reconcile` **was** landed here
-  as `a53aa2b`, with its readings re-measured at `31eae03` (16/16, widget-bridge 134) instead of
-  carrying Nov-18 numbers. `qa/macos-build-t_6e284177` untouched: its XCUITest filmstrip is still red.
+  15 tips were already ancestors of `main` (deleted, no content lost); `docs/widget-reconcile` was
+  landed as `1cf16e0` with its readings re-measured at `31eae03` (16/16, widget-bridge 134) instead of
+  carrying Nov-18 numbers. Three branches held only superseded code and were deleted on the user's
+  call — `feat/widget-headless-t_55ca3282` (its headless start is `WidgetIntents.openAppWhenRun =
+  false` on `main`, its 74×72 idle layout is `WidgetFrame.moonMedium`), `feat/widget-session-t_e8bea420`,
+  `feat/widget-v1` — all restorable from
+  `~/Documents/GitHub/sleep-tight-retired-branches-2026-11-24.bundle` (prerequisites `1561bb5`,
+  `2f6a219`, both in `main`). `qa/macos-build-t_6e284177` kept: its XCUITest filmstrip is still red —
+  the seeded provider key never reaches the simulator's Keychain, so the card reports "No API key is
+  stored for this provider."
 
 - 2026-11-24 — **default (release)**. All 2026-11-23 lanes landed on `main`: ff to
   `qa/integration-t_6e284177` @ `31eae03` (analyse-card exit, repo cleanup, score v3). Verified
