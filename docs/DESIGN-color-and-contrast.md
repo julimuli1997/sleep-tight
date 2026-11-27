@@ -662,7 +662,7 @@ possible version: one row, three values, no colour picker.
   (2.20:1 on the white card), the player's play glyph `.indigo` (2.99:1 on the dark card base);
   they are now 4.72 / 5.60:1 and 6.00 / 5.54:1. Measured against the §4 targets, not a new palette |
 
-The gate is `scripts/check.sh appearance` (`scripts/verify-appearance.swift`, **55** assertions: the
+The gate is `scripts/check.sh appearance` (`scripts/verify-appearance.swift`, **54** assertions: the
 default, the `@AppStorage` round trip, eight corrupt shapes plus a non-string and a missing key —
 each left untouched, the copy, the `.unspecified / .light / .dark` mapping, the key, two source
 gates (the widget target cannot name the key, and no call site re-spells it), then the three that
