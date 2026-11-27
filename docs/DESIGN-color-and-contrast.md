@@ -662,10 +662,25 @@ possible version: one row, three values, no colour picker.
   (2.20:1 on the white card), the player's play glyph `.indigo` (2.99:1 on the dark card base);
   they are now 4.72 / 5.60:1 and 6.00 / 5.54:1. Measured against the §4 targets, not a new palette |
 
-The gate is `scripts/check.sh appearance` (`scripts/verify-appearance.swift`, 41 assertions: the
+The gate is `scripts/check.sh appearance` (`scripts/verify-appearance.swift`, **53** assertions: the
 default, the `@AppStorage` round trip, eight corrupt shapes plus a non-string and a missing key —
-each left untouched — the copy, the `.unspecified / .light / .dark` mapping, the key, and two source
-gates: the widget target cannot name the key, and no call site re-spells it).
+each left untouched, the copy, the `.unspecified / .light / .dark` mapping, the key, two source
+gates (the widget target cannot name the key, and no call site re-spells it), then the three that
+need more than one pass: **a relaunch** (the value is flushed and read back by a re-executed
+process, twice, plus a corrupt value surviving a relaunch unrewritten), **the launch-argument
+route** (`-app.appearance dark` resolves through `NSArgumentDomain`, an unknown value falls back to
+System), and **the OS matrix** (`.system` follows a light *and* a dark iPhone, `.light`/`.dark` ignore
+both until the user switches back).
+
+Its other half is `scripts/check.sh appearance-screens` (`scripts/verify-appearance-screens.swift`,
+34 assertions over the fourteen views): every literal `Color(red:…)`/`.white`/`.black` in a paint
+role is either guarded by a `scheme ==` test or one of **nine** written exceptions (eight
+Christmas-Eve decorations and the `-ui.width` letterbox — no text, no surface, no information), and
+an exception that disappears fails too. `.preferredColorScheme` and
+`UIWindow.overrideUserInterfaceStyle` are each asserted to be assigned **exactly once**, in
+`AppearanceScope.swift`; `Theme.adaptive` is asserted to read `trait.userInterfaceStyle`. Finally
+`Theme.indigo` (6.00 / 5.54:1) and `Theme.coralText` (4.71 / 5.60:1) are re-measured from
+`Theme.swift`'s own numbers against `Surface.cardBase` in `ColorTokens.swift`.
 
 ### Verified on the simulator
 

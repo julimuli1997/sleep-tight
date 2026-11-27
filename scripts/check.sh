@@ -213,6 +213,15 @@ run appearance \
     scripts/verify-appearance.swift \
     ios/SleepTracker/Services/AppAppearance.swift
 
+# The other half: the *screens* the value paints. Every literal colour in the fourteen
+# views is either guarded by a `scheme ==` test or listed with a written reason; the two
+# window/environment application points are asserted to be exactly one each; and the two
+# tokens the switch's contrast defects were fixed with (`Theme.indigo`, `Theme.coralText`)
+# are re-measured against the real `Surface.cardBase` from `ColorTokens.swift`.
+run appearance-screens \
+    scripts/verify-appearance-screens.swift \
+    ios/Shared/ColorTokens.swift
+
 # "The tile must not jump when the night starts" is two claims, and both are arithmetic:
 # `WidgetFrame` is one function of (family, tile size) with no state input, and `WidgetPublish`
 # decides per family whether a snapshot change would change the pixels. The old card changed

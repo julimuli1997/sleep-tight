@@ -13,10 +13,15 @@ import Foundation
 // stored. `UserDefaults(suiteName:)` is the API `@AppStorage` writes through, so the round
 // trip is real persistence and not a mock.
 //
+// A relaunch is a second *process*, not a second `UserDefaults` object: cfprefsd hands the
+// same cached domain to an in-process re-read, so an in-process "reload" would pass even if
+// nothing had been flushed to disk. Sections 8 and 9 therefore re-execute this binary.
+//
 // What this file cannot assert is the SwiftUI/UIKit half — `ColorScheme` and
 // `UIUserInterfaceStyle` do not exist without the frameworks. That mapping is proved by
 // the forced-appearance captures (`-app.appearance light` on a dark phone must be
-// pixel-identical to `system light`), per the design contract §7.2.
+// pixel-identical to `system light`), per the design contract §7.2, and structurally by
+// `scripts/check.sh appearance-screens`.
 
 nonisolated(unsafe) var failures = 0
 
@@ -34,6 +39,16 @@ struct Harness {
     static let suite = "sleep-tight.verify-appearance"
 
     static func main() {
+        let arguments = CommandLine.arguments
+
+        // Child modes: the parent re-executes this binary so "relaunch" is a real process.
+        if let index = arguments.firstIndex(of: "--child") {
+            let phase = index + 1 < arguments.count ? arguments[index + 1] : ""
+            let expected = index + 2 < arguments.count ? arguments[index + 2] : ""
+            child(phase: phase, expected: expected)
+            return
+        }
+
         guard let defaults = UserDefaults(suiteName: suite) else {
             print("  FAIL could not open the harness suite \"\(suite)\"")
             exit(1)
@@ -120,9 +135,122 @@ struct Harness {
               occurrences(of: "app.appearance", under: "ios/Shared") == 0,
               "\(occurrences(of: "app.appearance", under: "ios/Shared")) hit(s)")
 
+        // 8. A relaunch. The value is written the way `@AppStorage` writes it, flushed, and
+        //    read by a *new process* — the only version of "persists across restart" that
+        //    cannot pass on cfprefsd's in-process cache.
+        defaults.set(AppAppearance.dark.rawValue, forKey: key)
+        defaults.synchronize()
+        let darkRelaunch = spawn(["--child", "relaunch", "dark"])
+        check("a relaunch reads the stored .dark", darkRelaunch.ok, darkRelaunch.detail)
+
+        defaults.set(AppAppearance.light.rawValue, forKey: key)
+        defaults.synchronize()
+        let lightRelaunch = spawn(["--child", "relaunch", "light"])
+        check("a second relaunch reads the updated .light", lightRelaunch.ok, lightRelaunch.detail)
+
+        defaults.set("sepia", forKey: key)
+        defaults.synchronize()
+        let corruptRelaunch = spawn(["--child", "relaunch", "system"])
+        check("a relaunch resolves a stored corrupt value to System", corruptRelaunch.ok, corruptRelaunch.detail)
+        check("that relaunch did not rewrite the corrupt value",
+              defaults.string(forKey: key) == "sepia", defaults.string(forKey: key) ?? "nil")
+
+        // 9. The launch-argument route. `-app.appearance <raw>` is how the forced appearance
+        //    is captured on a host with no tap bridge: the argument lands in
+        //    `NSArgumentDomain` under exactly this key, which is why the key may not be
+        //    renamed without breaking every capture.
+        let forced = spawn(["--child", "launch-argument", "dark", "-app.appearance", "dark"])
+        check("`-app.appearance dark` is read as .dark", forced.ok, forced.detail)
+        let unknown = spawn(["--child", "launch-argument", "system", "-app.appearance", "sepia"])
+        check("a launch argument the app does not know falls back to System", unknown.ok, unknown.detail)
+
+        // 10. The OS matrix. UIKit's `.unspecified` means "inherit the phone", so this is
+        //     the whole rule: `.system` follows whatever the OS reports, `.light`/`.dark`
+        //     ignore it until the user switches back. The live half of this claim (one
+        //     process, phone flipped on the simulator) is in DESIGN §15; this pins the
+        //     mapping the live run has to agree with.
+        for os in [AppInterfaceStyle.light, .dark] {
+            let name = os == .light ? "a light" : "a dark"
+            check(".system on \(name) iPhone follows the iPhone",
+                  effective(.system, on: os) == os, String(describing: effective(.system, on: os)))
+            check(".light on \(name) iPhone stays Light",
+                  effective(.light, on: os) == .light, String(describing: effective(.light, on: os)))
+            check(".dark on \(name) iPhone stays Dark",
+                  effective(.dark, on: os) == .dark, String(describing: effective(.dark, on: os)))
+        }
+
         defaults.removePersistentDomain(forName: suite)
         print(failures == 0 ? "\nALL CHECKS PASSED" : "\n\(failures) FAILED")
         exit(failures == 0 ? 0 : 1)
+    }
+
+    /// What the window ends up with, given the choice and the phone's own appearance.
+    /// `AppInterfaceStyle.unspecified` is UIKit's "inherit", so it is replaced by the OS
+    /// value; a forced choice is returned as-is. Mirrors `AppearanceScope`, which assigns
+    /// `appearance.interfaceStyle.uiStyle` to every window.
+    static func effective(_ appearance: AppAppearance, on os: AppInterfaceStyle) -> AppInterfaceStyle {
+        appearance.interfaceStyle == .unspecified ? os : appearance.interfaceStyle
+    }
+
+    /// The child side of sections 8 and 9: one assertion, one exit code.
+    static func child(phase: String, expected: String) {
+        let resolved: AppAppearance
+        let subject: String
+        switch phase {
+        case "relaunch":
+            guard let defaults = UserDefaults(suiteName: suite) else {
+                print("  FAIL child could not open the suite")
+                exit(1)
+            }
+            resolved = AppAppearance.stored(in: defaults)
+            subject = "the relaunched process"
+        case "launch-argument":
+            // `UserDefaults.standard` is where NSArgumentDomain is consulted, i.e. the same
+            // read `@AppStorage` does.
+            resolved = AppAppearance.stored(in: .standard)
+            subject = "the launch-argument child"
+        default:
+            print("  FAIL unknown child phase \"\(phase)\"")
+            exit(1)
+        }
+        check("\(subject) resolves to .\(expected)", resolved.rawValue == expected,
+              "resolved .\(resolved.rawValue)")
+        exit(failures == 0 ? 0 : 1)
+    }
+
+    struct ChildResult {
+        let status: Int32
+        let output: String
+        /// A child that printed nothing — or printed no PASS — must not count as success: a
+        /// silently skipped assertion would otherwise look identical to a passing one.
+        var ok: Bool { status == 0 && output.contains("PASS") }
+        var detail: String {
+            let last = output.split(separator: "\n").last.map(String.init) ?? "no output"
+            return "exit \(status), \(last)"
+        }
+    }
+
+    static func spawn(_ arguments: [String]) -> ChildResult {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: executablePath)
+        process.arguments = arguments
+        let pipe = Pipe()
+        process.standardOutput = pipe
+        process.standardError = pipe
+        do {
+            try process.run()
+        } catch {
+            return ChildResult(status: -1, output: "could not spawn \(executablePath): \(error)")
+        }
+        let data = pipe.fileHandleForReading.readDataToEndOfFile()
+        process.waitUntilExit()
+        return ChildResult(status: process.terminationStatus, output: String(decoding: data, as: UTF8.self))
+    }
+
+    static var executablePath: String {
+        if let path = Bundle.main.executablePath { return path }
+        let first = CommandLine.arguments[0]
+        return first.hasPrefix("/") ? first : FileManager.default.currentDirectoryPath + "/" + first
     }
 
     static func quoted(_ text: String) -> String {
