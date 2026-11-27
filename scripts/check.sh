@@ -35,7 +35,13 @@ run() {
         return
     fi
     printf '==> %s\n' "$name"
-    if ! swiftc -parse-as-library -O -o "$OUT/$name" "$@" >"$OUT/$name.log" 2>&1; then
+    # Absolute source paths: `#filePath` is baked into the binary, and the two harnesses that
+    # read the source tree resolve it at runtime. A relative path would tie them to the cwd
+    # they are later *run* from, not the one they were compiled in.
+    local sources=()
+    local source
+    for source in "$@"; do sources+=("$PWD/$source"); done
+    if ! swiftc -parse-as-library -O -o "$OUT/$name" "${sources[@]}" >"$OUT/$name.log" 2>&1; then
         printf '    COMPILE FAILED — log: %s\n' "$OUT/$name.log"
         sed -n '1,25p' "$OUT/$name.log"
         failed=$((failed + 1))

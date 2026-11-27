@@ -85,7 +85,7 @@ struct Harness {
         // caller sits at the root. Find it, or fail: an unreadable tree would make every
         // "must be zero occurrences" gate pass without looking at anything.
         guard let root = locateRoot() else {
-            print("  FAIL could not find the repo root (looked for ios/SleepTracker/Services/AppAppearance.swift)")
+            print("  FAIL could not find the repo root (looked for ios/SleepTracker/Services/AppAppearance.swift) — run it from the repo root or set SLEEP_TIGHT_ROOT")
             exit(1)
         }
         repoRoot = root

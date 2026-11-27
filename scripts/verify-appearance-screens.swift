@@ -132,7 +132,7 @@ struct ScreensAudit {
 
     static func main() {
         guard let root = locateRoot() else {
-            print("  FAIL could not find the repo root (looked for ios/SleepTracker/Views/Theme.swift)")
+            print("  FAIL could not find the repo root (looked for ios/SleepTracker/Views/Theme.swift) — run it from the repo root or set SLEEP_TIGHT_ROOT")
             exit(1)
         }
         repoRoot = root
