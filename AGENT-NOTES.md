@@ -21,6 +21,14 @@ same time. Read this before starting work; append a line when you stop.
 
 ## Entries
 
+- 2026-11-27 — **default (release state)**. `ios/SleepTracker/Info.plist` said `0.4.5` build `13`
+  while `VERSION`/`project.yml` said `0.5.0` build `14` — the app plist is generated from
+  `project.yml` (`info: path:`), tracked, and drifted when 0.5.0 was bumped on this Linux host with
+  no xcodegen (the widget plist was hand-edited, this one forgotten). Landed from
+  `version-plist-t_7617d5b5` @ `d90c1d0`; `scripts/version.sh check` now compares **both** plists
+  and reads them via `python3` plistlib when `plutil` is absent (before: exit 127 here). After a
+  `set`/`bump`, `ios.sh gen` on the Mac must produce no diff.
+
 - 2026-11-24 — **default (branch audit + docs)**. Audited all 20 remote branches against `main`:
   15 tips were already ancestors of `main` (deleted, no content lost); `docs/widget-reconcile` was
   landed as `1cf16e0` with its readings re-measured at `31eae03` (16/16, widget-bridge 134) instead of

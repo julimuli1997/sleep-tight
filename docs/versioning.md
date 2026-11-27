@@ -11,7 +11,7 @@ scripts/version.sh show                      # 0.2.0 build 2
 scripts/version.sh bump minor                # 0.3.0, build +1
 scripts/version.sh bump patch                # 0.3.1
 scripts/version.sh set 0.4.0                 # explizit, build +1
-scripts/version.sh check                     # exit 1, wenn VERSION und project.yml auseinanderlaufen
+scripts/version.sh check                     # exit 1, wenn VERSION, project.yml oder eine der beiden Info.plists auseinanderlaufen
 ```
 
 Nach jedem Bump `scripts/ios.sh gen`, sonst baut Xcode mit der alten Info.plist.

@@ -10,7 +10,7 @@
 #   scripts/version.sh show                 print version + build
 #   scripts/version.sh bump [major|minor|patch]   default: minor
 #   scripts/version.sh set 0.4.2            explicit, build number still climbs
-#   scripts/version.sh check                exit 1 when project.yml disagrees
+#   scripts/version.sh check                exit 1 when project.yml or either Info.plist disagrees
 #   scripts/version.sh tag                  write an annotated vX.Y.Z tag on HEAD
 #
 # Rule for this project (docs/versioning.md): pre-release is 0.x.y — a delivered
@@ -23,6 +23,7 @@ REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 VERSION_FILE="$REPO_ROOT/VERSION"
 PROJECT_YML="$REPO_ROOT/ios/project.yml"
 WIDGET_PLIST="$REPO_ROOT/ios/SleepTrackerWidget/Info.plist"
+APP_PLIST="$REPO_ROOT/ios/SleepTracker/Info.plist"
 
 die() { printf '\033[31merror\033[0m %s\n' "$*" >&2; exit 1; }
 note() { printf '     %s\n' "$*"; }
@@ -102,24 +103,51 @@ tag() {
     note "push it with: git push origin $name"
 }
 
+# One value out of an Info.plist. `plutil` is the macOS tool; a Linux host has python3
+# but no plutil, and this check has to run there too — a stale app plist is exactly the
+# defect nobody sees without opening Xcode.
+plist_value() {
+    local file="$1" key="$2"
+    if command -v plutil >/dev/null 2>&1; then
+        plutil -extract "$key" raw -o - "$file" 2>/dev/null && return 0
+    fi
+    python3 - "$file" "$key" <<'PY'
+import plistlib, sys
+with open(sys.argv[1], "rb") as handle:
+    value = plistlib.load(handle).get(sys.argv[2])
+if value is None:
+    sys.exit(1)
+print(value)
+PY
+}
+
+# Both bundles have to agree with VERSION, not just project.yml. The app plist is what
+# Settings and `devicectl device info apps` report — the 0.5.0 release shipped it stale
+# as 0.4.5/13 and nothing noticed. The appex plist is what Xcode validates against the
+# parent at signing time ("CFBundleVersion of an app extension must match that of its
+# containing parent app"). Either one going stale is a broken release, so both are
+# compared here, and `ios.sh gen` is the one command that fixes both.
+check_plist() {
+    local label="$1" path="$2" version="$3" build="$4" got_version got_build
+    [[ -f "$path" ]] || die "$label Info.plist missing at ${path#"$REPO_ROOT"/} — run 'scripts/ios.sh gen'"
+    got_version="$(plist_value "$path" CFBundleShortVersionString || true)"
+    got_build="$(plist_value "$path" CFBundleVersion || true)"
+    if [[ "$got_version" != "$version" || "$got_build" != "$build" ]]; then
+        die "$label Info.plist is ${got_version:-unreadable} build ${got_build:-unreadable}, expected $version build $build — run 'scripts/ios.sh gen'"
+    fi
+}
+
 check() {
-    local version version_yml build widget_version widget_build
+    local version version_yml build
     version="$(read_version)"
     version_yml="$(sed -En 's/^ *CFBundleShortVersionString: *(&appVersion +)?"([^"]*)".*/\2/p' "$PROJECT_YML" | head -1)"
     if [[ "$version" != "$version_yml" ]]; then
         die "VERSION says $version, project.yml says ${version_yml:-nothing} — run 'scripts/version.sh set $version' (or bump)"
     fi
     build="$(read_build)"
-    if [[ -f "$WIDGET_PLIST" ]]; then
-        widget_version="$(plutil -extract CFBundleShortVersionString raw -o - "$WIDGET_PLIST")"
-        widget_build="$(plutil -extract CFBundleVersion raw -o - "$WIDGET_PLIST")"
-        if [[ "$widget_version" != "$version" || "$widget_build" != "$build" ]]; then
-            die "widget Info.plist is $widget_version build $widget_build, expected $version build $build — run 'scripts/ios.sh gen'"
-        fi
-    else
-        die "widget Info.plist missing — run 'scripts/ios.sh gen'"
-    fi
-    ok "VERSION $version matches project.yml and widget Info.plist (build $build)"
+    check_plist app "$APP_PLIST" "$version" "$build"
+    check_plist widget "$WIDGET_PLIST" "$version" "$build"
+    ok "VERSION $version matches project.yml, the app and the widget Info.plist (build $build)"
 }
 
 case "${1:-show}" in
