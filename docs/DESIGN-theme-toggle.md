@@ -1,5 +1,18 @@
 # DESIGN — manual light/dark toggle (Settings › Appearance)
 
+> **Status: supplementary audit — superseded as a contract.** This card
+> (t_7cdb4090) was retired from the board mid-run; the live feature family is
+> t_8e7bd8cb → t_e1eb40cb → t_247fd925. The canonical contract is
+> **APPEARANCE-SPEC.md** (attachment on t_8e7bd8cb): `AppAppearance` enum, key
+> `app.appearance`, labelsHidden **menu** Picker, `.preferredColorScheme` +
+> `UIWindow.overrideUserInterfaceStyle`. Where this document disagrees
+> (segmented "Mode" picker, `ThemePreference`, key `appearance.mode`,
+> single-modifier propagation), **APPEARANCE-SPEC.md wins**. What remains
+> authoritative here: the full literal ledger (§4b–4e, resolver-backed) and
+> the two measured contrast fixes in §4a, which the canonical audit missed —
+> offered to the implementer under its own §4 ("colors found during
+> implementation").
+
 Card t_7cdb4090 (audit + spec). Implementer: t_fdeb79f4. QA: t_cb131349.
 Branch `design/theme-toggle-t_7cdb4090`, base `1cf16e0` (0.5.0 build 14).
 Evidence: `docs/design/theme-toggle/` — `mockup.html`, `THEME-SHEET@2x.png`,

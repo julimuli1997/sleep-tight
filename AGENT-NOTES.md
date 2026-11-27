@@ -21,11 +21,11 @@ same time. Read this before starting work; append a line when you stop.
 
 ## Entries
 
-- 2026-11-27 — **app-designer (t_7cdb4090)**. Docs only: `docs/DESIGN-theme-toggle.md` +
-  `docs/design/theme-toggle/` (resolver, report, mockup sheet) on this branch. Spec for the
-  manual light/dark toggle: `ThemePreference` enum, `@AppStorage("appearance.mode")`, one root
-  `.preferredColorScheme` in ContentView, Settings › Appearance segmented "Mode" picker, one new
-  token `Theme.coralText`. No app code touched; implementer is t_fdeb79f4. Widget stays night-pinned.
+- 2026-11-27 — **app-designer (t_7cdb4090, retired mid-run)**. Docs only: `docs/DESIGN-theme-toggle.md` +
+  `docs/design/theme-toggle/` (resolver, report, mockup sheet) on this branch. Card was replaced by the
+  t_8e7bd8cb family; the doc is marked **superseded as a contract** — APPEARANCE-SPEC.md wins. Kept for
+  the resolver-backed literal ledger and two measured ClipPlayerView contrast fixes (system `.indigo`
+  2.99:1 dark, `.orange` 2.20:1 light), handed to t_e1eb40cb as a comment. No app code touched.
 
 - 2026-11-24 — **default (branch audit + docs)**. Audited all 20 remote branches against `main`:
   15 tips were already ancestors of `main` (deleted, no content lost); 4 hold only superseded code
