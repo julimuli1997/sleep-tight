@@ -13,6 +13,10 @@ struct SleepTrackerApp: App {
         // registered with the system and outlives the process, so this is the only
         // way to take back a stray one (a test run, or a force-quit while armed).
         AlarmController.shared.cancelAllIfRequested()
+        // Diagnostic only: `-appearance.probe YES` walks Dark → Light → System on a timer
+        // and logs each step, so the live switch and the return to System can be captured
+        // without a tap. Does nothing without the flag.
+        AppearanceProbe.runIfRequested()
     }
 
     var body: some Scene {

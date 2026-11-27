@@ -47,9 +47,8 @@ Audited against `main @ 2e66ad3` (also confirmed in `t_1df7c04b` §3.1 and `t_5d
 So "every customizable setting" is: four system appearances, four accessibility switches and one
 in-app appearance choice. The only custom colour a user can apply today is the Home Screen tint.
 If the product wants an in-app pill colour (`t_5dccc0df` §3.2: one row, `Match moon / presets /
-Custom…`, stored as
-`widget.pillColor`), it enters the resolver as **one more hue input** and changes nothing else in
-this document. That is the test of whether a rule is a rule.
+Custom…`, stored as `widget.pillColor`), it enters the resolver as **one more hue input** and
+changes nothing else in this document. That is the test of whether a rule is a rule.
 
 ---
 
@@ -667,4 +666,24 @@ The gate is `scripts/check.sh appearance` (`scripts/verify-appearance.swift`, 41
 default, the `@AppStorage` round trip, eight corrupt shapes plus a non-string and a missing key —
 each left untouched — the copy, the `.unspecified / .light / .dark` mapping, the key, and two source
 gates: the widget target cannot name the key, and no call site re-spells it).
+
+### Verified on the simulator
+
+iPhone 17 Pro, iOS 27.2, scratch device, `simctl` only (no taps). Because the key is read from
+`UserDefaults.standard`, `-app.appearance <raw>` is a launch argument, so the forced state is a
+launch and not a menu. The comparison is pixel work with the status bar excluded — the clock runs
+between two shots.
+
+| Claim | Evidence |
+|---|---|
+| Forced Light paints what system Light paints | `-app.appearance light` on a **dark** phone differs from `system` on a **light** phone by 0.12 % of the body, all of it inside the picker's own value text (`System` → `Light`) |
+| Forced Dark paints what system Dark paints | the same 0.12 %, the same region (`Dark` → `System`) |
+| The rest of the app follows | `history`, session detail and `sounds` are **pixel-identical** between `dark` forced on a light phone and `system` on a dark phone; `sleep` differs by at most 2/255 over the starfield, which animates |
+| The switch is live, no relaunch | one process, `-appearance.probe YES` writes Dark → Light → System through `UserDefaults.standard`: the Dark frame is pixel-identical to a forced-Dark launch, the System frame to a system-Light launch |
+| **System resumes following the phone** | after that sequence the phone was flipped dark → light in the same process and the app followed both times, identically to a fresh `system` launch. This is the iOS 17 regression `AppearanceScope` exists for |
+| AX3–AX5 does not truncate the row | not scrollable headlessly (the section sits below the fold, `simctl` cannot drag); measured instead — `System` at the AX5 body size is 168.7 pt against ~300 pt of row (+111 pt slack at 280 pt), so `.pickerStyle(.navigationLink)` stays unbuilt |
+
+Captures: `design/screenshots/appearance-settings-light-402.png`,
+`-dark-402.png`, `appearance-forced-light-dark-phone-402.png`, `-xxxl-402.png`.
+The probe (`ios/SleepTracker/Services/AppearanceProbe.swift`) is inert without its flag.
 
