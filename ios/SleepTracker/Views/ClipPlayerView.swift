@@ -47,7 +47,7 @@ struct ClipPlayerView: View {
                 .rotationEffect(.degrees(-90))
             Text(timer.format(timer.remaining))
                 .font(.system(size: 11, weight: .semibold).monospacedDigit())
-                .foregroundStyle(timer.isFading ? .orange : .primary)
+                .foregroundStyle(timer.isFading ? Theme.coralText : .primary)
         }
         .frame(width: 52, height: 52)
         .accessibilityLabel("Sleep timer, \(timer.format(timer.remaining)) remaining")
@@ -101,7 +101,7 @@ struct ClipPlayerView: View {
             } label: {
                 Image(systemName: player.isPlaying ? "pause.circle.fill" : "play.circle.fill")
                     .font(.system(size: 38))
-                    .foregroundStyle(.indigo)
+                    .foregroundStyle(Theme.indigo)
             }
             .disabled(player.duration == 0)
 

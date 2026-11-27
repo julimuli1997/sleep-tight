@@ -203,6 +203,16 @@ run contrast \
     scripts/verify-pill-contrast.swift \
     ios/Shared/ColorTokens.swift
 
+# The appearance switch is one string in `UserDefaults` and the whole app's look hangs off
+# it, so the ways it can fail are all silent: a wrong raw value paints the wrong scheme, a
+# fallback that throws breaks the launch, and a key the widget can also read lets the
+# extension disagree with the phone. Foundation-only, so no simulator — the SwiftUI/UIKit
+# half is proved by the forced-appearance captures (`-app.appearance light` on a dark
+# phone), see docs/DESIGN-color-and-contrast.md §15.
+run appearance \
+    scripts/verify-appearance.swift \
+    ios/SleepTracker/Services/AppAppearance.swift
+
 # "The tile must not jump when the night starts" is two claims, and both are arithmetic:
 # `WidgetFrame` is one function of (family, tile size) with no state input, and `WidgetPublish`
 # decides per family whether a snapshot change would change the pixels. The old card changed

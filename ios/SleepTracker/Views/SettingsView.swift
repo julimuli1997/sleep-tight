@@ -6,6 +6,12 @@ struct SettingsView: View {
     @EnvironmentObject var sessionManager: SleepSessionManager
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
+    /// The appearance row's storage. `AppAppearance.storageKey` is the only spelling of
+    /// the key; `AppearanceScope` at the app root reads the same one, so the pick and the
+    /// window can never disagree. The raw `String` (not a `Codable` blob) is what makes
+    /// `-app.appearance dark` work as a launch argument.
+    @AppStorage(AppAppearance.storageKey) private var appearanceRaw = AppAppearance.system.rawValue
+
     /// The whole settings surface of the feature: one switch.
     private var armingToggle: Binding<Bool> {
         Binding(
@@ -51,6 +57,25 @@ struct SettingsView: View {
                         SectionLabel(text: "Analysis")
                     } footer: {
                         Text("A night is analysed on request from the Sleep tab. Only a text payload leaves this iPhone — never the audio.")
+                    }
+                    .formSurface()
+
+                    // Between "what the night records" and "what the app is": the two
+                    // sections above change the recording, this one changes only the
+                    // drawing, so it sits next to About rather than above the switch that
+                    // can cost a night.
+                    Section {
+                        Picker("Appearance", selection: AppAppearance.binding(from: $appearanceRaw)) {
+                            ForEach(AppAppearance.allCases, id: \.self) { Text($0.title).tag($0) }
+                        }
+                        .pickerStyle(.menu)
+                        .labelsHidden()
+                        .accessibilityLabel("Appearance")
+                        .accessibilityHint("Switches the whole app to that appearance immediately.")
+                    } header: {
+                        SectionLabel(text: "Appearance")
+                    } footer: {
+                        Text("System follows your iPhone. Light and Dark keep Sleep Tight in that appearance, whatever your iPhone is set to.")
                     }
                     .formSurface()
 

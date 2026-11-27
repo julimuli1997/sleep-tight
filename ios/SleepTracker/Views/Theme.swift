@@ -16,6 +16,15 @@ enum Theme {
     static let indigo = adaptive(light: (0.353, 0.290, 0.882), dark: (0.627, 0.549, 1.000))
     static let goldInk = adaptive(light: (0.760, 0.545, 0.176), dark: (0.949, 0.827, 0.596))
     static let coral = adaptive(light: (0.839, 0.286, 0.243), dark: (0.949, 0.478, 0.427))
+    /// Coral as **text on a card** — the live timer's fading countdown.
+    ///
+    /// One step deeper than `coral` in light mode, on purpose: `coral`'s light half is
+    /// #D6493E, 4.30:1 on the white card, under the 4.5:1 an 11-pt label needs. `.orange`
+    /// (what that label used to be) is 2.20:1 there — a system colour the app never
+    /// measured. #CB453B is 4.72:1 on white and #F27A6D is 5.60:1 on the dark card base
+    /// (#242149). `coral` itself does not move: it is a fill and a phase hue, and the pill
+    /// matrix in `scripts/verify-pill-contrast.swift` is gated on it.
+    static let coralText = adaptive(light: (0.796, 0.271, 0.231), dark: (0.949, 0.478, 0.427))
     static let mint  = adaptive(light: (0.114, 0.549, 0.455), dark: (0.416, 0.847, 0.760))
 
     private static func adaptive(light: (Double, Double, Double),

@@ -42,11 +42,12 @@ Audited against `main @ 2e66ad3` (also confirmed in `t_1df7c04b` §3.1 and `t_5d
 | Dynamic Type | system | geometry only | the label is `.fixedSize()` in History, so at AX sizes the row is the constraint, not the capsule |
 | Smart Invert / Classic Invert | system | yes | luminance-based pairs survive; hue-only meanings do not |
 | RTL | system | layout only | pill padding is symmetric already |
-| **In-app colour setting** | — | **does not exist** | `SettingsView` has Recording / Analysis / About; no `ColorPicker`, no `AppStorage`, no palette file beyond `Theme.swift` |
+| **In-app appearance** (`System` / `Light` / `Dark`) | `app.appearance`, `UserDefaults.standard` | yes — it selects the token branch, it does not change a value | one row in Settings; every adaptive token follows, pills included |
 
-So "every customizable setting" is: **four system appearances and four accessibility switches.**
-The *only* custom colour a user can apply today is the Home Screen tint. If the product wants an
-in-app pill colour (`t_5dccc0df` §3.2: one row, `Match moon / presets / Custom…`, stored as
+So "every customizable setting" is: four system appearances, four accessibility switches and one
+in-app appearance choice. The only custom colour a user can apply today is the Home Screen tint.
+If the product wants an in-app pill colour (`t_5dccc0df` §3.2: one row, `Match moon / presets /
+Custom…`, stored as
 `widget.pillColor`), it enters the resolver as **one more hue input** and changes nothing else in
 this document. That is the test of whether a rule is a rule.
 
@@ -465,6 +466,7 @@ exactly what this document is fixing:
 | Setting | Read as | What changes |
 |---|---|---|
 | Light / Dark | `colorScheme` | token branch; both resolved, both gated |
+| Appearance (System / Light / Dark) | `app.appearance` | which branch `colorScheme` takes; both branches already resolved and gated; `.system` returns to the OS |
 | Increase Contrast | `colorSchemeContrast == .increased` | P1 4.5→7.0, P2 3.0→4.5, P3 3.0→4.5; hairline 1→1.5 pt; solid that cannot reach 7.0 → outline |
 | Reduce Transparency | `accessibilityReduceTransparency` | `Surface.card` → `cardBase`; no other token changes |
 | Differentiate Without Colour | `accessibilityDifferentiateWithoutColor` | ring on the live dot, checkmark on selected chips |
@@ -633,3 +635,36 @@ Three decisions:
    three roles through `unfilled` off the tile, which resolves on the surface they are actually on;
    `tileChromeOffTheTile` asserts the refusal *and* that the tile still gets its exact chrome (Open
    7.65:1, Start's 10 % tint).
+
+---
+
+## 15. Appearance — System / Light / Dark (card `t_8e7bd8cb`)
+
+§1 said an in-app colour setting did not exist. It now exists, and it is deliberately the smallest
+possible version: one row, three values, no colour picker.
+
+| | |
+|---|---|
+| Control | Settings → `Appearance` section, one menu `Picker`, between `Analysis` and `About` |
+| Values | `System` (default) · `Light` · `Dark` — a raw `String` under `app.appearance` |
+| Unknown / absent | resolves to `System`; nothing is written back on read |
+| Application | one value applied twice: `.preferredColorScheme(…)` at the app root **and**
+  `UIWindow.overrideUserInterfaceStyle` on every window of every connected scene, `.system` setting
+  `.unspecified` explicitly |
+| Why twice | `Theme.adaptive` and the two system-drawn sheets read the *trait collection*, not the
+  SwiftUI environment; `preferredColorScheme` alone leaves the tint, the chart lantern and a sheet's
+  background on the phone's appearance while the pills flip |
+| Sheets | none carries its own modifier; they inherit window + environment |
+| Widget / Live Activity | never reads the key. `AppAppearance` is app-target-only, so the extension
+  cannot name it |
+| Colour consequence | **no existing value moved.** Forcing Light paints exactly what system Light
+  paints; no asset variant was added (there are no colour sets). One token *was* added, for a defect
+  the switch made visible: `Theme.coralText`. The sleep timer's fading label was `.orange`
+  (2.20:1 on the white card), the player's play glyph `.indigo` (2.99:1 on the dark card base);
+  they are now 4.72 / 5.60:1 and 6.00 / 5.54:1. Measured against the §4 targets, not a new palette |
+
+The gate is `scripts/check.sh appearance` (`scripts/verify-appearance.swift`, 41 assertions: the
+default, the `@AppStorage` round trip, eight corrupt shapes plus a non-string and a missing key —
+each left untouched — the copy, the `.unspecified / .light / .dark` mapping, the key, and two source
+gates: the widget target cannot name the key, and no call site re-spells it).
+

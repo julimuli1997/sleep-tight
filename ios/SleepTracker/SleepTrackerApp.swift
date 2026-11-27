@@ -18,6 +18,10 @@ struct SleepTrackerApp: App {
     var body: some Scene {
         WindowGroup {
             ContentView(sleepRoute: widget.sleepRoute)
+                // The user's System / Light / Dark choice, applied to the whole app: the
+                // SwiftUI environment and the UIKit trait collection, from one value.
+                // Above every `.sheet`, because none of them carries its own modifier.
+                .modifier(AppearanceScope())
                 .environmentObject(widget.manager)
                 .onOpenURL { widget.open($0) }
                 .task {
