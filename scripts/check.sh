@@ -17,6 +17,10 @@
 set -uo pipefail
 
 cd "$(dirname "${BASH_SOURCE[0]}")/.." || exit 1
+# Harnesses that read the source tree find the root from here. `#filePath` is the relative
+# path this script passes to swiftc, so a harness run from another directory (a reviewer
+# re-running $TMPDIR/sleep-tight-checks/appearance) has no way to resolve it on its own.
+export SLEEP_TIGHT_ROOT="$PWD"
 
 OUT="${TMPDIR:-/tmp}/sleep-tight-checks"
 mkdir -p "$OUT"

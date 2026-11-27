@@ -38,6 +38,33 @@ func check(_ name: String, _ condition: Bool, _ detail: String) {
 struct Harness {
     static let suite = "sleep-tight.verify-appearance"
 
+    /// Set once in `main()` from `locateRoot()`.
+    static var repoRoot: URL!
+
+    static func locateRoot() -> URL? {
+        let anchors = ["ios/SleepTracker/Services/AppAppearance.swift", "ios/SleepTracker/Views/Theme.swift"]
+        var starts: [URL] = []
+        if let configured = ProcessInfo.processInfo.environment["SLEEP_TIGHT_ROOT"] {
+            starts.append(URL(fileURLWithPath: configured))
+        }
+        starts.append(URL(fileURLWithPath: FileManager.default.currentDirectoryPath))
+        starts.append(URL(fileURLWithPath: #filePath).deletingLastPathComponent())
+        for start in starts {
+            var directory = start
+            for _ in 0..<6 {
+                if anchors.allSatisfy({
+                    FileManager.default.fileExists(atPath: directory.appendingPathComponent($0).path)
+                }) {
+                    return directory
+                }
+                let parent = directory.deletingLastPathComponent()
+                if parent.path == directory.path { break }
+                directory = parent
+            }
+        }
+        return nil
+    }
+
     static func main() {
         let arguments = CommandLine.arguments
 
@@ -53,6 +80,15 @@ struct Harness {
             print("  FAIL could not open the harness suite \"\(suite)\"")
             exit(1)
         }
+        // The source gates below need the repo, and `#filePath` is relative when `check.sh`
+        // invokes the compiler — resolving it against the caller's cwd is only right if the
+        // caller sits at the root. Find it, or fail: an unreadable tree would make every
+        // "must be zero occurrences" gate pass without looking at anything.
+        guard let root = locateRoot() else {
+            print("  FAIL could not find the repo root (looked for ios/SleepTracker/Services/AppAppearance.swift)")
+            exit(1)
+        }
+        repoRoot = root
         defaults.removePersistentDomain(forName: suite)
         let key = AppAppearance.storageKey
 
@@ -271,11 +307,10 @@ struct Harness {
     }
 
     /// Every `occurrence` of `needle` in the `.swift` files under `relative`, from the repo
-    /// root — `#filePath` is `scripts/…`, so the gate does not depend on the caller's cwd.
+    /// root. Returns `-1` when the tree cannot be read, so a gate that asserts "zero hits"
+    /// fails instead of passing vacuously.
     static func occurrences(of needle: String, under relative: String) -> Int {
-        let root = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent()
-            .deletingLastPathComponent()
+        guard let root = repoRoot else { return -1 }
         let directory = root.appendingPathComponent(relative)
         guard let walker = FileManager.default.enumerator(at: directory, includingPropertiesForKeys: nil) else {
             return -1

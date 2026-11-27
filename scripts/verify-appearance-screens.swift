@@ -98,11 +98,44 @@ struct ScreensAudit {
     static let semantic = ["Color.primary", "Color.secondary", "Color.clear",
                            ".primary)", ".secondary)", ".clear)"]
 
-    static var root: URL {
-        URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+    /// Set once in `main()` from `locateRoot()`.
+    static var repoRoot: URL!
+
+    /// The repo root, found rather than assumed. `#filePath` is whatever `check.sh` passed
+    /// (`scripts/…`, i.e. relative), so resolving it against the *caller's* cwd is only
+    /// correct when the caller happens to sit at the root — and a harness that scans nothing
+    /// still prints "0 hits" for every "must be zero" gate. Walk up from both the cwd and the
+    /// script's own directory looking for a file only the repo has.
+    static func locateRoot() -> URL? {
+        let anchors = ["ios/SleepTracker/Views/Theme.swift"]
+        var starts: [URL] = []
+        if let configured = ProcessInfo.processInfo.environment["SLEEP_TIGHT_ROOT"] {
+            starts.append(URL(fileURLWithPath: configured))
+        }
+        starts.append(URL(fileURLWithPath: FileManager.default.currentDirectoryPath))
+        starts.append(URL(fileURLWithPath: #filePath).deletingLastPathComponent())
+        for start in starts {
+            var directory = start
+            for _ in 0..<6 {
+                if anchors.allSatisfy({
+                    FileManager.default.fileExists(atPath: directory.appendingPathComponent($0).path)
+                }) {
+                    return directory
+                }
+                let parent = directory.deletingLastPathComponent()
+                if parent.path == directory.path { break }
+                directory = parent
+            }
+        }
+        return nil
     }
 
     static func main() {
+        guard let root = locateRoot() else {
+            print("  FAIL could not find the repo root (looked for ios/SleepTracker/Views/Theme.swift)")
+            exit(1)
+        }
+        repoRoot = root
         let views = root.appendingPathComponent("ios/SleepTracker/Views")
 
         // 1. The literal-colour audit.
@@ -233,7 +266,7 @@ struct ScreensAudit {
     }
 
     static func text(_ relative: String) -> String {
-        (try? String(contentsOf: root.appendingPathComponent("ios/SleepTracker").appendingPathComponent(relative),
+        (try? String(contentsOf: repoRoot.appendingPathComponent("ios/SleepTracker").appendingPathComponent(relative),
                      encoding: .utf8)) ?? ""
     }
 
