@@ -1,0 +1,90 @@
+== hex of float literals ==
+Theme.cream              #FFFAEC
+Theme.gold               #F2D398
+Theme.violet             #8B6FFA
+Theme.indigo light       #5A4AE1
+Theme.indigo dark        #A08CFF
+Theme.goldInk light      #C28B2D
+Theme.coral light        #D6493E
+Theme.coral dark         #F27A6D
+Theme.mint light         #1D8C74
+Theme.mint dark          #6AD8C2
+Theme.onGold             #3B2A0B
+candy base               #EF8B80
+snow shadow              #1C1440
+
+== proposed ClipPlayerView fixes (glyph-only controls, P3 = 3.0) ==
+play glyph  light  Theme.indigo on white card        6.00:1
+play glyph  dark   Theme.indigo on card base         5.54:1
+fading text light  Theme.coral  on white card        4.30:1
+fading text dark   Theme.coral  on card base         5.60:1
+BEFORE: system .indigo #5856D6 on white (approx)     5.65:1
+
+== solve: fading-timer ink (11 pt semibold = P1, target 4.5:1) ==
+coral light x1.00 = #D6493E  on white 4.30:1
+coral light x0.95 = #CB453B  on white 4.70:1
+coral light x0.92 = #C54339  on white 4.96:1
+coral light x0.90 = #C14238  on white 5.14:1
+coral light x0.88 = #BC4037  on white 5.33:1
+Theme.coralText light floats (0.796, 0.271, 0.231) -> #CB453B
+Theme.coralText light on white   4.72:1
+Theme.coralText dark  on card    5.60:1
+
+== BEFORE: the two system colors the toggle audit replaces ==
+.orange light on white card      2.20:1  (FAIL P1)
+.orange dark  on card base       7.36:1
+.indigo light on white card      5.65:1  (off-brand)
+.indigo dark  on card base       2.99:1  (FAIL P3)
+
+== fixed decorative gradients keep their ink (unchanged values) ==
+Theme.onGold on gold stop        9.56:1
+white on candy base              2.42:1  (stripe vs base, decorative)
+
+== seasonal sprig leaves (decorative, both palettes already exist) ==
+day leafA    #3F7A5C
+night leafA  #4C8A68
+berry        #F6F3E9
+
+== full literal ledger: every off-token Color(red:) in the app ==
+Theme.swift:11  Theme.cream (fixed)            L #FFFAEC  D #FFFAEC
+Theme.swift:12  Theme.gold (fixed)             L #F2D398  D #F2D398
+Theme.swift:10  Theme.violet (fixed)           L #8B6FFA  D #8B6FFA
+Theme.swift:56  moon stop0 dark                L #FFFEF9  D -
+Theme.swift:57-59 moon light stops             L #FFF9E2  D -
+Theme.swift:58  moon light stop1               L #F8E0B1  D -
+Theme.swift:59  moon light stop2               L #E6BD71  D -
+Theme.swift:65  listening stop0 (fixed)        L #FFECD9  D #FFECD9
+Theme.swift:66  listening stop1 (fixed)        L #FFC0A9  D #FFC0A9
+Theme.swift:73  goldGradient stop0 (fixed)     L #FFF6E0  D #FFF6E0
+Theme.swift:78  Theme.onGold (fixed)           L #3B2A0B  D #3B2A0B
+Theme.swift:145-147 AppBackground dark         L #0B0D26  D -
+Theme.swift:146 AppBackground dark stop1       L #17143E  D -
+Theme.swift:147 AppBackground dark stop2       L #301E63  D -
+Theme.swift:148-150 AppBackground light        L #FAF9FF  D -
+Theme.swift:149 AppBackground light stop1      L #F3F1FE  D -
+Theme.swift:150 AppBackground light stop2      L #ECE9FE  D -
+HypnogramChart.swift:465 ribbon dark stop0     L #0E102A  D -
+HypnogramChart.swift:466 ribbon dark stop1     L #251C5B  D -
+HypnogramChart.swift:467 ribbon light stop0    L #F4F3FF  D -
+HypnogramChart.swift:468 ribbon light stop1    L #E4E1FC  D -
+HypnogramChart.swift:473 ribbon star dark      L #FFFCF3  D -
+HypnogramChart.swift:524 cloud shade dark      L #B8C2F5  D -
+HypnogramChart.swift:525 cloud shade light     L #8F94DB  D -
+Starfield.swift:22 star tint dark              L #FFFCF3  D -
+Starfield.swift:26 cross dark                  L #DEE3FF  D -
+Starfield.swift:26 cross light                 L #C9CFF2  D -
+Starfield.swift:433 cloud shade dark           L #B8C2F5  D -
+Starfield.swift:434 cloud shade light          L #8F94DB  D -
+Starfield.swift:438 cloud glow light           L #9994F0  D -
+RecordingView.swift:428 candy base (fixed)     L #EF8B80  D #EF8B80
+SeasonalKit.swift:84 snow shadow (fixed)       L #1C1440  D #1C1440
+SeasonalKit.swift:117 thread dark              L #9A8F6E  D -
+SeasonalKit.swift:118 thread light             L #6B6552  D -
+SeasonalKit.swift:199 day leafA                L #3C7A5A  D -
+SeasonalKit.swift:200 day leafB/C              L #2F5D46  D -
+SeasonalKit.swift:202 day leafD                L #48856A  D -
+SeasonalKit.swift:203 berry (both)             L #F6F3E9  D #F6F3E9
+SeasonalKit.swift:204 day rim                  L #C9C4B4  D -
+SeasonalKit.swift:207 night leafA              L #4C8A68  D -
+SeasonalKit.swift:208 night leafB/C            L #39684F  D -
+SeasonalKit.swift:210 night leafD              L #55957A  D -

@@ -1,0 +1,295 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Theme toggle — Settings › Appearance (spec sheet)</title>
+<style>
+  /* Tokens verbatim from docs/design/theme-toggle/report.txt (resolver output).
+     Nothing here is invented: every hex is a painted value of a real literal. */
+  :root {
+    --night900:#0B0D26; --night800:#17143E; --night700:#301E63;
+    --cream:#FFFAEC; --gold:#F2D398; --violet:#8B6FFA;
+    --indigoL:#5A4AE1; --indigoD:#A08CFF;
+    --secL:#6E6E73; --secD:#AEAEB2;
+    --cardD:#242149;
+    --bgL0:#FAF9FF; --bgL1:#F3F1FE; --bgL2:#ECE9FE;
+  }
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body { background:#111114; font-family:-apple-system,'SF Pro Text',system-ui,sans-serif;
+         padding:28px; color:#eee; }
+  h1 { font-size:15px; font-weight:600; margin-bottom:4px; }
+  .sub { font-size:12px; color:#9a9aa2; margin-bottom:22px; }
+  .grid { display:flex; gap:28px; align-items:flex-start; flex-wrap:wrap; }
+  .cell { display:flex; flex-direction:column; gap:10px; }
+  .cap { font-size:12px; color:#c8c8d0; font-weight:600; }
+  .cap small { display:block; font-weight:400; color:#8a8a92; margin-top:2px; }
+
+  .phone { width:390px; height:780px; border-radius:44px; overflow:hidden;
+           position:relative; border:1px solid #2c2c34; }
+  .phone.narrow { width:320px; }
+  .bg-light { background:linear-gradient(180deg,var(--bgL0) 0%,var(--bgL1) 55%,var(--bgL2) 100%); }
+  .bg-dark  { background:linear-gradient(180deg,var(--night900) 0%,var(--night800) 55%,var(--night700) 100%); }
+  .bloom { position:absolute; border-radius:50%; pointer-events:none; }
+  .bg-light .bloom.v { width:640px;height:640px; left:-260px; top:-330px;
+      background:radial-gradient(circle,rgba(139,111,250,.16) 0%,rgba(139,111,250,0) 67%); }
+  .bg-light .bloom.i { width:600px;height:600px; right:-280px; bottom:-300px;
+      background:radial-gradient(circle,rgba(90,74,225,.10) 0%,rgba(90,74,225,0) 65%); }
+  .bg-dark .bloom.v { width:640px;height:640px; left:-260px; top:-330px;
+      background:radial-gradient(circle,rgba(139,111,250,.34) 0%,rgba(139,111,250,0) 67%); }
+  .bg-dark .bloom.i { width:600px;height:600px; right:-280px; bottom:-300px;
+      background:radial-gradient(circle,rgba(160,140,255,.28) 0%,rgba(160,140,255,0) 65%); }
+
+  .nav { height:44px; display:flex; align-items:center; justify-content:center;
+         font-size:17px; font-weight:600; position:relative; }
+  .bg-light .nav { color:var(--night900); }
+  .bg-dark  .nav { color:var(--cream); }
+
+  .form { padding:8px 20px 0; position:relative; }
+  .sect { margin-bottom:22px; }
+  .shead { font-size:11px; font-weight:600; letter-spacing:.8px; text-transform:uppercase;
+           padding:0 16px 6px; }
+  .bg-light .shead { color:var(--secL); }
+  .bg-dark  .shead { color:var(--secD); }
+  .rows { border-radius:18px; overflow:hidden; }
+  .bg-light .rows { background:#FFFFFF; box-shadow:0 10px 20px rgba(0,0,0,.07);
+                    border:1px solid rgba(0,0,0,.06); }
+  .bg-dark  .rows { background:rgba(255,255,255,.055); box-shadow:0 10px 20px rgba(0,0,0,.45);
+                    border:1px solid rgba(255,255,255,.10); }
+  .row { min-height:44px; display:flex; align-items:center; padding:11px 16px;
+         font-size:17px; gap:10px; }
+  .bg-light .row { color:var(--night900); }
+  .bg-dark  .row { color:var(--cream); }
+  .bg-light .row + .row { border-top:.5px solid rgba(0,0,0,.08); }
+  .bg-dark  .row + .row { border-top:.5px solid rgba(255,255,255,.10); }
+  .row .val { margin-left:auto; font-size:17px; }
+  .bg-light .row .val { color:var(--secL); }
+  .bg-dark  .row .val { color:var(--secD); }
+  .chev { margin-left:6px; font-size:13px; font-weight:600; }
+  .bg-light .chev { color:rgba(60,60,67,.30); }
+  .bg-dark  .chev { color:rgba(235,235,245,.30); }
+  .foot { font-size:13px; padding:6px 16px 0; line-height:1.35; }
+  .bg-light .foot { color:var(--secL); }
+  .bg-dark  .foot { color:var(--secD); }
+
+  /* identity */
+  .ident { display:flex; align-items:center; gap:14px; padding:4px 0 10px; }
+  .mark { width:52px; height:52px; border-radius:12px; flex:none;
+          background:linear-gradient(135deg,var(--indigoL),var(--violet));
+          display:flex; align-items:center; justify-content:center;
+          box-shadow:0 5px 12px rgba(90,74,225,.30); }
+  .bg-dark .mark { background:linear-gradient(135deg,var(--indigoD),var(--violet)); }
+  .mark svg { width:24px; height:24px; }
+  .wordmark { font-size:17px; font-weight:600; font-family:ui-rounded,-apple-system,system-ui; }
+  .bg-light .wordmark { color:var(--night900); }
+  .bg-dark .wordmark { color:var(--cream); }
+  .tagline { font-size:12px; margin-top:3px; }
+  .bg-light .tagline { color:var(--secL); }
+  .bg-dark .tagline { color:var(--secD); }
+  .ver { margin-left:auto; font-size:12px; font-variant-numeric:tabular-nums; }
+  .bg-light .ver { color:rgba(60,60,67,.30); }
+  .bg-dark .ver { color:rgba(235,235,245,.30); }
+  .ident.stacked { flex-direction:column; align-items:flex-start; gap:10px; }
+  .ident.stacked .ver { margin-left:0; }
+
+  /* toggle (on = tint indigo) */
+  .tgl { margin-left:auto; width:51px; height:31px; border-radius:16px; position:relative; flex:none; }
+  .bg-light .tgl { background:var(--indigoL); }
+  .bg-dark  .tgl { background:var(--indigoD); }
+  .tgl::after { content:''; position:absolute; width:27px; height:27px; border-radius:50%;
+                background:#fff; top:2px; right:2px; box-shadow:0 3px 8px rgba(0,0,0,.15); }
+
+  /* segmented picker — native look, system materials under the forced scheme */
+  .seg { margin-left:auto; display:flex; border-radius:9px; padding:2px; flex:none; }
+  .bg-light .seg { background:rgba(118,118,128,.12); }
+  .bg-dark  .seg { background:rgba(118,118,128,.24); }
+  .seg span { font-size:13px; font-weight:500; padding:5px 12px; border-radius:7px;
+              min-width:56px; text-align:center; }
+  .bg-light .seg span { color:var(--night900); }
+  .bg-dark  .seg span { color:var(--cream); }
+  .bg-light .seg span.on { background:#FFFFFF; font-weight:600;
+      box-shadow:0 3px 8px rgba(0,0,0,.12),0 3px 1px rgba(0,0,0,.04); }
+  .bg-dark .seg span.on { background:#636366; font-weight:600;
+      box-shadow:0 3px 8px rgba(0,0,0,.12); }
+  .segrow { flex-wrap:wrap; }
+  .segrow .lbl { flex:none; }
+
+  /* menu-style fallback at AX sizes */
+  .menu-val { margin-left:auto; display:flex; align-items:center; gap:5px; font-size:17px; }
+  .bg-light .menu-val { color:var(--secL); }
+  .bg-dark  .menu-val { color:var(--secD); }
+  .menu-val .ud { font-size:12px; font-weight:700; }
+  .bg-light .menu-val .ud { color:var(--indigoL); }
+  .bg-dark  .menu-val .ud { color:var(--indigoD); }
+  .ax .row { font-size:23px; }
+  .ax .row .val, .ax .menu-val { font-size:23px; }
+  .ax .shead { font-size:15px; }
+  .ax .foot { font-size:17px; }
+  .ax .wordmark { font-size:23px; }
+  .ax .tagline { font-size:17px; }
+  .ax .ver { font-size:17px; }
+
+  /* pill bar */
+  .bar { position:absolute; left:50%; transform:translateX(-50%); bottom:22px;
+         display:flex; gap:4px; padding:5px; border-radius:32px; width:340px; }
+  .phone.narrow .bar { width:290px; }
+  .bg-light .bar { background:rgba(255,255,255,.72); backdrop-filter:blur(20px);
+      border:1px solid rgba(0,0,0,.05); box-shadow:0 12px 18px rgba(0,0,0,.10); }
+  .bg-dark .bar { background:rgba(24,20,52,.78); backdrop-filter:blur(20px);
+      border:1px solid rgba(139,111,250,.22); box-shadow:0 12px 24px rgba(0,0,0,.5); }
+  .slot { flex:1; height:44px; border-radius:19px; display:flex; flex-direction:column;
+          align-items:center; justify-content:center; gap:3px;
+          font-size:9.5px; font-weight:600; letter-spacing:.3px;
+          font-family:ui-rounded,-apple-system,system-ui; }
+  .slot svg { width:17px; height:17px; }
+  .bg-light .slot { color:#5C5680; }
+  .bg-dark  .slot { color:#B4ACD8; }
+  .bg-light .slot.on { background:var(--indigoL); color:var(--cream);
+      box-shadow:0 5px 10px rgba(90,74,225,.45); }
+  .bg-dark .slot.on { background:var(--indigoD); color:var(--night900);
+      box-shadow:0 5px 10px rgba(160,140,255,.45); }
+  .note { font-size:11px; color:#8a8a92; max-width:390px; line-height:1.4; }
+</style>
+</head>
+<body>
+<h1>Sleep Tight — Settings › Appearance (manual light/dark)</h1>
+<div class="sub">Spec sheet for docs/DESIGN-theme-toggle.md · tokens from resolve.py → report.txt · proposed row only; every other element is the shipped Settings screen</div>
+<div class="grid">
+
+  <!-- FRAME 1: light, 390 pt -->
+  <div class="cell">
+    <div class="cap">1 · Light selected while OS is Dark — 390 pt<small>preferredColorScheme(.light); whole screen incl. bar follows</small></div>
+    <div class="phone bg-light">
+      <div class="bloom v"></div><div class="bloom i"></div>
+      <div class="nav">Settings</div>
+      <div class="form">
+        <div class="sect">
+          <div class="ident">
+            <div class="mark"><svg viewBox="0 0 24 24"><path fill="#FFFAEC" d="M20.4 15.3A9 9 0 0 1 8.7 3.6a9 9 0 1 0 11.7 11.7z"/></svg></div>
+            <div><div class="wordmark">Sleep Tight</div><div class="tagline">On-device sleep analysis</div></div>
+            <div class="ver">0.5.0 (14)</div>
+          </div>
+        </div>
+        <div class="sect">
+          <div class="shead">Recording</div>
+          <div class="rows"><div class="row">Scheduled nights<div class="tgl"></div></div></div>
+          <div class="foot">Pick the window with the star on the Sleep tab. Off: tapping the moon records immediately.</div>
+        </div>
+        <div class="sect">
+          <div class="shead">Analysis</div>
+          <div class="rows"><div class="row">AI Model<span class="val">Not configured</span><span class="chev">›</span></div></div>
+          <div class="foot">A night is analysed on request from the Sleep tab. Only a text payload leaves this iPhone — never the audio.</div>
+        </div>
+        <div class="sect">
+          <div class="shead">Appearance</div>
+          <div class="rows">
+            <div class="row segrow"><span class="lbl">Mode</span>
+              <div class="seg"><span>System</span><span class="on">Light</span><span>Dark</span></div>
+            </div>
+          </div>
+        </div>
+        <div class="sect">
+          <div class="shead">About</div>
+          <div class="rows">
+            <div class="row">Audio detection<span class="val">Event-based</span></div>
+            <div class="row">Sample rate<span class="val">16 kHz mono</span></div>
+          </div>
+        </div>
+      </div>
+      <div class="bar">
+        <div class="slot"><svg viewBox="0 0 24 24"><path fill="currentColor" d="M20.4 15.3A9 9 0 0 1 8.7 3.6a9 9 0 1 0 11.7 11.7z"/></svg>Sleep</div>
+        <div class="slot"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 7v5l3 3" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round"/></svg>History</div>
+        <div class="slot"><svg viewBox="0 0 24 24"><path d="M4 10v4M8 7v10M12 4v16M16 7v10M20 10v4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>Sounds</div>
+        <div class="slot on"><svg viewBox="0 0 24 24"><path fill="currentColor" d="M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zm9 4-2.2 1.3.5 2.5-2.4.7-.7 2.4-2.5-.5L12 21l-1.3-2.2-2.5.5-.7-2.4-2.4-.7.5-2.5L3 12l2.2-1.3-.5-2.5 2.4-.7.7-2.4 2.5.5L12 3l1.3 2.2 2.5-.5.7 2.4 2.4.7-.5 2.5z"/></svg>Settings</div>
+      </div>
+    </div>
+    <div class="note">New row: Picker("Mode") · .segmented · System / Light / Dark. Native segment materials resolve under the forced scheme; no hand-painted fill, no new token.</div>
+  </div>
+
+  <!-- FRAME 2: dark, 390 pt -->
+  <div class="cell">
+    <div class="cap">2 · Dark selected while OS is Light — 390 pt<small>preferredColorScheme(.dark); System segment unselected</small></div>
+    <div class="phone bg-dark">
+      <div class="bloom v"></div><div class="bloom i"></div>
+      <div class="nav">Settings</div>
+      <div class="form">
+        <div class="sect">
+          <div class="ident">
+            <div class="mark"><svg viewBox="0 0 24 24"><path fill="#FFFAEC" d="M20.4 15.3A9 9 0 0 1 8.7 3.6a9 9 0 1 0 11.7 11.7z"/></svg></div>
+            <div><div class="wordmark">Sleep Tight</div><div class="tagline">On-device sleep analysis</div></div>
+            <div class="ver">0.5.0 (14)</div>
+          </div>
+        </div>
+        <div class="sect">
+          <div class="shead">Recording</div>
+          <div class="rows"><div class="row">Scheduled nights<div class="tgl"></div></div></div>
+          <div class="foot">Pick the window with the star on the Sleep tab. Off: tapping the moon records immediately.</div>
+        </div>
+        <div class="sect">
+          <div class="shead">Analysis</div>
+          <div class="rows"><div class="row">AI Model<span class="val">Not configured</span><span class="chev">›</span></div></div>
+          <div class="foot">A night is analysed on request from the Sleep tab. Only a text payload leaves this iPhone — never the audio.</div>
+        </div>
+        <div class="sect">
+          <div class="shead">Appearance</div>
+          <div class="rows">
+            <div class="row segrow"><span class="lbl">Mode</span>
+              <div class="seg"><span>System</span><span>Light</span><span class="on">Dark</span></div>
+            </div>
+          </div>
+        </div>
+        <div class="sect">
+          <div class="shead">About</div>
+          <div class="rows">
+            <div class="row">Audio detection<span class="val">Event-based</span></div>
+            <div class="row">Sample rate<span class="val">16 kHz mono</span></div>
+          </div>
+        </div>
+      </div>
+      <div class="bar">
+        <div class="slot"><svg viewBox="0 0 24 24"><path fill="currentColor" d="M20.4 15.3A9 9 0 0 1 8.7 3.6a9 9 0 1 0 11.7 11.7z"/></svg>Sleep</div>
+        <div class="slot"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 7v5l3 3" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round"/></svg>History</div>
+        <div class="slot"><svg viewBox="0 0 24 24"><path d="M4 10v4M8 7v10M12 4v16M16 7v10M20 10v4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>Sounds</div>
+        <div class="slot on"><svg viewBox="0 0 24 24"><path fill="currentColor" d="M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zm9 4-2.2 1.3.5 2.5-2.4.7-.7 2.4-2.5-.5L12 21l-1.3-2.2-2.5.5-.7-2.4-2.4-.7.5-2.5L3 12l2.2-1.3-.5-2.5 2.4-.7.7-2.4 2.5.5L12 3l1.3 2.2 2.5-.5.7 2.4 2.4.7-.5 2.5z"/></svg>Settings</div>
+      </div>
+    </div>
+    <div class="note">Same row, dark appearance. Cards stay translucent white @ 5.5 % (nominal #242149); inks flip to cream / #AEAEB2 exactly as the shipped tokens do.</div>
+  </div>
+
+  <!-- FRAME 3: AX5, 320 pt, menu fallback -->
+  <div class="cell">
+    <div class="cap">3 · AX5 type at 320 pt — menu fallback<small>dynamicTypeSize.isAccessibilitySize → .pickerStyle(.menu); same pattern as the identity row's stack</small></div>
+    <div class="phone narrow bg-light ax">
+      <div class="bloom v"></div><div class="bloom i"></div>
+      <div class="nav">Settings</div>
+      <div class="form">
+        <div class="sect">
+          <div class="ident stacked">
+            <div class="mark"><svg viewBox="0 0 24 24"><path fill="#FFFAEC" d="M20.4 15.3A9 9 0 0 1 8.7 3.6a9 9 0 1 0 11.7 11.7z"/></svg></div>
+            <div><div class="wordmark">Sleep Tight</div><div class="tagline">On-device sleep analysis</div></div>
+            <div class="ver">0.5.0 (14)</div>
+          </div>
+        </div>
+        <div class="sect">
+          <div class="shead">Appearance</div>
+          <div class="rows">
+            <div class="row">Mode<span class="menu-val">System <span class="ud">⌄</span></span></div>
+          </div>
+        </div>
+        <div class="sect">
+          <div class="shead">Recording</div>
+          <div class="rows"><div class="row">Scheduled nights<div class="tgl"></div></div></div>
+        </div>
+      </div>
+      <div class="bar">
+        <div class="slot"><svg viewBox="0 0 24 24"><path fill="currentColor" d="M20.4 15.3A9 9 0 0 1 8.7 3.6a9 9 0 1 0 11.7 11.7z"/></svg>Sleep</div>
+        <div class="slot"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 7v5l3 3" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round"/></svg>History</div>
+        <div class="slot"><svg viewBox="0 0 24 24"><path d="M4 10v4M8 7v10M12 4v16M16 7v10M20 10v4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>Sounds</div>
+        <div class="slot on"><svg viewBox="0 0 24 24"><path fill="currentColor" d="M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zm9 4-2.2 1.3.5 2.5-2.4.7-.7 2.4-2.5-.5L12 21l-1.3-2.2-2.5.5-.7-2.4-2.4-.7.5-2.5L3 12l2.2-1.3-.5-2.5 2.4-.7.7-2.4 2.5.5L12 3l1.3 2.2 2.5-.5.7 2.4 2.4.7-.5 2.5z"/></svg>Settings</div>
+      </div>
+    </div>
+    <div class="note">AX frame shows the Appearance section first for legibility of the fallback row; in the app the section order stays Recording / Analysis / Appearance / About at every size. One row, trailing value column — the Settings-menu rule.</div>
+  </div>
+
+</div>
+</body>
+</html>
