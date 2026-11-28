@@ -258,7 +258,9 @@ struct SleepTimeWidgetView: View {
         return ZStack {
             // The glow is a score cue, so it is omitted in the tinted rendering and under
             // Increase Contrast, where decoration must not compete with the ring.
-            if !accented, contrast != .increased, !copy.nightIsRunning, let band = copy.scoreBand {
+            if !accented, contrast != .increased, !copy.nightIsRunning,
+               copy.recoverySlots == nil, !redactionReasons.contains(.privacy),
+               let band = copy.scoreBand {
                 Circle()
                     .fill(RadialGradient(
                         colors: [WidgetTheme.scoreBand(band).opacity(WidgetTheme.scoreGlowOpacity), .clear],
@@ -292,7 +294,8 @@ struct SleepTimeWidgetView: View {
                 .stroke(accented ? Color.primary : WidgetTheme.gold,
                         style: StrokeStyle(lineWidth: ringWidth, lineCap: .round))
                 .frame(width: WidgetFrame.mediumRingDiameter, height: WidgetFrame.mediumRingDiameter)
-        } else if let score = copy.score, let band = copy.scoreBand {
+        } else if copy.recoverySlots == nil, !redactionReasons.contains(.privacy),
+                  let score = copy.score, let band = copy.scoreBand {
             Circle()
                 .trim(from: 0, to: Double(score) / 100)
                 .stroke(accented ? Color.primary : WidgetTheme.scoreBand(band),
@@ -624,9 +627,13 @@ struct SleepTimeWidgetView: View {
                 Image(systemName: "arrow.up.forward.app")
                     .font(.system(size: 13))
                 if isMedium {
-                    Text("Open").font(.system(size: 11, weight: .medium, design: .rounded))
+                    Text("Open")
+                        .font(.system(size: 11, weight: .medium, design: .rounded))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
                 }
             }
+            .lineLimit(1)
             .foregroundStyle(paint.ink)
             .frame(width: frame.open.width, height: frame.open.height)
             .contentShape(Rectangle())

@@ -1,6 +1,6 @@
 import CoreGraphics
 
-/// The five slots both Home Screen faces draw into.
+/// The slots both Home Screen faces draw into: small's five, medium's eight.
 ///
 /// **One frame, two faces.** `idle`, `armed`, `recording` and the recovery states place the
 /// *same* boxes at the same coordinates; a night starting swaps content inside boxes and
