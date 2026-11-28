@@ -28,16 +28,33 @@ struct WidgetCopy {
     static let overdueMessage = "Armed night didn't start"
     static let liveStatus = "Session active"
     static let staleStatus = "Still recording?"
+    /// Short phrases both widget families draw. Kept here so a wording fix reaches
+    /// every face instead of one process or one family.
+    static let openApp = "Open app"
+    static let tapToOpen = "Tap to open"
+    static let recordingWord = "Recording"
+    static let armedForPrefix = "Armed for"
+    static let armedCompactPrefix = "Armed"
+    static let noNightYet = "No night yet"
+    static let noRecentNights = "No recent nights"
+    static let waitingToStart = "Waiting to start"
     static let failureLifetime: TimeInterval = 10 * 60
+    /// The app writes a heartbeat at this cadence; `heartbeatLifetime` is how long the
+    /// tile tolerates no write before it asks "Still recording?". One constant each, so
+    /// the writer and the reader cannot drift apart.
+    static let heartbeatInterval: TimeInterval = 10 * 60
     static let heartbeatLifetime: TimeInterval = 30 * 60
     static let recordingLifetime: TimeInterval = 14 * 3600
+    /// Timeline refresh cadence. The recorder's heartbeat is every 10 minutes; the tile
+    /// asks for a reload well inside that, and the idle face only needs a few a day.
+    static let recordingRefreshInterval: TimeInterval = 15 * 60
+    static let idleRefreshInterval: TimeInterval = 6 * 3600
 
     let state: State
     let age: NightAge
     let seconds: Int?
     let score: Int?
     let sessionID: UUID?
-    let recordingDeadline: Date?
     private let capability: WidgetCapability?
     private let date: Date
     private let started: Date?
@@ -52,7 +69,6 @@ struct WidgetCopy {
         seconds = age.isRecent ? snapshot.lastNightSeconds : nil
         score = age.isRecent ? snapshot.lastNightScore : nil
         sessionID = snapshot.sessionID
-        recordingDeadline = snapshot.recordingDeadline
         capability = snapshot.capability
         if !channelAvailable { state = .bridgeUnavailable; return }
         if snapshot.phase != .recording {
@@ -125,7 +141,7 @@ struct WidgetCopy {
     }
 
     static func nextRefresh(for snapshot: WidgetSnapshot, now: Date) -> Date {
-        now.addingTimeInterval(snapshot.phase == .recording ? 15 * 60 : 6 * 3600)
+        now.addingTimeInterval(snapshot.phase == .recording ? recordingRefreshInterval : idleRefreshInterval)
     }
 
     var duration: String? { seconds.map(WidgetSnapshot.durationLabel(seconds:)) }
@@ -135,6 +151,16 @@ struct WidgetCopy {
     var scoreLine: String? {
         guard let score else { return age.isFresh ? "No score yet" : nil }
         return "Score \(score) · \(SleepScore.band(for: score).verdictWord)"
+    }
+
+    /// The idle heading both families draw. `compact` is the small Home Screen tile, which
+    /// says "Last night" where the wider faces can name the morning.
+    func idleStatus(compact: Bool) -> String {
+        switch age {
+        case .none: Self.noNightYet
+        case .today, .yesterday: compact ? "Last night" : (age.dateWord ?? "Last night")
+        case .aged, .expired: age.dateWord ?? Self.noNightYet
+        }
     }
 
     var isRecording: Bool {
@@ -201,13 +227,14 @@ struct WidgetCopy {
     enum StartAvailability: Equatable {
         case available, requiresNewerOS, microphoneRequired, liveActivityRequired, unavailable
 
-        var detail: String {
+        var detail: String? {
             switch self {
             case .requiresNewerOS: "Requires iOS 18 or later"
             case .microphoneRequired: "Allow microphone access"
             case .liveActivityRequired: "Enable Live Activities"
-            case .unavailable: "Start a night in Sleep Tight"
-            case .available: "Up to 8 hours"
+            // `.available` never reaches the caption (the pill starts in place), and
+            // `.unavailable` is pre-empted by a recovery slot earlier in `captionSpec`.
+            case .available, .unavailable: nil
             }
         }
     }
@@ -253,7 +280,10 @@ struct WidgetCopy {
         }
 
         let action = home ? " Open Sleep Tight." : ""
-        let scoreDetail = score.map { "\($0) of 100, \(SleepScore.band(for: $0).verdictWord)." }
+        // The Home Screen tile draws the duration, never the score. Speaking a number the
+        // tile does not show would go stale on a score-only publish (the Home Screen is not
+        // reloaded for it), so only the accessory speaks the score.
+        let scoreDetail = home ? nil : score.map { "\($0) of 100, \(SleepScore.band(for: $0).verdictWord)." }
         if !redacted, circular, age.isFresh, let scoreDetail {
             return "Sleep Tight. Sleep score \(scoreDetail)"
         }
@@ -265,12 +295,20 @@ struct WidgetCopy {
         return "Sleep Tight. \(dateWord), \(spokenDuration(seconds)).\(detail)\(action)"
     }
 
+    /// The stale running card still attaches a Stop control. Speaking "Open Sleep Tight"
+    /// from a destructive button names the wrong action; the recovery link keeps the
+    /// `accessibilityLabel` wording above.
+    var staleStopAccessibilityLabel: String {
+        "Sleep Tight. The recording may have ended. Stop recording."
+    }
+
     private func clock(_ date: Date) -> String {
-        let formatter = DateFormatter()
-        formatter.calendar = calendar
-        formatter.timeZone = calendar.timeZone
-        formatter.timeStyle = .short
-        return formatter.string(from: date)
+        // A value-type style, not a new `DateFormatter` per VoiceOver call.
+        date.formatted(
+            Date.FormatStyle(date: .omitted, time: .shortened,
+                             calendar: calendar, timeZone: calendar.timeZone)
+                .locale(calendar.locale ?? .current)
+        )
     }
 
     private func spokenDuration(_ seconds: Int) -> String {

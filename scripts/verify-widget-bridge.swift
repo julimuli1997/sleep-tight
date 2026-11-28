@@ -298,9 +298,36 @@ struct VerifyWidgetBridge {
                   && copy.scoreLine == (days < 7 ? "Score 92 · Excellent" : nil))
         }
         let fresh = WidgetCopy(sample, at: now, calendar: calendar)
-        check("home accessibility speaks duration, labelled score and action",
+        check("home accessibility speaks duration and action, never the score it does not draw",
               fresh.accessibilityLabel(home: true, redacted: false) ==
-              "Sleep Tight. Last night, 7 hours 13 minutes. Score 92 of 100, Excellent. Open Sleep Tight.")
+              "Sleep Tight. Last night, 7 hours 13 minutes. Open Sleep Tight.")
+        // The helper is only half the path: the Home Screen view and the shared action
+        // wrapper must actually select the home variant, and the widget default must stay
+        // compact for the accessory.
+        let homeCard = source("ios/SleepTrackerWidget/SleepTimeWidgetView.swift")
+        let action = source("ios/SleepTrackerWidget/WidgetAction.swift")
+        check("the Home Screen view passes home: true to its fallback action",
+              homeCard.contains("WidgetAction(copy: copy, home: true)"))
+        check("the Home Screen Stop control speaks the home label",
+              homeCard.contains("copy.accessibilityLabel(home: true"))
+        check("WidgetAction defaults to the accessory label and forwards the home flag",
+              action.contains("var home = false")
+                && action.contains("accessibilityLabel(home: home"))
+        check("the stale Stop control speaks Stop recording, not Open Sleep Tight",
+              homeCard.contains("copy.staleStopAccessibilityLabel")
+                && WidgetCopy(.init(phase: .recording, startedAt: now.addingTimeInterval(-60), sessionID: UUID()),
+                              at: now, calendar: calendar).staleStopAccessibilityLabel
+                    == "Sleep Tight. The recording may have ended. Stop recording.")
+        var clockCalendar = Calendar(identifier: .gregorian)
+        clockCalendar.timeZone = TimeZone(secondsFromGMT: 0) ?? .current
+        clockCalendar.locale = Locale(identifier: "en_GB")
+        let clockNow = Date(timeIntervalSince1970: 1_800_000_000)
+        let clockCopy = WidgetCopy(.init(phase: .recording, startedAt: clockNow.addingTimeInterval(-60),
+                                         sessionID: UUID()),
+                                   at: clockNow, calendar: clockCalendar)
+        check("the spoken clock is fixed by the copy's locale and timezone",
+              clockCopy.accessibilityLabel(home: false, redacted: false) ==
+              "Sleep Tight. Recording since 7:59. Stop recording.")
         check("empty tile doesn't promise that opening the app starts a recording",
               WidgetCopy(.init(), at: now).accessibilityLabel(home: true, redacted: false) ==
               "Sleep Tight. No night recorded yet. Open Sleep Tight.")

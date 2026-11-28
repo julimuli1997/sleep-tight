@@ -41,13 +41,13 @@ struct SleepAccessoryWidgetView: View {
     private var circular: some View {
         VStack(spacing: gap) {
             glyph
-                .font(.system(size: 22))
+                .font(.system(size: WidgetTheme.accessoryGlyphSize))
                 .foregroundStyle(.primary)
-                .frame(width: 22, height: 22)
+                .frame(width: WidgetTheme.accessoryGlyphSize, height: WidgetTheme.accessoryGlyphSize)
                 .unredacted()
                 .accessibilityHidden(true)
             circularValue
-                .frame(height: 20)
+                .frame(height: WidgetTheme.accessoryCircularValueHeight)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
@@ -56,11 +56,22 @@ struct SleepAccessoryWidgetView: View {
     private var circularValue: some View {
         switch copy.state {
         case .recording(let start?):
-            line(Text(start, style: .timer), size: 13)
+            line(Text(start, style: .timer), size: WidgetTheme.accessoryTimerSize)
+        case .recording(nil):
+            // A start in the future is not an elapsed time, but the glyph is listening.
+            line(Text(WidgetCopy.recordingWord), size: WidgetTheme.accessoryTimerSize).unredacted()
+        case .staleRecording:
+            // Same running face as Home: a stale night still counts from its start, and
+            // without one it says "Recording" rather than a blank dash.
+            if let start = copy.runningStart {
+                line(Text(start, style: .timer), size: WidgetTheme.accessoryTimerSize)
+            } else {
+                line(Text(WidgetCopy.recordingWord), size: WidgetTheme.accessoryTimerSize).unredacted()
+            }
         case .armed(let start), .waiting(let start):
-            line(Text(start, style: .time), size: 14).unredacted()
+            line(Text(start, style: .time), size: WidgetTheme.accessoryArmedTimeSize).unredacted()
         case .idle where copy.circularIdleValue != WidgetCopy.dash:
-            let size = copy.score != nil && !dynamicType.isAccessibilitySize ? circularSize : 13
+            let size = copy.score != nil && !dynamicType.isAccessibilitySize ? circularSize : WidgetTheme.accessoryTimerSize
             line(Text(copy.circularIdleValue), size: size).privacySensitive()
         default:
             line(Text(WidgetCopy.dash), size: circularSize).unredacted()
@@ -72,36 +83,36 @@ struct SleepAccessoryWidgetView: View {
             switch copy.state {
             case .recording(let start):
                 HStack(spacing: 4) {
-                    Circle().fill(.primary).frame(width: 5, height: 5).accessibilityHidden(true)
-                    header(Text("Session active"))
+                    Circle().fill(.primary).frame(width: WidgetTheme.accessoryRecordingDot, height: WidgetTheme.accessoryRecordingDot).accessibilityHidden(true)
+                    header(Text(WidgetCopy.liveStatus))
                 }
                 if let start {
                     value(Text(start, style: .timer))
                     detail(Text("Sleep session · tap to stop"))
                 } else {
-                    value(Text("Recording"))
+                    value(Text(WidgetCopy.recordingWord))
                     detail(Text("Tap to stop")).unredacted()
                 }
             case .armed(let start):
-                header(Text("Armed for \(start, style: .time)"))
+                header(Text("\(WidgetCopy.armedForPrefix) \(start, style: .time)"))
                 value(Text("in \(start, style: .relative)")).unredacted()
-                detail(Text("Open app")).unredacted()
+                detail(Text(WidgetCopy.openApp)).unredacted()
             case .waiting(let start):
-                header(Text("Armed for \(start, style: .time)"))
-                line(Text("Waiting to start"), size: rectHeaderSize).unredacted()
-                detail(Text("Open app")).unredacted()
+                header(Text("\(WidgetCopy.armedForPrefix) \(start, style: .time)"))
+                line(Text(WidgetCopy.waitingToStart), size: rectHeaderSize).unredacted()
+                detail(Text(WidgetCopy.openApp)).unredacted()
             case .overdue:
-                message(WidgetCopy.overdueMessage, hint: "Tap to open", size: rectHeaderSize)
+                message(WidgetCopy.overdueMessage, hint: WidgetCopy.tapToOpen, size: rectHeaderSize)
             case .bridgeUnavailable, .microphoneOff, .startFailed, .staleRecording:
                 if let recovery = copy.recoveryCopy {
-                    message(recovery.title, hint: "Open app", size: rectHeaderSize)
+                    message(recovery.title, hint: WidgetCopy.openApp, size: rectHeaderSize)
                 }
             case .idle:
                 switch copy.age {
-                case .none: message("No night yet", hint: "Open app", size: 17)
-                case .expired: message("No recent nights", hint: "Open app", size: 16)
+                case .none: message(WidgetCopy.noNightYet, hint: WidgetCopy.openApp, size: 17)
+                case .expired: message(WidgetCopy.noRecentNights, hint: WidgetCopy.openApp, size: 16)
                 default:
-                    header(Text(copy.age.dateWord ?? "Last night"))
+                    header(Text(copy.idleStatus(compact: false)))
                     value(Text(copy.duration ?? WidgetCopy.dash)).privacySensitive()
                     if let scoreLine = copy.scoreLine { detail(Text(scoreLine)).privacySensitive() }
                 }

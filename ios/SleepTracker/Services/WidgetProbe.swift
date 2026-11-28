@@ -30,7 +30,9 @@ import OSLog
 /// `docs/widget.md` §6 records what the last run printed.
 @MainActor
 enum WidgetProbe {
+    #if DEBUG
     private static let logName = "widget-probe.log"
+    #endif
 
     static func runIfRequested(manager: SleepSessionManager) async {
         let mode = UserDefaults.standard.string(forKey: "widget.probe")?
@@ -150,12 +152,16 @@ enum WidgetProbe {
         return "phase=\(snapshot.phase.rawValue), startedAt=\(started), lastNight=\(length)"
     }
 
+    #if DEBUG
     private static var documentsDirectory: URL {
-        FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first
+            ?? URL(fileURLWithPath: NSTemporaryDirectory(), isDirectory: true)
     }
 
     /// Append-only, timestamped: a second run cannot erase the evidence of the first, and
     /// the file lives in Documents because `devicectl --console` never shows `Logger`.
+    /// Diagnostic writes are debug-only: the probe must not add a log file to a release
+    /// install.
     private static func record(_ line: String) {
         let stamp = ISO8601DateFormatter().string(from: Date())
         Logger(subsystem: "com.julimuli1997.SleepTracker", category: "widget-probe")
@@ -171,4 +177,7 @@ enum WidgetProbe {
             try? data.write(to: url, options: .atomic)
         }
     }
+    #else
+    private static func record(_ line: String) {}
+    #endif
 }

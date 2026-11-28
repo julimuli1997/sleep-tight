@@ -11,9 +11,26 @@ enum WidgetTheme {
     static let violet = Color(red: 0.545, green: 0.435, blue: 0.980)   // #8B6FFA
     static let cream = Color(red: 1.000, green: 0.980, blue: 0.925)
     static let gold = Color(red: 0.949, green: 0.827, blue: 0.596)
+    /// Doc-only token: the pre-merge stop pill's ink. No shipped view reads it; the tile
+    /// paints through `PillResolver`. Kept because `docs/widget-frame.md` names it when
+    /// describing the retired composition.
     static let nightInk = Color(red: 0.043, green: 0.051, blue: 0.149)
     /// The app's dark-mode coral ink — the one hue that means "live".
     static let coral = Color(red: 0.949, green: 0.478, blue: 0.427)
+
+    // Paint and accessory type sizes that are not frame geometry: they scale with the
+    // content, not with the tile.
+    static let moonHaloOpacity: Double = 0.45
+    static let moonHaloRadiusRatio: CGFloat = 0.18
+    static let moonHaloOffsetY: CGFloat = 4
+    static let liveDot: CGFloat = 6
+    /// The accessory's recording dot is deliberately smaller than the Home Screen's
+    /// `liveDot`; naming it keeps the literal out of the accessory view.
+    static let accessoryRecordingDot: CGFloat = 5
+    static let accessoryGlyphSize: CGFloat = 22
+    static let accessoryCircularValueHeight: CGFloat = 20
+    static let accessoryTimerSize: CGFloat = 13
+    static let accessoryArmedTimeSize: CGFloat = 14
 
     /// `Theme.moon(_:)`, dark branch. A widget sits on the night gradient in both
     /// appearances (see `NightBackground`), so only the dark stops are ever drawn.

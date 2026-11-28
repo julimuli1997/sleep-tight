@@ -46,6 +46,16 @@ final class WidgetSync: ObservableObject {
     private var recordingActivity: Activity<SleepRecordingActivity>?
     private var activityMonitor: Task<Void, Never>?
 
+    /// Timing that used to be spelled inline at each call site.
+    private enum Timing {
+        /// Matches `WidgetCopy.heartbeatLifetime`'s writer side; one constant each keeps
+        /// the write cadence and the stale threshold from drifting apart.
+        static let heartbeatInterval = WidgetCopy.heartbeatInterval
+        /// One publish per burst. 120 ms swallows a synchronous burst and is invisible
+        /// next to the tap that caused it.
+        static let publishDebounce: Duration = .milliseconds(120)
+    }
+
     private init() {}
 
     /// Idempotent whether called first by an intent or a scene.
@@ -142,7 +152,9 @@ final class WidgetSync: ObservableObject {
         guard armedDeadline == manager.armedPlan?.start,
               armedDeadline.map({ Date() <= $0.addingTimeInterval(WidgetBridge.armedGrace) }) ?? true else {
             republish()
-            return
+            // The tile's armed deadline is no longer the manager's plan. A success here
+            // would leave the user with a tap that started nothing.
+            throw StartError.staleArmedPlan
         }
         guard WidgetStore.activeChannel != .unavailable else { throw StartError.bridgeUnavailable }
         guard AVAudioApplication.shared.recordPermission == .granted else { republish(); return }
@@ -217,12 +229,13 @@ final class WidgetSync: ObservableObject {
     }
 
     private enum StartError: LocalizedError {
-        case captureUnavailable, bridgeUnavailable
+        case captureUnavailable, bridgeUnavailable, staleArmedPlan
 
         var errorDescription: String? {
             switch self {
             case .captureUnavailable: "Couldn't start widget recording. Open Sleep Tight to record in the app."
             case .bridgeUnavailable: "Couldn't sync with the widget. Open Sleep Tight to record in the app."
+            case .staleArmedPlan: "This start link is out of date. Open Sleep Tight to start recording."
             }
         }
     }
@@ -235,8 +248,42 @@ final class WidgetSync: ObservableObject {
     /// no file behind it is what a stale tile looks like, and the app is the only writer.
     func publish(updateHeartbeat: Bool = false) {
         reconcileActivity()
-        var snapshot = WidgetSnapshot()
         let previous = lastPublished
+        var snapshot = WidgetSnapshot()
+        applyPhase(to: &snapshot, previous: previous, updateHeartbeat: updateHeartbeat)
+        applyRecentNight(to: &snapshot)
+
+        guard snapshot != lastPublished else { return }
+
+        guard WidgetStore.save(snapshot) else {
+            // No channel: the entitlements did not survive signing (Xcode strips what the
+            // profile cannot grant) or the device is locked before first unlock. Say it
+            // with the channel named, instead of drawing a tile that never updates.
+            log.error("widget snapshot not written — channel \(WidgetStore.activeChannel.rawValue, privacy: .public), group \(WidgetBridge.appGroup, privacy: .public)")
+            return
+        }
+        lastPublished = snapshot
+
+        // A heartbeat normally draws nothing, so it does not reload. The exception is a
+        // heartbeat that arrives after the stale window has already elapsed: the write
+        // moves the store back to "live", and without a reload the tile keeps asking
+        // "Still recording?" until WidgetKit's next scheduled refresh.
+        let heartbeatClearsStale = updateHeartbeat
+            && previous?.lastHeartbeatAt.map { Date().timeIntervalSince($0) >= WidgetCopy.heartbeatLifetime } == true
+
+        // A write is not a redraw. Only the family whose picture changed is asked to redraw,
+        // so a heartbeat (which draws nothing) and a score (which the Home Screen does not
+        // draw) no longer cost a full tile redraw.
+        for surface in WidgetSurface.allCases {
+            guard heartbeatClearsStale
+                || WidgetPublish.requiresReload(previous: drawn[surface], next: snapshot, on: surface) else { continue }
+            drawn[surface] = snapshot
+            WidgetCenter.shared.reloadTimelines(ofKind: surface.kind)
+        }
+    }
+
+    /// Capability and phase → the snapshot fields that follow directly from the manager.
+    private func applyPhase(to snapshot: inout WidgetSnapshot, previous: WidgetSnapshot?, updateHeartbeat: Bool) {
         let microphone: WidgetCapability.Microphone
         switch AVAudioApplication.shared.recordPermission {
         case .granted: microphone = .granted
@@ -263,7 +310,7 @@ final class WidgetSync: ObservableObject {
             }
             lastStartFailureAt = nil
             if heartbeat == nil {
-                heartbeat = Timer.publish(every: 10 * 60, on: .main, in: .common).autoconnect().sink { [weak self] _ in
+                heartbeat = Timer.publish(every: Timing.heartbeatInterval, on: .main, in: .common).autoconnect().sink { [weak self] _ in
                     Task { @MainActor in self?.publish(updateHeartbeat: true) }
                 }
             }
@@ -276,40 +323,28 @@ final class WidgetSync: ObservableObject {
 
         if snapshot.phase != .recording { heartbeat = nil }
         snapshot.lastStartFailureAt = lastStartFailureAt
+    }
 
-        if let last = recentNight, let ended = last.endedAt {
-            snapshot.lastNightSeconds = max(0, Int(ended.timeIntervalSince(last.startedAt)))
-            snapshot.lastNightEndedAt = ended
-            let note = MorningNoteStore.note(for: last.id)
-            let history = manager.savedSessions
-            let window = InsightsStore.consistencyWindow(for: last, history: history)
-            let key = "\(last.id.uuidString)|\(note?.rawValue ?? "-")|\(window.map(\.id.uuidString).joined(separator: ","))"
-            if scoreMemo?.key != key {
-                scoreMemo = ScoreMemo(key: key, score: InsightsStore.score(for: last, history: history))
-            }
-            snapshot.lastNightScore = scoreMemo?.score
-        } else {
+    /// The frozen last-night fields. The score depends on the night, its morning note and
+    /// its consistency window, so it is memoized separately from the snapshot write.
+    private func applyRecentNight(to snapshot: inout WidgetSnapshot) {
+        guard let last = recentNight, let ended = last.endedAt else {
             scoreMemo = nil
-        }
-
-        guard snapshot != lastPublished else { return }
-
-        guard WidgetStore.save(snapshot) else {
-            // No channel: the entitlements did not survive signing (Xcode strips what the
-            // profile cannot grant) or the device is locked before first unlock. Say it
-            // with the channel named, instead of drawing a tile that never updates.
-            log.error("widget snapshot not written — channel \(WidgetStore.activeChannel.rawValue, privacy: .public), group \(WidgetBridge.appGroup, privacy: .public)")
             return
         }
-        lastPublished = snapshot
-        // A write is not a redraw. Only the family whose picture changed is asked to redraw,
-        // so a heartbeat (which draws nothing) and a score (which the Home Screen does not
-        // draw) no longer cost a full tile redraw.
-        for surface in WidgetSurface.allCases {
-            guard WidgetPublish.requiresReload(previous: drawn[surface], next: snapshot, on: surface) else { continue }
-            drawn[surface] = snapshot
-            WidgetCenter.shared.reloadTimelines(ofKind: surface.kind)
+        let fields = WidgetSnapshot.recentNightFields(startedAt: last.startedAt, endedAt: ended)
+        snapshot.lastNightSeconds = fields.seconds
+        snapshot.lastNightEndedAt = fields.endedAt
+        let note = MorningNoteStore.note(for: last.id)
+        let history = manager.savedSessions
+        let window = InsightsStore.consistencyWindow(for: last, history: history)
+        // `InsightsStore.score` measures the consistency term in `TimeZone.current`; a
+        // zone change must invalidate the memo or the tile keeps yesterday's number.
+        let key = "\(last.id.uuidString)|\(note?.rawValue ?? "-")|\(window.map(\.id.uuidString).joined(separator: ","))|\(TimeZone.current.identifier)"
+        if scoreMemo?.key != key {
+            scoreMemo = ScoreMemo(key: key, score: InsightsStore.score(for: last, history: history))
         }
+        snapshot.lastNightScore = scoreMemo?.score
     }
 
     /// Collects a burst of `@Published` changes into one publish.
@@ -321,7 +356,7 @@ final class WidgetSync: ObservableObject {
     private func publishSoon() {
         pendingPublish?.cancel()
         pendingPublish = Task { @MainActor in
-            try? await Task.sleep(for: .milliseconds(120))
+            try? await Task.sleep(for: Timing.publishDebounce)
             guard !Task.isCancelled else { return }
             self.publish()
         }
@@ -362,13 +397,18 @@ final class WidgetSync: ObservableObject {
         return true
     }
 
-    func stop(_ command: WidgetCommand) {
-        if manager.isRecording && command.matchesRecording(manager.currentSession?.id) {
+    /// Applies a scoped stop. Returns whether it matched the active session, so a tap
+    /// from an older timeline can fail loudly instead of returning success.
+    @discardableResult
+    func stop(_ command: WidgetCommand) -> Bool {
+        let matched = manager.isRecording && command.matchesRecording(manager.currentSession?.id)
+        if matched {
             log.notice("widget: stopping the night")
             lastStartFailureAt = nil
             manager.stopSession()
         }
         publish()
+        return matched
     }
 
     /// A Darwin notification, because the widget cannot call into the app: while a night

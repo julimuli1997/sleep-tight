@@ -9,7 +9,7 @@ struct SleepAccessoryWidget: Widget {
                 .containerBackground(for: .widget) { AccessoryWidgetBackground() }
         }
         .configurationDisplayName("Sleep Tight · Lock Screen")
-        .description("See your sleep score or the night's status. Tap to start or stop recording.")
+        .description("See your sleep score or the night's status. Tap to open Sleep Tight or stop a recording.")
         // Leave widgetContentMargins under WidgetKit control for each placement.
         .supportedFamilies([.accessoryCircular, .accessoryRectangular])
     }

@@ -80,7 +80,7 @@ struct SleepTimeWidgetView: View {
         } else {
             // No in-place start on this phone: the pill says so and the whole card opens the
             // app, which is the one place a night can be started here.
-            WidgetAction(copy: copy) { startingSlots(frame) }
+            WidgetAction(copy: copy, home: true) { startingSlots(frame) }
         }
     }
 
@@ -130,7 +130,9 @@ struct SleepTimeWidgetView: View {
             .scaledToFit()
             .foregroundStyle(fill)
             .frame(width: box.width, height: box.height)
-            .shadow(color: halo.opacity(recovery ? 0 : 0.45), radius: box.height * 0.18, y: 4)
+            .shadow(color: halo.opacity(recovery ? 0 : WidgetTheme.moonHaloOpacity),
+                    radius: box.height * WidgetTheme.moonHaloRadiusRatio,
+                    y: WidgetTheme.moonHaloOffsetY)
             .opacity(recovery ? 0.55 : 1)
             .unredacted()
             .accessibilityHidden(true)
@@ -145,7 +147,7 @@ struct SleepTimeWidgetView: View {
             if copy.nightIsRunning && !copy.isStaleRecording {
                 Circle()
                     .fill(WidgetTheme.coral)
-                    .frame(width: 6, height: 6)
+                    .frame(width: WidgetTheme.liveDot, height: WidgetTheme.liveDot)
                     .overlay {
                         if differentiate {
                             Circle().strokeBorder(WidgetTheme.cream, lineWidth: 1).padding(-1)
@@ -167,18 +169,16 @@ struct SleepTimeWidgetView: View {
     private func heading() -> Text {
         switch copy.state {
         case .armed(let start), .waiting(let start):
-            return Text(isMedium ? "Armed for \(start, style: .time)" : "Armed · \(start, style: .time)")
+            return Text(isMedium
+                ? "\(WidgetCopy.armedForPrefix) \(start, style: .time)"
+                : "\(WidgetCopy.armedCompactPrefix) · \(start, style: .time)")
         case .recording, .staleRecording:
             return Text(copy.recordingStatus)
         default:
             break
         }
         if let recovery = copy.recoverySlots { return Text(recovery.cause) }
-        switch copy.age {
-        case .none: return Text("No night yet")
-        case .today, .yesterday: return Text(isMedium ? copy.age.dateWord ?? "Last night" : "Last night")
-        case .aged, .expired: return Text(copy.age.dateWord ?? "No night yet")
-        }
+        return Text(copy.idleStatus(compact: !isMedium))
     }
 
     // MARK: - ③ Value
@@ -195,7 +195,7 @@ struct SleepTimeWidgetView: View {
 
     private func valueText() -> Text {
         if copy.nightIsRunning {
-            guard let start = copy.runningStart else { return Text("Recording") }
+            guard let start = copy.runningStart else { return Text(WidgetCopy.recordingWord) }
             return Text(start, style: .timer)
         }
         if let recovery = copy.recoverySlots { return Text(recovery.sentence) }
@@ -222,16 +222,16 @@ struct SleepTimeWidgetView: View {
         if copy.nightIsRunning {
             return copy.sessionID == nil
                 // A legacy snapshot without an id cannot scope a stop; the link is the way out.
-                ? ActionSpec(role: .stop, paint: .open, title: "Open app", symbol: "arrow.up.forward.app")
+                ? ActionSpec(role: .stop, paint: .open, title: WidgetCopy.openApp, symbol: "arrow.up.forward.app")
                 : ActionSpec(role: .stop, paint: .stop, title: "Stop", symbol: "stop.fill")
         }
         if copy.recoverySlots != nil {
             // Recovery only ever opens the app: it never promises a start that the Home
             // Screen cannot honour.
-            return ActionSpec(role: .stop, paint: .open, title: "Open app", symbol: "arrow.up.forward.app")
+            return ActionSpec(role: .stop, paint: .open, title: WidgetCopy.openApp, symbol: "arrow.up.forward.app")
         }
         guard canStartInPlace else {
-            return ActionSpec(role: .start, paint: .open, title: "Open app", symbol: "arrow.up.forward.app")
+            return ActionSpec(role: .start, paint: .open, title: WidgetCopy.openApp, symbol: "arrow.up.forward.app")
         }
         return copy.isArmed
             ? ActionSpec(role: .start, paint: .start, title: "Start now", symbol: "mic.fill")
@@ -254,7 +254,9 @@ struct SleepTimeWidgetView: View {
                 Button(intent: StopRecordingIntent(sessionID: copy.sessionID)) { label }
                     .buttonStyle(.plain)
                     .offset(x: frame.action.x, y: frame.action.y)
-                    .accessibilityLabel(copy.accessibilityLabel(home: true, redacted: !redactionReasons.isEmpty))
+                    .accessibilityLabel(copy.isStaleRecording
+                        ? copy.staleStopAccessibilityLabel
+                        : copy.accessibilityLabel(home: true, redacted: !redactionReasons.isEmpty))
             } else {
                 Link(destination: WidgetBridge.recordingURL) { label }
                     .buttonStyle(.plain)
@@ -263,6 +265,8 @@ struct SleepTimeWidgetView: View {
             }
         } else if canStartInPlace {
             // The only control that starts a night, and it never asks for the foreground.
+            // The availability guard is what makes the iOS 18-only intent compile; its
+            // `else` was dead because `canStartInPlace` is false below iOS 18.
             #if os(iOS)
             if #available(iOS 18, *) {
                 Button(intent: StartWidgetRecordingIntent(armedDeadline: copy.armedDeadline)) { label }
@@ -271,13 +275,7 @@ struct SleepTimeWidgetView: View {
                     .accessibilityLabel(copy.isArmed
                         ? "Start recording now without opening Sleep Tight, up to 8 hours"
                         : "Start recording without opening Sleep Tight, up to 8 hours")
-            } else {
-                pill(frame, spec: spec)
-                    .offset(x: box.x, y: box.y)
             }
-            #else
-            pill(frame, spec: spec)
-                .offset(x: box.x, y: box.y)
             #endif
         } else {
             pill(frame, spec: spec)
@@ -316,9 +314,11 @@ struct SleepTimeWidgetView: View {
 
     private var captionSpec: CaptionSpec {
         if let start = copy.runningStart { return .since(start) }
-        if copy.nightIsRunning { return .text(isMedium ? "Tap to open" : "Open to check") }
-        if copy.recoverySlots != nil { return .text(isMedium ? "Tap to open" : "in Sleep Tight") }
+        if copy.nightIsRunning { return .text(isMedium ? WidgetCopy.tapToOpen : "Open to check") }
+        if copy.recoverySlots != nil { return .text(isMedium ? WidgetCopy.tapToOpen : "in Sleep Tight") }
         if copy.isArmed { return .text(isMedium ? "Tap to start" : "Tap to start now") }
+        // Why the pill only says "Open app": the reason belongs beside it, not in a tap.
+        if !canStartInPlace, let detail = startAvailability.detail { return .text(detail) }
         return .text(isMedium ? "Opens app" : "Opens Sleep Tight")
     }
 

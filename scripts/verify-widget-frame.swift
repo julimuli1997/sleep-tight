@@ -346,8 +346,15 @@ struct VerifyWidgetFrame {
         // Publish 2: the clips are extracted, the row lands — the drawn fields are identical.
         var saved = stopped
         saved.lastNightScore = nil
-        check("the idle snapshot after a stop carries the new night, not the previous one",
-              stopped.lastNightSeconds == 26_100 && stopped.lastNightEndedAt == ended)
+        // The fields come from the same pure helper `applyRecentNight` calls, not from
+        // literals re-typed beside the assertion.
+        let stoppedFields = WidgetSnapshot.recentNightFields(startedAt: started, endedAt: ended)
+        check("the idle snapshot after a stop carries the new night, from applyRecentNight's helper",
+              stoppedFields.seconds == 26_100 && stoppedFields.endedAt == ended
+                && stopped.lastNightSeconds == stoppedFields.seconds
+                && stopped.lastNightEndedAt == stoppedFields.endedAt
+                && source("ios/SleepTracker/Services/WidgetSync.swift")
+                    .contains("WidgetSnapshot.recentNightFields"))
         check("the second publish of one stop changes no pixel",
               !WidgetPublish.requiresReload(previous: stopped, next: saved, on: .home)
                 && !WidgetPublish.requiresReload(previous: stopped, next: saved, on: .accessory))
@@ -432,20 +439,31 @@ struct VerifyWidgetFrame {
 
         // Every `.offset(x:y:)` must be a frame box (or a box inside the action row).
         let offsets = matches(pattern: "\\.offset\\(x: ([^,]+), y: ([^)]+)\\)", in: view)
-        let strayOffsets = offsets.filter { $0.contains("[0-9]") && !$0.contains("frame.") }
+        let strayOffsets = offsets.filter { $0.contains(where: \.isNumber) && !$0.contains("frame.") }
         check("every offset is a frame box, never a literal", strayOffsets.isEmpty,
               strayOffsets.joined(separator: " | "))
 
-        // Every explicit frame size must be a frame box. The one literal is the live dot (6 x 6),
-        // which is a bullet, not a slot.
+        // Every explicit frame size must be a frame box or a named theme size. The live dot
+        // used to be the one literal (6 x 6); it is now `WidgetTheme.liveDot` like the rest.
         let frameSizes = matches(pattern: "\\.frame\\(width: ([^,]+), height: ([^,\\)]+)", in: view)
         let literalFrames = frameSizes.filter { pair in
             let numbers = pair.split(separator: ",").filter { $0.contains(where: \.isNumber) }
             return !numbers.isEmpty
         }
-        check("the only literal frame size is the live dot",
-              literalFrames.map { $0.replacingOccurrences(of: ",", with: ", ") } == ["6, 6"],
+        check("every frame size is a frame box or the named live dot",
+              literalFrames.isEmpty && view.contains("WidgetTheme.liveDot"),
               literalFrames.joined(separator: " | "))
+
+        // The accessory's recording dot is the same rule: a theme token, not a literal, and
+        // a different size from the Home Screen's `liveDot`.
+        let accessory = source("ios/SleepTrackerWidget/SleepAccessoryWidgetView.swift")
+        let theme = source("ios/SleepTrackerWidget/WidgetTheme.swift")
+        check("the accessory recording dot is a named theme token, not a literal",
+              accessory.contains("WidgetTheme.accessoryRecordingDot")
+                && !accessory.contains(".frame(width: 5, height: 5)")
+                && theme.contains("accessoryRecordingDot")
+                && !accessory.contains("WidgetTheme.liveDot"),
+              "accessory dot must be WidgetTheme.accessoryRecordingDot")
 
         // The readout font is the frame's: one call site, one size.
         let fontSizes = matches(pattern: "\\.font\\(\\.system\\(size: ([^,\\)]+)", in: view)
@@ -510,7 +528,7 @@ struct VerifyWidgetFrame {
         check("every @Published / notification sink is coalesced",
               occurrences(of: "self?.publishSoon()", in: sync) == 4
                 && occurrences(of: "self?.publish()", in: sync) == 0
-                && sync.contains("try? await Task.sleep(for: .milliseconds(120))"))
+                && sync.contains("try? await Task.sleep(for: Timing.publishDebounce)"))
         check("the heartbeat ticks call publish(updateHeartbeat:), not republish()",
               sync.contains("publish(updateHeartbeat: true)") && !sync.contains("republish(updateHeartbeat"))
         check("a foreground re-publishes change-gated, not unconditionally",

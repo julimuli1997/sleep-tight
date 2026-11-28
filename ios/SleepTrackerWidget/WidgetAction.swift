@@ -5,6 +5,9 @@ struct WidgetAction<Content: View>: View {
     @Environment(\.redactionReasons) private var redactionReasons
     let copy: WidgetCopy
     var circular = false
+    /// The Home Screen tile draws the duration, not the score, so it must not speak a
+    /// number it does not show. The accessory family keeps the compact label.
+    var home = false
     @ViewBuilder var content: () -> Content
 
     var body: some View {
@@ -22,7 +25,7 @@ struct WidgetAction<Content: View>: View {
                 }
             }
         }
-        .accessibilityLabel(copy.accessibilityLabel(home: false, circular: circular, redacted: !redactionReasons.isEmpty))
+        .accessibilityLabel(copy.accessibilityLabel(home: home, circular: circular, redacted: !redactionReasons.isEmpty))
     }
 
     private var label: some View { content().contentShape(Rectangle()) }

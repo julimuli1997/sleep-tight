@@ -71,7 +71,7 @@ main() {
     if [[ "${1:-}" == "--check" ]]; then
         local failed=0
         for file in "$APP_ENTITLEMENTS" "$WIDGET_ENTITLEMENTS"; do
-            if ! grep -q "$group" "$file" 2>/dev/null; then
+            if ! grep -Fq "$group" "$file" 2>/dev/null; then
                 printf 'missing: %s does not carry %s\n' "${file#"$REPO_ROOT"/}" "$group" >&2
                 failed=1
             fi

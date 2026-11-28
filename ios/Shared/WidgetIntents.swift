@@ -69,14 +69,20 @@ struct StopRecordingIntent: AppIntent {
 
     @MainActor
     func perform() async throws -> some IntentResult {
-        guard let id = sessionID.flatMap(UUID.init(uuidString:)) else { return .result() }
+        guard let id = sessionID.flatMap(UUID.init(uuidString:)) else {
+            // A tap from a legacy or malformed timeline cannot name a session. Say so
+            // instead of returning success for a button that did nothing.
+            throw WidgetIntentError.invalidSession
+        }
         let command = WidgetCommand.stopSession(id)
         #if SLEEP_TRACKER_APP
-        WidgetSync.shared.stop(command)
+        guard WidgetSync.shared.stop(command) else { throw WidgetIntentError.staleSession }
         #else
         // The recorder process is already running. Avoid overwriting a current stop
         // with a tap from an older timeline, and validate again in the recorder process.
-        guard WidgetStore.load()?.sessionID == id else { return .result() }
+        // An unreadable store is not "already stopped": the tap could not be delivered.
+        guard let pending = WidgetStore.load() else { throw WidgetIntentError.staleSession }
+        guard pending.sessionID == id else { throw WidgetIntentError.staleSession }
         guard WidgetStore.request(command) else { throw WidgetIntentError.syncUnavailable }
         #endif
         return .result()
@@ -84,12 +90,14 @@ struct StopRecordingIntent: AppIntent {
 }
 
 private enum WidgetIntentError: LocalizedError {
-    case hostRequired, syncUnavailable
+    case hostRequired, syncUnavailable, invalidSession, staleSession
 
     var errorDescription: String? {
         switch self {
         case .hostRequired: "Widget recording is unavailable. Open Sleep Tight to record in the app."
         case .syncUnavailable: "Couldn't reach Sleep Tight to stop recording."
+        case .invalidSession: "This recording link is out of date. Open Sleep Tight to check the night."
+        case .staleSession: "This recording is no longer active. Open Sleep Tight to check the night."
         }
     }
 }

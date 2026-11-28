@@ -1,5 +1,6 @@
 import Foundation
 import Security
+import OSLog
 
 /// The whole contract between the app and its widget.
 ///
@@ -37,8 +38,17 @@ enum WidgetBridge {
     static let kinds = [widgetKind, accessoryWidgetKind]
     static let armedGrace: TimeInterval = 2 * 3600
     static let maximumRecordingSeconds = 8 * 3600
-    static let recordingURL = URL(string: "sleeptight://recording")!
-    static let sleepURL = URL(string: "sleeptight://sleep")!
+    static let recordingURL = url("sleeptight://recording")
+    static let sleepURL = url("sleeptight://sleep")
+
+    /// The URLs are compile-time literals; a failure here is a programming error, not a
+    /// runtime condition. Guarded so a typo is named instead of crashing on `!`.
+    private static func url(_ string: String) -> URL {
+        guard let url = URL(string: string) else {
+            preconditionFailure("Invalid widget URL: \(string)")
+        }
+        return url
+    }
 
     /// `nil` when the entitlement is missing or the process is not allowed to see the
     /// group — the one failure mode that has to be visible rather than silent.
@@ -114,6 +124,12 @@ struct WidgetSnapshot: Codable, Equatable {
         if minutes < 1 { return "<1 min" }
         return minutes >= 60 ? "\(minutes / 60)h \(minutes % 60)m" : "\(minutes) min"
     }
+
+    /// The frozen last-night fields `WidgetSync.applyRecentNight` writes. Extracted so a
+    /// harness can exercise the arithmetic without a session manager.
+    static func recentNightFields(startedAt: Date, endedAt: Date) -> (seconds: Int, endedAt: Date) {
+        (max(0, Int(endedAt.timeIntervalSince(startedAt))), endedAt)
+    }
 }
 
 struct WidgetCapability: Codable, Equatable {
@@ -154,16 +170,20 @@ enum WidgetCommand: Codable, Equatable {
 
     init(from decoder: Decoder) throws {
         let value = try decoder.singleValueContainer()
-        switch try? value.decode(String.self) {
-        case "start": self = .start
-        case "stop": self = .stop
-        default:
-            let scoped = try value.decode(Scoped.self)
-            guard scoped.action == "stop" else {
+        if let raw = try? value.decode(String.self) {
+            switch raw {
+            case "start": self = .start
+            case "stop": self = .stop
+            default:
                 throw DecodingError.dataCorruptedError(in: value, debugDescription: "Unknown widget action")
             }
-            self = .stopSession(scoped.sessionID)
+            return
         }
+        let scoped = try value.decode(Scoped.self)
+        guard scoped.action == "stop" else {
+            throw DecodingError.dataCorruptedError(in: value, debugDescription: "Unknown widget action")
+        }
+        self = .stopSession(scoped.sessionID)
     }
 
     func encode(to encoder: Encoder) throws {
@@ -202,10 +222,24 @@ enum WidgetChannel: String {
 /// widget reads whenever the system reloads it, and a half-written snapshot would decode
 /// as "no data", which looks exactly like "you never recorded a night".
 enum WidgetStore {
+    /// Probed once per process, except for a negative answer: `.unavailable` is what a
+    /// pre-first-unlock keychain probe returns, and that can become usable later in the
+    /// same process. A positive answer cannot change while the process lives.
+    private static var probedChannel: WidgetChannel?
+
     static var activeChannel: WidgetChannel {
-        if WidgetBridge.container != nil { return .appGroup }
-        return KeychainChannel.isUsable ? .keychain : .unavailable
+        if let probedChannel, probedChannel != .unavailable { return probedChannel }
+        let resolved: WidgetChannel
+        if WidgetBridge.container != nil {
+            resolved = .appGroup
+        } else {
+            resolved = KeychainChannel.isUsable ? .keychain : .unavailable
+        }
+        probedChannel = resolved == .unavailable ? nil : resolved
+        return resolved
     }
+
+    private static let log = Logger(subsystem: "com.julimuli1997.SleepTracker", category: "widget")
 
     // MARK: Snapshot
 
@@ -213,7 +247,14 @@ enum WidgetStore {
         guard let data = read(WidgetBridge.snapshotAccount) else { return nil }
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
-        return try? decoder.decode(WidgetSnapshot.self, from: data)
+        do {
+            return try decoder.decode(WidgetSnapshot.self, from: data)
+        } catch {
+            // Corrupt or legacy JSON is not "no night yet": say so, then keep the nil
+            // fallback so a bad item never takes the tile down.
+            log.error("widget snapshot decode failed — account \(WidgetBridge.snapshotAccount, privacy: .public), channel \(activeChannel.rawValue, privacy: .public): \(error.localizedDescription, privacy: .private)")
+            return nil
+        }
     }
 
     @discardableResult
@@ -249,10 +290,19 @@ enum WidgetStore {
     }
 
     /// Reads and removes the pending command, so a press is performed exactly once.
+    /// Decode first: a corrupt item is still removed (it can never run), but the failure
+    /// is logged instead of being swallowed as "no command".
     static func takePendingCommand() -> WidgetCommand? {
         guard let data = read(WidgetBridge.commandAccount) else { return nil }
-        delete(WidgetBridge.commandAccount)
-        return try? JSONDecoder().decode(WidgetCommand.self, from: data)
+        do {
+            let command = try JSONDecoder().decode(WidgetCommand.self, from: data)
+            delete(WidgetBridge.commandAccount)
+            return command
+        } catch {
+            log.error("widget command decode failed — account \(WidgetBridge.commandAccount, privacy: .public): \(error.localizedDescription, privacy: .private)")
+            delete(WidgetBridge.commandAccount)
+            return nil
+        }
     }
 
     static func hasPendingCommand() -> Bool {

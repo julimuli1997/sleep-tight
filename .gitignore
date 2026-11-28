@@ -36,3 +36,4 @@ ios/SleepTracker/**/* [0-9].swift
 # were not, so every session that used one left the root tree showing
 # `?? .worktrees/`). Scratch checkouts, never content.
 .worktrees/
+.opencode
