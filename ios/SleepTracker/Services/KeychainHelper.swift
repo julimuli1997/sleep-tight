@@ -30,9 +30,12 @@ enum KeychainHelper {
 
     private static let log = Logger(subsystem: service, category: "keychain")
 
-    #if SLEEP_TRACKER_APP
-    private static let migrationLock = NSLock()
-    #endif
+    /// Every entry point that can read, write, delete or migrate the provider key takes
+    /// this one lock. A migration reads the shared copy, writes the private one and then
+    /// deletes the shared copy; without the lock a save that lands in the middle of that
+    /// sequence can be overwritten by the migration and its shared copy deleted. Recursive
+    /// so a locked read can retry migration without deadlocking.
+    private static let migrationLock = NSRecursiveLock()
 
     // MARK: - Model provider key
 
@@ -46,6 +49,8 @@ enum KeychainHelper {
     /// settings screen showed "Saved" over an empty Keychain.
     @discardableResult
     static func saveProviderKey(_ key: String) -> OSStatus {
+        migrationLock.lock()
+        defer { migrationLock.unlock() }
         let status = save(key: providerAccount, value: key, group: privateAccessGroup)
         if status == errSecSuccess {
             // A pre-migration copy in the shared group is now stale. Remove it so the
@@ -69,6 +74,8 @@ enum KeychainHelper {
     /// group, uses that value for this call, retries migration, and then prefers the
     /// private item. The fallback exists so an update never loses a configured key.
     static func loadProviderKey() -> String? {
+        migrationLock.lock()
+        defer { migrationLock.unlock() }
         if let key = read(key: providerAccount, group: privateAccessGroup) {
             return key
         }
@@ -78,6 +85,8 @@ enum KeychainHelper {
     }
 
     static func deleteProviderKey() {
+        migrationLock.lock()
+        defer { migrationLock.unlock() }
         delete(key: providerAccount, group: privateAccessGroup)
         // Also remove a pre-migration copy, or the fallback read would resurrect a key
         // the user explicitly deleted.

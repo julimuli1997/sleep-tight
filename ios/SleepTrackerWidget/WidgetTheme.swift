@@ -30,14 +30,17 @@ enum WidgetTheme {
     static let secondaryInkOpacity: Double = 0.72
     static let secondaryInkOpacityIncreased: Double = 0.88
     /// The score ring: a cream track under the band-coloured arc, plus a soft glow that
-    /// is omitted under Increase Contrast and the tinted `.accented` rendering.
+    /// is omitted under Increase Contrast and the tinted `.accented` rendering. The
+    /// stroke width is geometry (`WidgetFrame`) — this file owns only the paint.
     static let scoreTrackOpacity: Double = 0.14
     static let scoreTrackOpacityIncreased: Double = 0.25
     static let scoreGlowOpacity: Double = 0.18
-    static let scoreRingWidth: CGFloat = 5
-    static let scoreRingWidthIncreased: CGFloat = 7
     static let scoreGlowSize: CGFloat = 96
-    static var scoreTrack: Color { cream.opacity(scoreTrackOpacity) }
+    /// The one place the track is painted. Under `.accented` the caller asks for the
+    /// system ink at a reduced opacity so the arc still reads as a proportion.
+    static func scoreTrackColor(increased: Bool) -> Color {
+        cream.opacity(increased ? scoreTrackOpacityIncreased : scoreTrackOpacity)
+    }
     /// Differentiate Without Colour draws a ring on the live dot: 1 pt normally, 2 pt
     /// under Increase Contrast.
     static let liveDotRingWidth: CGFloat = 1

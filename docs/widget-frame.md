@@ -60,12 +60,13 @@ stay centred — asserted):
 |---|---|---|
 | header | (16, 52, 126, 12) · 11 pt | (16, 16, 230, 14) · 11 pt |
 | emblem / moon | 36 × 34 at (61, 16) | 72 × 72 at (16, 34); ring 66 × 66, 5 pt stroke |
-| value | (16, 66, 126, 26) · 26 pt | (108, 32, 138, 50) · 38 pt |
+| value | (16, 66, 126, 26) · 26 pt (live timer 26) | (108, 32, 138, 50) · 38 pt (live timer 32) |
 | meta | — (small keeps its caption box) | (108, 84, 138, 13) · 11 pt |
-| stat | — | (250, 16, 72, 62): value 26 / compact 20, label 11 |
+| stat | — | (250, 16, 72, 62): score 26 / verdict 11 |
+| lower stat | — | (250, 84, 72, 50): last night's duration 20 / label 11; hidden while running (the open link owns the band) |
 | action | 44 pt target (16, 98, 126, 44) | 44 pt target (108, 98, 124, 44) |
 | pill | start 115 × 24 at y 101 · stop 104 × 24 at y 101 | start 124 × 30 at y 105 · stop 104 × 30 at y 105 |
-| caption | (16, 127, 126, 12) centred | (250, 84, 72, 13) trailing |
+| caption | (16, 127, 126, 12) centred | (16, 106, 72, 36) top-leading; two 11 pt lines, hidden under the open link |
 | open | 44 × 44 at (114, 1) | 44 × 44 at (278, 98), bottom-right live corner |
 
 Medium's trailing coordinates come from the actual width: `stat.x = width − 16 − 72` and
@@ -77,14 +78,15 @@ Allowed state changes, and nothing else:
 
 | From → to | ① emblem | ② header | ③ value | ④ action | ⑤ open |
 |---|---|---|---|---|---|
-| idle → recording | score arc → solid coral ring | date word → coral dot + `Session active` | duration → `.timer`, **same size** | Start pill → Stop pill, **same row and height** | absent → present |
+| idle → recording | score arc → solid coral ring | date word → coral dot + `Session active` | duration → `.timer` (small 26 → 26; medium 38 → 32 for the 14 h form) | Start pill → Stop pill, **same row and height** | absent → present |
 | recording → idle | solid coral ring → score arc | back | back | Stop → Start | disappears |
 | → stale (30 min without heartbeat) | solid → dashed coral ring | `Session active` → `Still recording?` | unchanged (still the timer) | unchanged (still Stop) | present |
-| → recovery | dim trail only | cause | sentence (20 / 26 pt) | `Open app` (outline) | — (see §6) |
+| → recovery | dim trail only | cause | sentence (20 / 26 pt; overdue's `Open to check` uses 22) | `Open app` (outline) | — (see §6) |
 
-Medium's trailing rail is not a second composition: the stat, caption and open link occupy fixed
-boxes in every state. The caption is hidden while a night runs (the open link takes the slot), and
-the meta and caption are hidden at accessibility sizes.
+Medium's trailing rail is not a second composition: the score, the lower stat and the open link
+occupy fixed boxes in every state. The lower stat is hidden only when the open link occupies that
+band; the lower-left caption is hidden then too. The meta and caption are hidden at accessibility
+sizes, where the card's spoken label carries the night window and the disabled-start reason.
 
 Two consequences worth naming, because they are the point:
 
@@ -138,14 +140,14 @@ Three supporting changes make that hold:
 
 ## 4. Evidence
 
-- `scripts/verify-widget-frame.swift` — **124 assertions**, no simulator: the frame against the
+- `scripts/verify-widget-frame.swift` — **155 assertions**, no simulator: the frame against the
   sheet's coordinates (small's five slots, medium's header/emblem/value/meta/stat/action/caption/
   open), all boxes inside the tile at 155/158/170 and 329/338/345, no text slot overlapping a pill
   or the trailing rail, the open target 37 pt clear of the action row at 329, measured text widths
   against their boxes, the type scale, and the whole publish matrix (heartbeat → no reload;
   score → both families; deadline → both; idle↔recording → both; one stop → two Home Screen
   reloads). Registered in `scripts/check.sh` as `widget-frame`.
-- `scripts/check.sh` — 13/13 checks, 0 failed (the widget-bridge harness's live-timer expectation
+- `scripts/check.sh` — 18/18 checks, 0 failed (the widget-bridge harness's live-timer expectation
   was updated with the stale entry it now schedules — see §5).
 - `scripts/ios.sh build` — simulator build, 0 warnings, both targets.
 - Stills: `scripts/render-widget.swift` renders the shipped `SleepTimeWidgetView` offscreen.
@@ -160,9 +162,12 @@ Three supporting changes make that hold:
 
 - Text widths were measured, not estimated, with
   `measure-text-width.swift` (CoreText, `.rounded`, real size and weight): `7h 13m` 125.9 pt at 38,
-  `13:28` 99.7, `Recording` 102.4 at 22, `Armed night didn't start` 134.3 at 11, `92` 38.1 at 26
-  tabular, `7h 13m` 66.3 at 20 tabular, `Turn it on` 110.4 at 26. The numbers are quoted in the
-  harness, so a font or copy change that no longer fits fails there.
+  the 8-hour timer `8:00:00` 144.0 at 38 and 98.5 at 26; the 14-hour timer `13:59:59` 167.4 at 38
+  (clips even at 0.85) and 141.5 at 32 (the running medium size, fits at the 0.85 floor); 115.4 at
+  26 for small; `Open to check` 170.9 at 26 (clips) and 145.2 at 22 (overdue's no-start size);
+  `Recording` 102.4 at 22, `Armed night didn't start` 134.3 at 11, `92` 38.1 at 26 tabular,
+  `7h 13m` 66.3 at 20 tabular, the fixed `08:00` stat clock 58.2 at 20, `Turn it on` 110.4 at 26.
+  The numbers are quoted in the harness, so a font or copy change that no longer fits fails there.
 
 **What a screenshot cannot prove:** that WidgetKit on a real Home Screen honours the reload
 counts. That is device QA (a SpringBoard tap plus a widget with `widgetRenderingMode` logging); the
@@ -182,21 +187,21 @@ status word flips to `Still recording?` at that entry, so the flip needs no relo
   In recovery the *action slot itself* is `Open app` (a `Link` to `sleeptight://sleep`), so drawing
   ⑤ as well would put two controls on one tile with the same destination and different VoiceOver
   labels. One action, one label. Everything else in the recovery row follows the sheet.
-- **A start failure keeps the retry intent.** `opensWithoutStarting` is false for `startFailed`, so
-  the action stays `Button(intent: StartRecordingIntent)` (`Couldn't start` / `Try again`) instead
-  of the sheet's `Open app`. This is the shipped behaviour of `WidgetAction` and the harness
-  documents it; changing it would change what a tap does, which is not this card.
-- **Pill paint is untouched.** The stop pill is still `WidgetTheme.coral` + `nightInk` and the start
-  pill `cream @ 0.10` + `cream @ 0.22` border. Roles, the colour setting and the measured ink
-  resolver are the theming lane's (`t_244fae69` → `t_3dda5ac5`); this card only guarantees the pill
-  a *role* and a fixed box so that resolver can land without moving anything.
-  **Hotspot:** `SleepTimeWidgetView.pill(_:spec:)` and `WidgetFrame.PillRole` are the two places that
-  lane will want to edit in this file.
+- **A start failure has one destination.** `startFailed` is a recovery state, so the card is the
+  one `WidgetAction` link to the app. Its hero and its pill both say `Try again`; the pill is not a
+  `StartRecordingIntent`, because a failed start is retried in the app. The harness pins that the
+  copy and the action agree.
+- **The pill is painted by the resolver.** `SleepTimeWidgetView.pill(_:spec:)` asks
+  `PillResolver.paint(role, environment)` for fill, ink and border, so no view picks a fill and an
+  ink independently. `.accented` returns no custom fill and uses the system ink; Increase Contrast
+  raises the border. `WidgetFrame.PillRole` is geometry only.
+  **Hotspot:** `SleepTimeWidgetView.pill(_:spec:)` and `WidgetFrame.PillRole` are the two places a
+  palette change has to keep in sync.
 
 ## 7. Not in this card
 
 - **Dynamic Type scaling of the readout.** The tile is clamped to `.accessibility1` and the box
-  sizes are fixed, so the value is a fixed 26 / 38 pt that may compress to 0.65 rather than a
+  sizes are fixed, so the value is a fixed 26 / 32 / 38 pt that may compress to 0.65 rather than a
   `Font.custom(_:relativeTo:)` that grows. The sheet asks for the growth variant; this card kept
   the shipped behaviour there because a scaling timer in a fixed 45 pt box is its own layout
   question. Nothing in this card makes it worse — the old card also used fixed sizes — and the

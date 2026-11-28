@@ -36,7 +36,10 @@ enum WidgetFrame {
     static let moonSmall = CGSize(width: 36, height: 34)
     static let mediumEmblem = CGSize(width: 72, height: 72)
     static let mediumRingDiameter: CGFloat = 66
+    /// The ring's stroke is geometry: the view may widen it for Increase Contrast but it
+    /// may not pick a second base width.
     static let mediumRingWidth: CGFloat = 5
+    static let mediumRingWidthIncreased: CGFloat = 7
     /// The crescent inside the medium ring; 30 pt so the 66 pt ring keeps its air.
     static let moonEmblem = CGSize(width: 30, height: 30)
     static let pillHeightSmall: CGFloat = 24
@@ -63,11 +66,16 @@ enum WidgetFrame {
         }
     }
 
-    /// Fixed type sizes. They are part of the frame, not of a state: the value reads at one
-    /// size from idle through recording, so a start cannot re-proportion the tile.
+    /// Fixed type sizes. They are part of the frame, not of a state. Small's value reads at
+    /// one size from idle through recording; medium's live timer has its own 32 pt size so
+    /// the 14-hour form fits the hero, and a start still cannot pick a size per snapshot.
     struct TypeScale: Equatable {
         let status: CGFloat
         let value: CGFloat
+        /// A running night's live timer. Medium uses 32 pt because a 14-hour night draws
+        /// eight characters (`13:59:59`), not the seven of the 8-hour cap; the readout
+        /// scales to the 0.85 floor rather than clipping. Small keeps 26.
+        let timer: CGFloat
         /// Recovery sentences ("Turn it on") sit in the value slot, smaller.
         let sentence: CGFloat
         /// A running night that cannot be timed (`startedAt` is missing): the word
@@ -106,7 +114,11 @@ enum WidgetFrame {
         let header: Box
         let emblem: Box
         let meta: Box
+        /// The trailing rail's top block (score / verdict).
         let stat: Box
+        /// The trailing rail's lower block (duration only). On small this aliases `stat`
+        /// and is unused.
+        let statLower: Box
         let type: TypeScale
 
         var tile: Box { Box(x: 0, y: 0, width: size.width, height: size.height) }
@@ -151,7 +163,8 @@ enum WidgetFrame {
             emblem: moon,
             meta: Box(x: inset, y: action.y + 29, width: live, height: 12),
             stat: Box(x: size.width - target, y: 1, width: target, height: target),
-            type: TypeScale(status: 11, value: 26, sentence: 20, noStart: 20, meta: 11,
+            statLower: Box(x: size.width - target, y: 1, width: target, height: target),
+            type: TypeScale(status: 11, value: 26, timer: 26, sentence: 20, noStart: 20, meta: 11,
                             pill: 12, stat: 26, statCompact: 20, statLabel: 11, caption: 11)
         )
     }
@@ -170,6 +183,7 @@ enum WidgetFrame {
         let value = Box(x: mediumTextColumn, y: 32, width: statX - 112, height: 50)
         let meta = Box(x: mediumTextColumn, y: 84, width: statX - 112, height: 13)
         let stat = Box(x: statX, y: inset, width: mediumStatWidth, height: 62)
+        let statLower = Box(x: statX, y: 84, width: mediumStatWidth, height: 50)
         let action = Box(x: mediumTextColumn, y: 98, width: mediumActionWidth, height: target)
         let pillY = action.y + 7
         return Layout(
@@ -182,13 +196,16 @@ enum WidgetFrame {
                            width: pillStartWidthMedium, height: pillHeightMedium),
             pillStop: Box(x: action.x, y: pillY,
                           width: pillStopWidth, height: pillHeightMedium),
-            caption: Box(x: statX, y: 84, width: mediumStatWidth, height: 13),
+            // Lower-left: the disabled-start reason, two 11 pt lines deep. The old caption
+            // sat under the stat; that band is now the lower stat block.
+            caption: Box(x: inset, y: 106, width: 72, height: 36),
             open: Box(x: size.width - 60, y: 98, width: target, height: target),
             header: header,
             emblem: emblem,
             meta: meta,
             stat: stat,
-            type: TypeScale(status: 11, value: 38, sentence: 26, noStart: 22, meta: 11,
+            statLower: statLower,
+            type: TypeScale(status: 11, value: 38, timer: 32, sentence: 26, noStart: 22, meta: 11,
                             pill: 13, stat: 26, statCompact: 20, statLabel: 11, caption: 11)
         )
     }

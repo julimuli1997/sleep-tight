@@ -312,7 +312,7 @@ stop stays. It is a defensive branch, not a state the app should ever publish.
 │  Last night                         92      │  11 pt header · 26 pt stat
 │  ◜◝ 72×72    7h 13m            Excellent    │  38 pt value · 11 pt verdict
 │  ◟◞  ring    23:12 – 06:25            │  11 pt meta
-│              ( 🎙 Start )          Tap to start │  30 pt pill · 11 pt caption
+│              ( 🎙 Start )            Opens app │  30 pt pill · 11 pt caption
 └──────────────────────────────────────────────┘
                     338 × 158
 ```
@@ -325,21 +325,23 @@ stop stays. It is a defensive branch, not a state the app should ever publish.
 | moon | 30 × 30 centred in the ring, existing cream→gold gradient | `phase == .idle` |
 | value | 38 pt semibold cream, monospaced digit, box (108, 32, 138, 50), leading | `lastNightSeconds` |
 | meta | 11 pt medium cream 0.72, box (108, 84, 138, 13): `23:12 – 06:25` | `lastNightEndedAt` − `lastNightSeconds` |
-| stat | 72 pt trailing rail (250, 16, 72, 62): score 26 pt, verdict 11 pt band colour | `lastNightScore` + `SleepScore.band` |
+| stat | 72 pt trailing rail top (250, 16, 72, 62): score 26 pt, verdict 11 pt band colour | `lastNightScore` + `SleepScore.band` |
+| lower stat | (250, 84, 72, 50): duration 20 pt / `Last night` 11 pt; hidden when the open link takes the band | `lastNightSeconds` |
 | action pill | 124 × 30 at (108, 105), r 15, mic 13 + label 13 semibold | capability |
-| caption | 11 pt medium cream 0.72, box (250, 84, 72, 13), trailing: `Tap to start` | capability |
+| caption | 11 pt medium cream 0.72, box (16, 106, 72, 36), top-leading, two lines: `Opens app` or the disabled reason | capability |
 
-`idle.empty` on medium: header `No night yet`, value `—` at 38 pt, stat `—` / `No score`, no window,
-caption per capability. `idle.blocked` / `idle.failed` / `idle.bridge`: §3.5. A score-only snapshot
-(score present, duration missing) keeps the ring, the 26 pt score and the verdict, refuses the hero
-with `—`, and draws no window.
+`idle.empty` on medium: header `No night yet`, value `—` at 38 pt, stat `—` / `No score`, lower stat
+`—` / `Last night`, no meta, caption per capability. `idle.blocked` / `idle.failed` /
+`idle.bridge`: §3.5. A score-only snapshot (score present, duration missing) keeps the ring, the
+26 pt score and the verdict, refuses the hero with `—`, hides the meta (the header already has a
+date word), and draws `—` / `Last night` in the lower stat.
 
 ### 3.4 `systemMedium` — session active
 
 ```
 ┌──────────────────────────────────────────────┐  16
 │  ● Session active         09:12              │  11 pt header+dot · 20 pt stat
-│  ◜◝    3:41:22             Started           │  38 pt timer · 11 pt label
+│  ◜◝    3:41:22             Started           │  32 pt timer · 11 pt label
 │  ◟◞     since 01:12                          │  11 pt meta
 │        ( ■ Stop )              ↗ Open        │  30 pt pill · 44 pt link
 └──────────────────────────────────────────────┘
@@ -350,12 +352,13 @@ with `—`, and draws no window.
 |---|---|---|
 | header | 6 pt coral dot + 4 pt gap + `Session active`, cream 0.92, box (16, 16, 230, 14) | `isRecording` |
 | emblem | 72 × 72 at (16, 34); solid coral ring, 66 × 66, 5 pt stroke; moon listening gradient | `isRecording` |
-| value | 38 pt semibold cream, box (108, 32, 138, 50), leading | `startedAt` `.timer` |
+| value | 32 pt semibold cream (the 14 h timer `13:59:59` fits at the 0.85 floor), box (108, 32, 138, 50), leading | `startedAt` `.timer` |
 | meta | 11 pt medium cream 0.72, box (108, 84, 138, 13): `since 01:12` | `startedAt` |
-| stat | box (250, 16, 72, 62): `09:12` 20 pt / `Started` 11 pt; a bounded recording shows its deadline / `Ends by` | `startedAt` / `recordingDeadline` |
+| stat | top rail (250, 16, 72, 62): `09:12` 20 pt / `Started`, or a bounded recording's deadline / `Ends by`, in fixed 24-hour `HH:mm` | `startedAt` / `recordingDeadline` |
+| lower stat | hidden while the open link occupies the band; the duration that would sit there is the idle/armed rail's job | `lastNightSeconds` |
 | stop | 104 × 30 pill, r 15, at (108, 105), coral fill, night ink | intent |
-| open | glyph 13 + `Open` 11 pt in a 44 × 44 box at (278, 98) — bottom-right live corner | link |
-| caption | hidden while running; the open link takes the trailing row | — |
+| open | glyph 13 + `Open` 11 pt in a 44 × 44 box at (278, 98) — bottom-right live corner, trailing edge 322 | link |
+| caption | hidden while running; the open link takes the lower-right band | — |
 
 Stale keeps the same card: the header becomes `Still recording?`, the ring becomes dashed coral, the
 timer and stop stay, and the open link stays. The meta/caption are hidden at accessibility sizes;
@@ -364,49 +367,62 @@ the header, timer, stat and stop remain.
 
 ### 3.5 Empty, blocked, failed, bridge, stale
 
-Every error state uses the same skeleton — dim moon, one sentence, one action — so the
-tile never looks like a different app when something goes wrong.
+Every error state uses the same skeleton — dim moon, one cause in the header, one short
+sentence in the value, one action — so the tile never looks like a different app when
+something goes wrong. The shipped frame is the same one the healthy states draw; only the
+content changes.
 
 | State | Small (158) | Medium (338) |
 |---|---|---|
-| **`I2` empty** | moon 52; `No night yet` 20 pt; pill (capability) | moon 74; line 1 `No night yet`; value `—` 38 pt; pill |
-| **`I3` blocked** | moon 46 dim; `Microphone off` 16 pt; `Turn it on in Sleep Tight` 11 pt; pill `Open app` (open glyph) | moon 60 dim; `Microphone off` 22 pt; caption `Turn it on in Sleep Tight`; pill `Open app` |
-| **`I4` failed** | moon 46 dim; `Couldn't start` 18 pt; `Open to try again` 11 pt; pill `Open & start` (mic glyph) | moon 60 dim; `Couldn't start` 24 pt; `Open Sleep Tight to try again`; pill `Open & start` |
-| **`I5` bridge** | moon 46 dim; `Can't sync` 18 pt; `Open Sleep Tight` 11 pt; pill `Open app` | moon 60 dim; `Can't sync` 24 pt; `Open Sleep Tight to reconnect`; pill `Open app` |
-| **`A3` stale** | moon 46 dim; `Still recording?` 16 pt; `Open to check` 11 pt; pill `Open app` | moon 60 dim; `Still recording?` 22 pt; `Open Sleep Tight to check`; pill `Open app` |
+| **`I2` empty** | moon 36 × 34; `No night yet` 11 pt; value `—` 26 pt; pill (capability) | header `No night yet`; value `—` 38 pt; top stat `—`/`No score`; lower stat `—`/`Last night`; pill (capability) |
+| **`I3` blocked** | dim moon; header `Microphone off`; value `Turn it on` 20 pt; pill `Open app` (open glyph) | dim moon; header `Microphone off`; value `Turn it on` 26 pt; meta `Turn it on in Sleep Tight`; pill `Open app`; lower stat last night |
+| **`I4` failed** | dim moon; header `Couldn't start`; value `Try again` 20 pt; pill `Try again` (refresh glyph) | dim moon; header `Couldn't start`; value `Try again` 26 pt; meta `Open to try again`; pill `Try again`; lower stat last night |
+| **`I5` bridge** | dim moon; header `Can't sync`; value `Reconnect` 20 pt; pill `Open app` | dim moon; header `Can't sync`; value `Reconnect` 26 pt; meta `Open Sleep Tight to reconnect`; pill `Open app`; lower stat last night |
+| **`A3` stale** | listening-gradient moon; header `Still recording?`; value the live timer; pill `Stop` | listening-gradient moon, dashed coral ring; header `Still recording?`; value the live timer; meta `since HH:mm`; pill `Stop` |
 
 Rules:
 
 - **The dim moon is still the moon.** Identity does not disappear with the data. It is
-  drawn with `cream @0.55 → gold @0.45`, no halo (opacity 0.45), so it reads as "asleep",
-  not as a different glyph.
+  drawn at 0.55 opacity with no coloured halo and the score ring is not drawn, so it reads
+  as "asleep", not as a different glyph.
 - **One sentence, one action.** No error explains a cause it cannot know. `Couldn't start`
-  does not guess "microphone busy"; the app's own card names the cause after the tap.
+  does not guess "microphone busy"; the app's own card names the cause after the tap. The
+  recovery states draw no open link: the action slot is the one way out, and the lower-left
+  caption shows the last night's window instead of repeating the action's words.
+- **`I4` copy and action agree.** The hero and the pill both say `Try again`, and both lead
+  to the same destination: the app, which is the only place a retry can run.
 - **`I4` self-clears after 10 minutes.** A timeline entry at `lastStartFailureAt + 10 min`
   re-renders `I1`. The failure is also cleared by the next successful publish or by the
   app becoming active — so a user who opened the app and fixed it does not keep staring at
   an error.
 - **`I5` is not the empty state.** If the channel is usable and there is simply no
   snapshot yet (first launch after install), the tile shows `I2`. If the channel is
-  unavailable, it shows `I5` and never claims "no night yet".
+  unavailable, it shows `I5` and never claims "no night yet". The channel state is part of
+  `WidgetPublish.Drawn`, so a bridge drop or recovery reloads even when the snapshot itself
+  did not change.
 - **`I3` outranks `I4`.** A missing permission is the cause; a stale failure is a symptom.
   Both are outranked by an actually-running recording.
 
 ### 3.6 Armed, waiting, overdue
 
-These keep `DESIGN-widget.md`'s layouts and copy. Only two things change:
+These use the shipped frame, but the header, hero and action say different things:
 
-1. The armed tile's primary press is still **start now** (`StartNowIntent`); on an
-   `inApp` device it opens the app and starts. The medium caption stays
-   `Armed · tap to start now`.
-2. **`W3` overdue has no intent.** Its whole tile is a `Link` to the app; `Tap to open`
-   remains the copy. Tapping a warning must never silently start a recording — that is
-   the rule `WidgetAction` already encodes. The armed `StartNowIntent` must also check the
-   clock inside `perform()` and refuse once the grace window is over, so a tile that has
-   not reloaded yet cannot start a night from a tap that was meant to open the app.
+1. **Armed** draws one clock only. The medium header says `Armed for` (no time), the hero
+   is the start clock at the sentence size (26 pt, not 38), and the meta is the relative
+   countdown. The action pill says `Start now` (`StartWidgetRecordingIntent`); it starts
+   the night in place and never opens a scene. The lower-right stat is last night's
+   duration.
+2. **Waiting** uses the existing `WidgetCopy.waitingToStart` header — never
+   `Armed for <time>` — with the same 26 pt hero clock and relative countdown.
+3. **`W3` overdue has no intent.** Its whole tile is a `Link` to the app; the meta says
+   `Tap to open` and the lower-left caption shows the last night's window instead of
+   repeating it. Tapping a warning must never silently start a recording — that is the
+   rule `WidgetAction` already encodes.
 
-The armed tile gets **no action pill**. Its number is a time or a length and its medium
-caption already names the action; adding a pill would crowd a state that works.
+The armed tile **does** draw the `Start now` pill. It is part of the same action row as
+every other state; removing it would make the only in-place start on the Home Screen
+inactive exactly when it is most useful. The pill's presence is constant (its width is the
+same 124 pt start pill); only its title changes.
 
 ### 3.7 Lock Screen (`accessoryCircular`, `accessoryRectangular`)
 

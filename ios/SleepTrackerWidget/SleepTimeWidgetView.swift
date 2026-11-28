@@ -14,7 +14,7 @@ import WidgetKit
 /// |---|---|---|
 /// | ① moon | cream→gold gradient | coral "listening" gradient |
 /// | ② status | date word | coral dot + `Session active` |
-/// | ③ value | last night's duration | the live timer, same type size |
+/// | ③ value | last night's duration | the live timer (medium 32 pt: a 14 h night is 8 chars) |
 /// | ④ action | `Open & start` / `Start now` | `Stop` |
 /// | ⑤ open | — | 44 pt link |
 ///
@@ -62,11 +62,28 @@ struct SleepTimeWidgetView: View {
     private var startAvailability: WidgetCopy.StartAvailability {
         #if os(iOS)
         if #available(iOS 18, *) { return copy.startAvailability(supportsBackground: true) }
-        #endif
         return copy.startAvailability(supportsBackground: false)
+        #elseif WIDGET_RENDER
+        // The stills are rendered on macOS, which has no `os(iOS)` path. Simulate the
+        // modern phone so an idle still shows the in-place start rather than an artefact
+        // of the render host.
+        return copy.startAvailability(supportsBackground: true)
+        #else
+        return copy.startAvailability(supportsBackground: false)
+        #endif
     }
 
     private var canStartInPlace: Bool { startAvailability == .available }
+
+    /// The card's one spoken description. At accessibility sizes the meta and caption are
+    /// hidden, so the night window and the disabled-start reason ride here instead of
+    /// becoming unavailable.
+    private var cardAccessibilityLabel: String {
+        var label = copy.accessibilityLabel(home: true, medium: isMedium,
+                                            redacted: !redactionReasons.isEmpty)
+        if let detail = startAvailability.detail { label += " \(detail)." }
+        return label
+    }
 
     @ViewBuilder
     private func card(_ frame: WidgetFrame.Layout) -> some View {
@@ -77,10 +94,12 @@ struct SleepTimeWidgetView: View {
             // place, with no scene and no cold launch (`StartWidgetRecordingIntent`).
             startingSlots(frame)
                 .widgetURL(WidgetBridge.sleepURL)
+                .accessibilityLabel(cardAccessibilityLabel)
         } else {
             // No in-place start on this phone: the pill says so and the whole card opens the
             // app, which is the one place a night can be started here.
             WidgetAction(copy: copy, home: true, medium: isMedium) { startingSlots(frame) }
+                .accessibilityLabel(cardAccessibilityLabel)
         }
     }
 
@@ -111,13 +130,22 @@ struct SleepTimeWidgetView: View {
 
     private func mediumSlots(_ frame: WidgetFrame.Layout, open: Bool) -> some View {
         ZStack(alignment: .topLeading) {
-            header(frame)
-            emblem(frame)
-            mediumValue(frame)
-            mediumMeta(frame)
-            stat(frame)
+            // The loose text slots are one spoken element. Their individual strings are
+            // pixels, not separate VoiceOver stops; the card label already carries the
+            // date, duration, score, window and disabled-start reason.
+            Group {
+                header(frame)
+                emblem(frame)
+                mediumValue(frame)
+                mediumMeta(frame)
+                stat(frame)
+                if !open { lowerStat(frame) }
+                if !open { mediumCaption(frame) }
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(cardAccessibilityLabel)
+            .accessibilityAddTraits(open ? [] : .isLink)
             action(frame)
-            mediumCaption(frame)
             if open { openLink(frame) }
         }
         .frame(width: frame.size.width, height: frame.size.height, alignment: .topLeading)
@@ -192,10 +220,12 @@ struct SleepTimeWidgetView: View {
 
     private func heading() -> Text {
         switch copy.state {
-        case .armed(let start), .waiting(let start):
-            return Text(isMedium
-                ? "\(WidgetCopy.armedForPrefix) \(start, style: .time)"
-                : "\(WidgetCopy.armedCompactPrefix) · \(start, style: .time)")
+        case .armed:
+            // The clock is the hero on medium; the header only names the state, so the
+            // tile never draws the same time twice.
+            return Text(WidgetCopy.armedForPrefix)
+        case .waiting:
+            return Text(WidgetCopy.waitingToStart)
         case .recording, .staleRecording:
             return Text(copy.recordingStatus)
         default:
@@ -246,11 +276,18 @@ struct SleepTimeWidgetView: View {
         let box = frame.emblem
         let recovery = copy.recoverySlots != nil && !copy.nightIsRunning
         let accented = renderingMode == .accented
-        let ringWidth = contrast == .increased
-            ? WidgetTheme.scoreRingWidthIncreased : WidgetTheme.scoreRingWidth
-        let trackOpacity = contrast == .increased
-            ? WidgetTheme.scoreTrackOpacityIncreased : WidgetTheme.scoreTrackOpacity
-        let track = accented ? Color.primary : WidgetTheme.cream.opacity(trackOpacity)
+        let increased = contrast == .increased
+        let ringWidth = increased
+            ? WidgetFrame.mediumRingWidthIncreased : WidgetFrame.mediumRingWidth
+        // Only a score or a live ring needs a track. An empty 66 pt circle on a scoreless
+        // night reads as 0 %, so it is not drawn at all.
+        let needsTrack = copy.nightIsRunning || copy.isArmed
+            || (copy.recoverySlots == nil && copy.score != nil
+                && !redactionReasons.contains(.privacy))
+        let track = accented
+            ? Color.primary.opacity(increased
+                ? WidgetTheme.scoreTrackOpacityIncreased : WidgetTheme.scoreTrackOpacity)
+            : WidgetTheme.scoreTrackColor(increased: increased)
         let moonFill: AnyShapeStyle = copy.nightIsRunning ? AnyShapeStyle(WidgetTheme.listeningGradient)
             : copy.isArmed ? AnyShapeStyle(WidgetTheme.gold) : AnyShapeStyle(WidgetTheme.moonGradient)
         let halo = copy.nightIsRunning ? WidgetTheme.coral : copy.isArmed ? WidgetTheme.gold : WidgetTheme.violet
@@ -258,7 +295,7 @@ struct SleepTimeWidgetView: View {
         return ZStack {
             // The glow is a score cue, so it is omitted in the tinted rendering and under
             // Increase Contrast, where decoration must not compete with the ring.
-            if !accented, contrast != .increased, !copy.nightIsRunning,
+            if !accented, !increased, !copy.nightIsRunning,
                copy.recoverySlots == nil, !redactionReasons.contains(.privacy),
                let band = copy.scoreBand {
                 Circle()
@@ -267,11 +304,14 @@ struct SleepTimeWidgetView: View {
                         center: .center, startRadius: 0, endRadius: WidgetTheme.scoreGlowSize / 2))
                     .frame(width: WidgetTheme.scoreGlowSize, height: WidgetTheme.scoreGlowSize)
             }
-            Circle()
-                .stroke(track, lineWidth: ringWidth)
-                .frame(width: WidgetFrame.mediumRingDiameter, height: WidgetFrame.mediumRingDiameter)
+            if needsTrack {
+                Circle()
+                    .stroke(track, lineWidth: ringWidth)
+                    .frame(width: WidgetFrame.mediumRingDiameter, height: WidgetFrame.mediumRingDiameter)
+            }
             ringArc(accented: accented, ringWidth: ringWidth)
-            emblemMoon(fill: moonFill, halo: halo, recovery: recovery)
+            emblemMoon(fill: moonFill, halo: halo, recovery: recovery,
+                       glowing: !accented && !increased)
         }
         .frame(width: box.width, height: box.height)
         .unredacted()
@@ -305,7 +345,7 @@ struct SleepTimeWidgetView: View {
         }
     }
 
-    private func emblemMoon(fill: AnyShapeStyle, halo: Color, recovery: Bool) -> some View {
+    private func emblemMoon(fill: AnyShapeStyle, halo: Color, recovery: Bool, glowing: Bool) -> some View {
         let icon = Image(systemName: "moon.fill").resizable()
         let base: AnyView
         if #available(iOS 18.0, *) {
@@ -317,7 +357,7 @@ struct SleepTimeWidgetView: View {
             .scaledToFit()
             .foregroundStyle(fill)
             .frame(width: WidgetFrame.moonEmblem.width, height: WidgetFrame.moonEmblem.height)
-            .shadow(color: halo.opacity(recovery ? 0 : WidgetTheme.moonHaloOpacity),
+            .shadow(color: halo.opacity(!glowing || recovery ? 0 : WidgetTheme.moonHaloOpacity),
                     radius: WidgetFrame.moonEmblem.height * WidgetTheme.moonHaloRadiusRatio,
                     y: WidgetTheme.moonHaloOffsetY)
             .opacity(recovery ? 0.55 : 1)
@@ -325,13 +365,14 @@ struct SleepTimeWidgetView: View {
 
     // MARK: - ③ Value
 
-    /// The slot never changes type size between idle and recording: `7h 13m` and the live timer
-    /// are the same readout at the same weight, which is what keeps the tile's middle still when
-    /// the night starts.
+    /// Small keeps one type size from idle through recording. Medium's live timer is 32 pt
+    /// instead of the idle duration's 38 because a 14-hour night draws eight characters; the
+    /// box, anchor and weight do not move, only the measured size.
     private func value(_ frame: WidgetFrame.Layout) -> some View {
         readout(valueText(), size: valueSize(frame))
-            // The timer is live data, not private data. Only an idle duration is redacted.
-            .privacySensitive(copy.state == .idle)
+            // The timer is live data, not private data. Idle, armed and waiting all put
+            // last night's duration in this slot, so all three are private.
+            .privacySensitive(copy.state == .idle || copy.isArmed)
             .frame(width: frame.value.width, height: frame.value.height, alignment: .leading)
             .offset(x: frame.value.x, y: frame.value.y)
     }
@@ -347,7 +388,7 @@ struct SleepTimeWidgetView: View {
     }
 
     private func valueSize(_ frame: WidgetFrame.Layout) -> CGFloat {
-        if copy.nightIsRunning { return copy.runningStart == nil ? frame.type.noStart : frame.type.value }
+        if copy.nightIsRunning { return copy.runningStart == nil ? frame.type.noStart : frame.type.timer }
         return copy.recoverySlots == nil ? frame.type.value : frame.type.sentence
     }
 
@@ -366,16 +407,20 @@ struct SleepTimeWidgetView: View {
             guard let start = copy.runningStart else {
                 return (Text(WidgetCopy.recordingWord), frame.type.noStart)
             }
-            return (Text(start, style: .timer), frame.type.value)
+            // A 14-hour night draws eight characters; 32 pt (with the readout's 0.85
+            // floor) is the size that keeps `13:59:59` inside the 329 pt hero.
+            return (Text(start, style: .timer), frame.type.timer)
         }
         if let recovery = copy.recoverySlots {
-            return (Text(recovery.sentence), frame.type.sentence)
+            // `Open to check` measures 145.2 at 22 and 170.9 at 26: it takes the no-start
+            // size so the overdue hero renders fully at 329 rather than clipping.
+            let size = copy.state == .overdue ? frame.type.noStart : frame.type.sentence
+            return (Text(recovery.sentence), size)
         }
         switch copy.state {
-        case .waiting(let start):
+        case .waiting(let start), .armed(let start):
+            // One clock, at the sentence size: the header names the state only.
             return (Text(start, style: .time), frame.type.sentence)
-        case .armed(let start):
-            return (Text(start, style: .time), frame.type.value)
         default:
             break
         }
@@ -384,8 +429,8 @@ struct SleepTimeWidgetView: View {
 
     @ViewBuilder
     private func mediumMeta(_ frame: WidgetFrame.Layout) -> some View {
-        if !dynamicType.isAccessibilitySize {
-            Text(mediumMetaText())
+        if !dynamicType.isAccessibilitySize, let text = mediumMetaText() {
+            Text(text)
                 .font(.system(size: frame.type.meta, weight: .medium, design: .rounded))
                 .monospacedDigit()
                 .foregroundStyle(WidgetTheme.cream.opacity(secondaryInk))
@@ -397,13 +442,27 @@ struct SleepTimeWidgetView: View {
         }
     }
 
-    private func mediumMetaText() -> String {
+    /// `nil` hides the line rather than repeating the header. A score-only snapshot has a
+    /// date word above it and a verdict beside it, so "No night yet" would contradict both.
+    private func mediumMetaText() -> String? {
         if copy.nightIsRunning {
-            return copy.runningStart.map { "since \(copy.timeLabel($0))" } ?? WidgetCopy.liveStatus
+            // Without a usable start the header already says the state; `Session active`
+            // here would be the same sentence twice.
+            return copy.runningStart.map { "since \(copy.timeLabel($0))" }
         }
-        if copy.isArmed { return copy.armedCountdown ?? "" }
+        if copy.isArmed { return copy.armedCountdown }
         if let recovery = copy.recoveryCopy { return recovery.detail }
-        return copy.nightWindowLabel ?? WidgetCopy.noNightYet
+        guard !(copy.score != nil && copy.seconds == nil) else { return nil }
+        guard copy.age != .none else { return nil }
+        // The header already carries this age, and the window lookup below would never
+        // reach these cases: `.aged` has a window and `.expired` has no night at all.
+        switch copy.age {
+        case .aged, .expired:
+            return nil
+        default:
+            break
+        }
+        return copy.nightWindowLabel
     }
 
     private struct StatSpec {
@@ -414,8 +473,18 @@ struct SleepTimeWidgetView: View {
     }
 
     private func stat(_ frame: WidgetFrame.Layout) -> some View {
-        let spec = statSpec(frame)
-        return VStack(alignment: .trailing, spacing: 1) {
+        statBlock(statSpec(frame), box: frame.stat, frame: frame)
+    }
+
+    /// The lower half of the trailing rail. It carries the night's length, so the rail
+    /// below the score is never an empty band while the open link is absent.
+    private func lowerStat(_ frame: WidgetFrame.Layout) -> some View {
+        statBlock(lowerStatSpec(frame), box: frame.statLower, frame: frame)
+    }
+
+    private func statBlock(_ spec: StatSpec, box: WidgetFrame.Box,
+                           frame: WidgetFrame.Layout) -> some View {
+        VStack(alignment: .trailing, spacing: 1) {
             Text(spec.value)
                 .font(.system(size: spec.size, weight: .semibold, design: .rounded))
                 .monospacedDigit()
@@ -428,56 +497,65 @@ struct SleepTimeWidgetView: View {
                 .lineLimit(1)
                 .minimumScaleFactor(0.85)
         }
-        .frame(width: frame.stat.width, height: frame.stat.height, alignment: .topTrailing)
+        .frame(width: box.width, height: box.height, alignment: .topTrailing)
         .privacySensitive()
-        .offset(x: frame.stat.x, y: frame.stat.y)
+        .offset(x: box.x, y: box.y)
     }
 
+    /// The top rail is the state's primary number: the score when there is one, and the
+    /// 24-hour start/deadline clock while a night runs. The duration lives below it.
     private func statSpec(_ frame: WidgetFrame.Layout) -> StatSpec {
         if copy.nightIsRunning {
             if let time = copy.statTime {
-                return StatSpec(value: copy.timeLabel(time.value), label: time.label,
+                return StatSpec(value: copy.statClock(time.value), label: time.label,
                                 size: frame.type.statCompact, labelColor: nil)
             }
             return StatSpec(value: WidgetCopy.dash, label: "Started",
-                            size: frame.type.statCompact, labelColor: nil)
-        }
-        if copy.isArmed || copy.recoverySlots != nil {
-            return StatSpec(value: copy.duration ?? WidgetCopy.dash, label: "Last night",
                             size: frame.type.statCompact, labelColor: nil)
         }
         if let score = copy.score, let band = copy.scoreBand {
             return StatSpec(value: String(score), label: band.verdictWord,
                             size: frame.type.stat, labelColor: WidgetTheme.scoreBand(band))
         }
-        if let duration = copy.duration {
-            return StatSpec(value: duration, label: "Last night",
-                            size: frame.type.statCompact, labelColor: nil)
-        }
         return StatSpec(value: WidgetCopy.dash, label: "No score",
                         size: frame.type.stat, labelColor: nil)
     }
 
+    /// Drawn only while the night is not running (the open link owns this band then), so
+    /// it always carries the last night's duration — never a second start clock.
+    private func lowerStatSpec(_ frame: WidgetFrame.Layout) -> StatSpec {
+        StatSpec(value: copy.duration ?? WidgetCopy.dash, label: "Last night",
+                 size: frame.type.statCompact, labelColor: nil)
+    }
+
     @ViewBuilder
     private func mediumCaption(_ frame: WidgetFrame.Layout) -> some View {
-        if !dynamicType.isAccessibilitySize && !copy.nightIsRunning {
-            Text(mediumCaptionText())
+        if !dynamicType.isAccessibilitySize, let text = mediumCaptionText() {
+            Text(text)
                 .font(.system(size: frame.type.caption, weight: .medium, design: .rounded))
                 .foregroundStyle(WidgetTheme.cream.opacity(secondaryInk))
-                .lineLimit(1)
+                .lineLimit(2)
                 .minimumScaleFactor(0.85)
-                .frame(width: frame.caption.width, height: frame.caption.height, alignment: .trailing)
+                .multilineTextAlignment(.leading)
+                .frame(width: frame.caption.width, height: frame.caption.height,
+                       alignment: .topLeading)
                 .offset(x: frame.caption.x, y: frame.caption.y)
         }
     }
 
-    private func mediumCaptionText() -> String {
-        if copy.isArmed { return "Tap to start" }
-        if copy.recoverySlots != nil { return canStartInPlace ? WidgetCopy.tapToOpen : WidgetCopy.openApp }
-        if !canStartInPlace {
-            return startAvailability.detail ?? WidgetCopy.openApp
+    /// The lower-left slot's copy. It is the disabled-start reason first, never a repeat
+    /// of the action's own words: recovery states already explain themselves in the meta
+    /// line, so they show the night window instead (when there is one).
+    private func mediumCaptionText() -> String? {
+        if copy.recoverySlots != nil {
+            // The night window is private data. Suppress it rather than depend on the
+            // caption growing a `.privacySensitive()` the other captions do not need.
+            return redactionReasons.contains(.privacy) ? nil : copy.nightWindowLabel
         }
-        return "Tap to start"
+        if !canStartInPlace { return startAvailability.shortDetail }
+        // Never repeat the pill's verb (`Start` / `Start now`): name where the rest of the
+        // tile leads instead.
+        return WidgetCopy.opensApp
     }
 
     private var secondaryInk: Double {
@@ -503,7 +581,12 @@ struct SleepTimeWidgetView: View {
         }
         if copy.recoverySlots != nil {
             // Recovery only ever opens the app: it never promises a start that the Home
-            // Screen cannot honour.
+            // Screen cannot honour. The failure's hero says `Try again`, so the pill says
+            // the same thing — one destination, one instruction.
+            if copy.state == .startFailed {
+                return ActionSpec(role: .stop, paint: .open, title: "Try again",
+                                  symbol: "arrow.clockwise")
+            }
             return ActionSpec(role: .stop, paint: .open, title: WidgetCopy.openApp, symbol: "arrow.up.forward.app")
         }
         guard canStartInPlace else {
@@ -526,6 +609,9 @@ struct SleepTimeWidgetView: View {
             .frame(width: frame.action.width, height: frame.action.height, alignment: .topLeading)
             .contentShape(Rectangle())
         if copy.nightIsRunning {
+            // A legacy snapshot without an id cannot scope a stop. The open link is then
+            // the only control: drawing an `Open app` pill beside it would be a second
+            // way to the same place.
             if copy.sessionID != nil {
                 Button(intent: StopRecordingIntent(sessionID: copy.sessionID)) { label }
                     .buttonStyle(.plain)
@@ -534,11 +620,6 @@ struct SleepTimeWidgetView: View {
                         ? copy.staleStopAccessibilityLabel
                         : copy.accessibilityLabel(home: true, medium: isMedium,
                                                   redacted: !redactionReasons.isEmpty))
-            } else {
-                Link(destination: WidgetBridge.recordingURL) { label }
-                    .buttonStyle(.plain)
-                    .offset(x: frame.action.x, y: frame.action.y)
-                    .accessibilityLabel("Open Sleep Tight to check the current session.")
             }
         } else if canStartInPlace {
             // The only control that starts a night, and it never asks for the foreground.
@@ -553,6 +634,10 @@ struct SleepTimeWidgetView: View {
                         ? "Start recording now without opening Sleep Tight, up to 8 hours"
                         : "Start recording without opening Sleep Tight, up to 8 hours")
             }
+            #elseif WIDGET_RENDER
+            // The intent is iOS-only; the stills still need the pill it would draw.
+            pill(frame, spec: spec)
+                .offset(x: box.x, y: box.y)
             #endif
         } else {
             pill(frame, spec: spec)
@@ -591,12 +676,13 @@ struct SleepTimeWidgetView: View {
 
     private var captionSpec: CaptionSpec {
         if let start = copy.runningStart { return .since(start) }
-        if copy.nightIsRunning { return .text(isMedium ? WidgetCopy.tapToOpen : "Open to check") }
-        if copy.recoverySlots != nil { return .text(isMedium ? WidgetCopy.tapToOpen : "in Sleep Tight") }
-        if copy.isArmed { return .text(isMedium ? "Tap to start" : "Tap to start now") }
+        if copy.nightIsRunning { return .text("Open to check") }
+        if copy.recoverySlots != nil { return .text("in Sleep Tight") }
         // Why the pill only says "Open app": the reason belongs beside it, not in a tap.
         if !canStartInPlace, let detail = startAvailability.detail { return .text(detail) }
-        return .text(isMedium ? "Opens app" : "Opens Sleep Tight")
+        // The armed pill starts in place; the rest of the tile still opens the app.
+        if copy.isArmed { return .text(WidgetCopy.opensApp) }
+        return .text("Opens Sleep Tight")
     }
 
     private func caption(_ frame: WidgetFrame.Layout) -> some View {
@@ -611,7 +697,7 @@ struct SleepTimeWidgetView: View {
             .lineLimit(1)
             .minimumScaleFactor(0.85)
             .frame(width: frame.caption.width, height: frame.caption.height,
-                   alignment: isMedium ? .trailing : .center)
+                   alignment: .center)
             .offset(x: frame.caption.x, y: frame.caption.y)
     }
 
@@ -635,7 +721,10 @@ struct SleepTimeWidgetView: View {
             }
             .lineLimit(1)
             .foregroundStyle(paint.ink)
-            .frame(width: frame.open.width, height: frame.open.height)
+            // Trailing, not centred: the glyph + `Open` baseline sits on the shared
+            // width − 16 edge so the label does not drift inside its 44 pt box.
+            .frame(width: frame.open.width, height: frame.open.height,
+                   alignment: isMedium ? .trailing : .center)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

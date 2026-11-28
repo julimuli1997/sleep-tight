@@ -51,9 +51,14 @@ enum WidgetPublish {
         var lastNightScore: Int?
         /// Medium draws a bounded recording's deadline as `Ends by`.
         var recordingDeadline: Date?
+        /// `WidgetCopy` turns an unreadable channel into `Can't sync`. The snapshot is the
+        /// same before and after a bridge drop, so the channel state is part of the picture:
+        /// without it, a drop or recovery with an otherwise identical snapshot never reloads.
+        var channelAvailable: Bool
     }
 
-    static func drawn(_ snapshot: WidgetSnapshot, on surface: WidgetSurface) -> Drawn {
+    static func drawn(_ snapshot: WidgetSnapshot, on surface: WidgetSurface,
+                      channelAvailable: Bool = true) -> Drawn {
         Drawn(
             phase: snapshot.phase,
             startedAt: snapshot.startedAt,
@@ -66,7 +71,8 @@ enum WidgetPublish {
             microphone: snapshot.capability?.microphone,
             liveActivities: snapshot.capability?.liveActivities,
             lastNightScore: snapshot.lastNightScore,
-            recordingDeadline: snapshot.recordingDeadline
+            recordingDeadline: snapshot.recordingDeadline,
+            channelAvailable: channelAvailable
         )
     }
 
@@ -74,5 +80,14 @@ enum WidgetPublish {
     static func requiresReload(previous: WidgetSnapshot?, next: WidgetSnapshot, on surface: WidgetSurface) -> Bool {
         guard let previous else { return true }
         return drawn(previous, on: surface) != drawn(next, on: surface)
+    }
+
+    /// The channel-aware form. `previousDrawn` carries the channel state the last reload
+    /// was requested for, so a drop (`true → false`) or a recovery (`false → true`) reloads
+    /// even when the snapshot fields are byte-identical.
+    static func requiresReload(previousDrawn: Drawn?, next: WidgetSnapshot, on surface: WidgetSurface,
+                               channelAvailable: Bool) -> Bool {
+        guard let previousDrawn else { return true }
+        return previousDrawn != drawn(next, on: surface, channelAvailable: channelAvailable)
     }
 }

@@ -27,7 +27,7 @@ final class WidgetSync: ObservableObject {
     private var lastPublished: WidgetSnapshot?
     /// The last snapshot each family was asked to redraw for. A write and a reload are not the
     /// same event: see `WidgetPublish`.
-    private var drawn: [WidgetSurface: WidgetSnapshot] = [:]
+    private var drawn: [WidgetSurface: WidgetPublish.Drawn] = [:]
     /// One publish per burst. A stop sets `state`, inserts into `savedSessions` and enriches
     /// within a second of each other; three sinks, three hops, and the tile blinked three times.
     private var pendingPublish: Task<Void, Never>?
@@ -101,7 +101,11 @@ final class WidgetSync: ObservableObject {
         // reason — the write was already there from the process that produced the picture.
         if lastPublished == nil, let stored = WidgetStore.load() {
             lastPublished = stored
-            for surface in WidgetSurface.allCases { drawn[surface] = stored }
+            let channelAvailable = WidgetStore.activeChannel != .unavailable
+            for surface in WidgetSurface.allCases {
+                drawn[surface] = WidgetPublish.drawn(stored, on: surface,
+                                                     channelAvailable: channelAvailable)
+            }
         }
 
         observeCommands()
@@ -253,31 +257,57 @@ final class WidgetSync: ObservableObject {
         applyPhase(to: &snapshot, previous: previous, updateHeartbeat: updateHeartbeat)
         applyRecentNight(to: &snapshot)
 
-        guard snapshot != lastPublished else { return }
+        let channelAvailable = WidgetStore.activeChannel != .unavailable
+        let channelChanged = WidgetSurface.allCases.contains { surface in
+            guard let previousDrawn = drawn[surface] else { return false }
+            return previousDrawn.channelAvailable != channelAvailable
+        }
 
-        guard WidgetStore.save(snapshot) else {
+        guard snapshot != lastPublished else {
+            // The snapshot did not change, but the bridge did. A drop or recovery changes
+            // `Can't sync` even though every drawn field is identical, so reload only the
+            // families whose channel state moved.
+            guard channelChanged else { return }
+            for surface in WidgetSurface.allCases {
+                guard WidgetPublish.requiresReload(previousDrawn: drawn[surface], next: snapshot,
+                                                   on: surface, channelAvailable: channelAvailable) else { continue }
+                drawn[surface] = WidgetPublish.drawn(snapshot, on: surface,
+                                                     channelAvailable: channelAvailable)
+                WidgetCenter.shared.reloadTimelines(ofKind: surface.kind)
+            }
+            return
+        }
+
+        let wrote = WidgetStore.save(snapshot)
+        if wrote {
+            lastPublished = snapshot
+        } else {
             // No channel: the entitlements did not survive signing (Xcode strips what the
             // profile cannot grant) or the device is locked before first unlock. Say it
             // with the channel named, instead of drawing a tile that never updates.
             log.error("widget snapshot not written — channel \(WidgetStore.activeChannel.rawValue, privacy: .public), group \(WidgetBridge.appGroup, privacy: .public)")
-            return
         }
-        lastPublished = snapshot
 
         // A heartbeat normally draws nothing, so it does not reload. The exception is a
         // heartbeat that arrives after the stale window has already elapsed: the write
         // moves the store back to "live", and without a reload the tile keeps asking
         // "Still recording?" until WidgetKit's next scheduled refresh.
-        let heartbeatClearsStale = updateHeartbeat
+        let heartbeatClearsStale = wrote && updateHeartbeat
             && previous?.lastHeartbeatAt.map { Date().timeIntervalSince($0) >= WidgetCopy.heartbeatLifetime } == true
 
         // A write is not a redraw. Only the family whose picture changed is asked to redraw,
         // so a heartbeat (which draws nothing) and a score (which the Home Screen does not
-        // draw) no longer cost a full tile redraw.
+        // draw) no longer cost a full tile redraw. A failed write still reloads when the
+        // channel itself flipped: that is the `Can't sync` picture.
         for surface in WidgetSurface.allCases {
+            let previousDrawn = drawn[surface]
+            let channelChanged = previousDrawn.map { $0.channelAvailable != channelAvailable } == true
+            guard wrote || channelChanged else { continue }
             guard heartbeatClearsStale
-                || WidgetPublish.requiresReload(previous: drawn[surface], next: snapshot, on: surface) else { continue }
-            drawn[surface] = snapshot
+                || WidgetPublish.requiresReload(previousDrawn: previousDrawn, next: snapshot,
+                                                on: surface, channelAvailable: channelAvailable) else { continue }
+            drawn[surface] = WidgetPublish.drawn(snapshot, on: surface,
+                                                 channelAvailable: channelAvailable)
             WidgetCenter.shared.reloadTimelines(ofKind: surface.kind)
         }
     }

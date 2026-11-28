@@ -31,10 +31,11 @@ struct WidgetCopy {
     /// Short phrases both widget families draw. Kept here so a wording fix reaches
     /// every face instead of one process or one family.
     static let openApp = "Open app"
+    /// Non-action caption copy: the pill already owns the verb.
+    static let opensApp = "Opens app"
     static let tapToOpen = "Tap to open"
     static let recordingWord = "Recording"
     static let armedForPrefix = "Armed for"
-    static let armedCompactPrefix = "Armed"
     static let noNightYet = "No night yet"
     static let noRecentNights = "No recent nights"
     static let waitingToStart = "Waiting to start"
@@ -180,11 +181,12 @@ struct WidgetCopy {
     }
 
     /// The medium tile's stat column: a deadline outranks the start, because a bounded
-    /// recording is the only one with something the user must wait for.
+    /// recording is the only one with something the user must wait for. A start in the
+    /// future is never a `Started` clock: fall back to the deadline, else draw nothing.
     var statTime: (value: Date, label: String)? {
         guard nightIsRunning else { return nil }
         if let deadline { return (deadline, "Ends by") }
-        if let started { return (started, "Started") }
+        if let started, started <= date { return (started, "Started") }
         return nil
     }
 
@@ -287,6 +289,17 @@ struct WidgetCopy {
             case .available, .unavailable: nil
             }
         }
+
+        /// The same reason, short enough for the medium tile's 72 × 36 lower-left slot at
+        /// 11 pt in two lines. The full `detail` stays in the card's accessibility label.
+        var shortDetail: String? {
+            switch self {
+            case .requiresNewerOS: "iOS 18+ required"
+            case .microphoneRequired: "Mic access off"
+            case .liveActivityRequired: "Live Activities off"
+            case .available, .unavailable: nil
+            }
+        }
     }
 
     func startAvailability(supportsBackground: Bool) -> StartAvailability {
@@ -377,6 +390,22 @@ struct WidgetCopy {
     /// The same clock formatting the labels use, exposed for the view so a tile rendered
     /// in one time zone cannot borrow the process's.
     func timeLabel(_ date: Date) -> String { clock(date) }
+
+    /// A fixed 24-hour `HH:mm` for the trailing stat. The 12-hour `h:mm a` form is nearly
+    /// 90 pt at 20 pt and clips the 72 pt rail; `HH:mm` measures about 54 pt, so it stays
+    /// inside the 0.9 floor. The calendar's zone still decides which hour is displayed.
+    func statClock(_ date: Date) -> String {
+        // `amPM: .omitted` alone still follows the locale's 12/24-hour cycle: en_US
+        // renders 1:28 PM as `01:28`. A fixed 24-hour locale is what makes the rail
+        // unambiguous; the calendar's zone still decides which hour is displayed.
+        date.formatted(
+            Date.FormatStyle(date: .omitted, time: .shortened,
+                             calendar: calendar, timeZone: calendar.timeZone)
+                .locale(Locale(identifier: "en_GB"))
+                .hour(.twoDigits(amPM: .omitted))
+                .minute(.twoDigits)
+        )
+    }
 
     private func spokenDuration(_ seconds: Int) -> String {
         let hours = seconds / 3600

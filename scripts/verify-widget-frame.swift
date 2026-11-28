@@ -31,9 +31,16 @@ import Foundation
 /// `measure-text-width.swift` (CoreText, `.rounded` design at the real size and weight):
 ///
 ///     38|semibold|y|0|0|7h 13m            -> 125.9
-///     38|semibold|y|0|0|13:28             ->  99.7
+///     38|semibold|y|0|0|8:00:00           -> 144.0   // 7 chars, the 8 h cap
+///     26|semibold|y|0|0|8:00:00           ->  98.5   // small's live timer
+///     26|semibold|y|0|0|13:59:59          -> 115.4   // 8 chars, the 14 h cap
+///     38|semibold|y|0|0|13:59:59          -> 167.4   // too wide for the medium hero
+///     32|semibold|y|0|0|13:59:59          -> 141.5   // medium's live timer (0.85 floor)
+///     26|semibold|y|0|0|Open to check     -> 170.9   // overdue, too wide
+///     22|semibold|y|0|0|Open to check     -> 145.2   // overdue's no-start size
 ///     22|semibold|y|0|0|Recording         -> 102.4
 ///     20|semibold|y|0|0|Recording         ->  93.5
+///     20|semibold|y|0|0|08:00             ->  58.2    // fixed 24-hour stat clock
 ///     11|semibold|y|0|0.3|Armed night didn't start -> 134.3
 ///
 /// The view is deliberately *not* rendered here: `scripts/render-widget.swift` draws real
@@ -58,6 +65,7 @@ struct VerifyWidgetFrame {
     static func main() {
         geometryMatchesTheSheet()
         nothingLeavesTheTile()
+        lowerBandsAreFilled()
         targetsDoNotCollide()
         measuredTextFits()
         typeSizesAreNotPerState()
@@ -101,19 +109,25 @@ struct VerifyWidgetFrame {
         check("medium header box (16, 16, 230, 14)", medium.header == WidgetFrame.Box(x: 16, y: 16, width: 230, height: 14), "\(medium.header)")
         check("medium emblem box 72 x 72 at (16, 34)",
               medium.emblem == WidgetFrame.Box(x: 16, y: 34, width: 72, height: 72), "\(medium.emblem)")
-        check("medium ring is 66 pt across, 5 pt wide, inset 3",
+        check("medium ring is 66 pt across, 5 pt wide (7 under Increase Contrast), inset 3",
               WidgetFrame.mediumRingDiameter == 66 && WidgetFrame.mediumRingWidth == 5
+                && WidgetFrame.mediumRingWidthIncreased == 7
                 && WidgetFrame.mediumEmblem.width - WidgetFrame.mediumRingDiameter == 6,
-              "\(WidgetFrame.mediumRingDiameter) / \(WidgetFrame.mediumRingWidth)")
+              "\(WidgetFrame.mediumRingDiameter) / \(WidgetFrame.mediumRingWidth) / \(WidgetFrame.mediumRingWidthIncreased)")
         check("medium value box (108, 32, 138, 50)", medium.value == WidgetFrame.Box(x: 108, y: 32, width: 138, height: 50), "\(medium.value)")
         check("medium meta box (108, 84, 138, 13)", medium.meta == WidgetFrame.Box(x: 108, y: 84, width: 138, height: 13), "\(medium.meta)")
         check("medium stat box (250, 16, 72, 62)", medium.stat == WidgetFrame.Box(x: 250, y: 16, width: 72, height: 62), "\(medium.stat)")
+        check("medium lower stat block (250, 84, 72, 50)",
+              medium.statLower == WidgetFrame.Box(x: 250, y: 84, width: 72, height: 50),
+              "\(medium.statLower)")
+        check("medium lower-left caption block (16, 106, 72, 36)",
+              medium.caption == WidgetFrame.Box(x: 16, y: 106, width: 72, height: 36),
+              "\(medium.caption)")
         check("medium action box (108, 98, 124, 44)", medium.action == WidgetFrame.Box(x: 108, y: 98, width: 124, height: 44), "\(medium.action)")
         check("medium start pill 124 x 30 at (108, 105)",
               medium.pillStart == WidgetFrame.Box(x: 108, y: 105, width: 124, height: 30), "\(medium.pillStart)")
         check("medium stop pill 104 x 30 at (108, 105) — same origin as start",
               medium.pillStop == WidgetFrame.Box(x: 108, y: 105, width: 104, height: 30), "\(medium.pillStop)")
-        check("medium caption box (250, 84, 72, 13)", medium.caption == WidgetFrame.Box(x: 250, y: 84, width: 72, height: 13), "\(medium.caption)")
         check("medium open target 44 x 44 at (278, 98)", medium.open == WidgetFrame.Box(x: 278, y: 98, width: 44, height: 44), "\(medium.open)")
 
         check("medium gutters: emblem→text 20, value→stat 4, header→emblem 4, hero→meta 2, meta→action 1",
@@ -182,6 +196,11 @@ struct VerifyWidgetFrame {
                     layout.meta.intersects(layout.action) && family == .medium ? "meta/action" : nil,
                     layout.meta.intersects(layout.stat) ? "meta/stat" : nil,
                     layout.stat.intersects(layout.caption) ? "stat/caption" : nil,
+                    layout.statLower.intersects(layout.stat) && family == .medium ? "statLower/stat" : nil,
+                    layout.statLower.intersects(layout.caption) && family == .medium ? "statLower/caption" : nil,
+                    layout.statLower.intersects(layout.action) && family == .medium ? "statLower/action" : nil,
+                    layout.statLower.intersects(layout.pillStart) && family == .medium ? "statLower/pillStart" : nil,
+                    layout.statLower.intersects(layout.pillStop) && family == .medium ? "statLower/pillStop" : nil,
                     layout.caption.intersects(layout.open) ? "caption/open" : nil,
                     layout.action.intersects(layout.open) ? "action/open" : nil,
                 ].compactMap { $0 }
@@ -189,6 +208,43 @@ struct VerifyWidgetFrame {
                       collisions.isEmpty, collisions.joined(separator: ", "))
             }
         }
+    }
+
+    // MARK: - 2b. The two bands that used to be empty are filled
+
+    /// The lower-left band (16, 106, 72, 36) held nothing in any state, and the right rail
+    /// below the score (width − 88, 84, 72, 50) held nothing when the open link was absent.
+    /// Both now have a box; this asserts they cover the old dead regions at every width and
+    /// that the trailing rail's lower block is the one that yields to the open link.
+    static func lowerBandsAreFilled() {
+        for width in [329.0, 338.0, 345.0] {
+            let layout = WidgetFrame.layout(family: .medium, size: CGSize(width: width, height: 158))
+            let statX = width - WidgetFrame.inset - WidgetFrame.mediumStatWidth
+            check("medium \(Int(width)): lower-left caption fills (16, 106, 72, 36)",
+                  layout.caption == WidgetFrame.Box(x: 16, y: 106, width: 72, height: 36),
+                  "\(layout.caption)")
+            check("medium \(Int(width)): lower-right stat fills (\(Int(statX)), 84, 72, 50)",
+                  layout.statLower == WidgetFrame.Box(x: statX, y: 84, width: 72, height: 50),
+                  "\(layout.statLower)")
+            check("medium \(Int(width)): lower-left and lower-right do not touch the controls",
+                  !layout.caption.intersects(layout.action)
+                    && !layout.caption.intersects(layout.pillStart)
+                    && !layout.caption.intersects(layout.pillStop)
+                    && !layout.statLower.intersects(layout.action)
+                    && !layout.statLower.intersects(layout.pillStart)
+                    && !layout.statLower.intersects(layout.pillStop),
+                  "caption \(layout.caption) statLower \(layout.statLower) action \(layout.action)")
+        }
+        let view = source("ios/SleepTrackerWidget/SleepTimeWidgetView.swift")
+        let copySource = source("ios/Shared/WidgetCopy.swift")
+        check("the lower-left caption is hidden while the open link is present",
+              view.contains("if !open { mediumCaption(frame) }"))
+        check("the lower-right stat yields to the open link, and only then",
+              view.contains("if !open { lowerStat(frame) }"))
+        check("the stat clock is 24-hour, not the clipping 12-hour form",
+              copySource.contains("func statClock")
+                && copySource.contains("amPM: .omitted")
+                && copySource.contains("Locale(identifier: \"en_GB\")"))
     }
 
     // MARK: - 3. The two controls on a running card cannot be confused
@@ -239,9 +295,16 @@ struct VerifyWidgetFrame {
         let small = WidgetFrame.layout(family: .small, size: CGSize(width: 158, height: 158))
         let medium = WidgetFrame.layout(family: .medium, size: CGSize(width: 338, height: 158))
         let medium329 = WidgetFrame.layout(family: .medium, size: CGSize(width: 329, height: 158))
+        let viewSource = source("ios/SleepTrackerWidget/SleepTimeWidgetView.swift")
 
         let widestValue38: CGFloat = 125.9      // "7h 13m"
-        let timer38: CGFloat = 99.7            // "13:28", the widest realistic timer
+        // `.timer` is `H:MM:SS` to 10 h and `HH:MM:SS` after. The 14-hour cap is the real
+        // widest form, and it is one character wider than the old 8-hour assumption.
+        let timer8h38: CGFloat = 144.0         // "8:00:00" at 38
+        let timer14h38: CGFloat = 167.4        // "13:59:59" at 38 — too wide
+        let timer14h32: CGFloat = 141.5        // "13:59:59" at 32 — fits at the 0.85 floor
+        let timer8h26: CGFloat = 98.5          // "8:00:00" at 26
+        let timer14h26: CGFloat = 115.4        // "13:59:59" at 26
         let recording38: CGFloat = 174.9       // "Recording" at the value size (unused now, kept as a bound)
         let recording22: CGFloat = 102.4
         let recording20: CGFloat = 93.5
@@ -250,11 +313,23 @@ struct VerifyWidgetFrame {
         let statScore: CGFloat = 38.1          // "92" at 26, tabular
         let statDuration: CGFloat = 66.3       // "7h 13m" at 20, tabular
         let sentence26: CGFloat = 110.4        // "Turn it on" at 26
+        let overdue26: CGFloat = 170.9         // "Open to check" at 26 — clips even at 0.85
+        let overdue22: CGFloat = 145.2         // the same sentence at the no-start size
         let mediumHeader = longestStatus         // the longest header at 11 pt
 
         check("medium value box at 329 fits the widest duration at 38 pt",
               widestValue38 <= medium329.value.width, "\(widestValue38) vs \(medium329.value.width)")
-        check("medium value box fits the widest timer at 38 pt", timer38 <= medium329.value.width)
+        // A 14-hour night draws 8 characters. At 38 it overflows 129/138 even after the
+        // 0.85 floor; the running timer's own 32 pt scale is what makes it fit.
+        check("medium running timer is 32 pt: the 14 h form overflows 38 but fits 0.85 of the hero",
+              medium.type.timer == 32
+                && timer14h38 * 0.85 > medium329.value.width
+                && timer14h32 * 0.85 <= medium329.value.width
+                && viewSource.contains("return (Text(start, style: .timer), frame.type.timer)"),
+              "\(timer14h32 * 0.85) vs \(medium329.value.width)")
+        check("the 8 h timer at 38 scales like the old evidence said",
+              timer8h38 > medium329.value.width && timer8h38 * 0.85 <= medium329.value.width,
+              "\(timer8h38 * 0.85) vs \(medium329.value.width)")
         check("medium 'Recording' is drawn at 22 pt (102.4) and fits",
               recording22 <= medium329.value.width && medium.type.noStart == 22)
         check("at 38 pt the word would run into the stat rail — the smaller size is not cosmetic",
@@ -263,25 +338,116 @@ struct VerifyWidgetFrame {
               "\(statScore) vs \(medium.stat.width)")
         check("medium stat box fits a 20 pt duration", statDuration <= medium.stat.width,
               "\(statDuration) vs \(medium.stat.width)")
+        // The stat is a 24-hour `HH:mm`: the 12-hour form is ~76–88 pt at 20 and clips 72.
+        let statClock24: CGFloat = 58.2         // "08:00", the widest `HH:mm` form
+        check("medium stat rail fits the 24-hour clock at the 0.9 floor",
+              statClock24 <= WidgetFrame.mediumStatWidth * 0.9,
+              "\(statClock24) vs \(WidgetFrame.mediumStatWidth * 0.9)")
         check("medium sentence at 26 pt fits 0.85 of the value box",
               sentence26 <= medium.value.width * 0.85, "\(sentence26) vs \(medium.value.width * 0.85)")
+        // `Open to check` is the one recovery sentence that does not fit at 26, so it takes
+        // the existing no-start scale (22) and renders fully at 329.
+        check("overdue `Open to check` is drawn at 22 pt and fits 329 at the 0.85 floor",
+              overdue26 * 0.85 > medium329.value.width
+                && overdue22 * 0.85 <= medium329.value.width
+                && viewSource.contains("copy.state == .overdue ? frame.type.noStart : frame.type.sentence"),
+              "\(overdue22 * 0.85) vs \(medium329.value.width)")
+
+        let mediumCaption = block(in: viewSource, from: "private func mediumCaptionText(",
+                                  to: "private var secondaryInk")
+        let mediumMeta = block(in: viewSource, from: "private func mediumMetaText(",
+                               to: "private struct StatSpec")
+        check("the medium caption never repeats the pill's start verb",
+              !mediumCaption.contains("Tap to start")
+                && mediumCaption.contains("WidgetCopy.opensApp"))
+        check("the medium caption hides the night window under privacy redaction",
+              mediumCaption.contains("redactionReasons.contains(.privacy) ? nil : copy.nightWindowLabel"))
+        let smallCaption = block(in: viewSource, from: "private var captionSpec:",
+                                 to: "private func caption(")
+        let detailBeforeArmed = block(in: smallCaption, from: "if !canStartInPlace",
+                                      to: "if copy.isArmed")
+        check("the small armed caption names the app, and a disabled start's reason outranks it",
+              detailBeforeArmed.contains("startAvailability.detail")
+                && smallCaption.contains("return .text(WidgetCopy.opensApp)")
+                && !smallCaption.contains("Tap to start")
+                && !smallCaption.contains("isMedium"))
+        check("running meta is hidden without a start instead of repeating `Session active`",
+              mediumMeta.contains("return copy.runningStart.map")
+                && !mediumMeta.contains("?? WidgetCopy.liveStatus"))
+        let agedMeta = block(in: mediumMeta, from: "case .aged, .expired:", to: "default:")
+        check("aged / expired meta is hidden rather than repeating the header's date",
+              agedMeta.contains("return nil")
+                && mediumMeta.contains("return copy.nightWindowLabel"))
+
+        // The harness claim in docs/widget-frame.md §6: a start failure's hero and pill
+        // both say `Try again`, so the copy and the action cannot drift apart.
+        let failedAt = Date(timeIntervalSince1970: 1_800_000_000)
+        let failed = WidgetCopy(WidgetSnapshot(lastStartFailureAt: failedAt), at: failedAt)
+        check("startFailed hero and pill agree on `Try again`",
+              failed.recoverySlots?.sentence == "Try again"
+                && viewSource.contains("title: \"Try again\""),
+              "\(String(describing: failed.recoverySlots?.sentence))")
+        // Armed/waiting put one clock in the hero at the sentence size (26), not 38.
+        let armedClock26: CGFloat = 68.8        // "23:10" at 26
+        check("medium armed clock is 26 pt and fits the hero box at the 0.85 floor",
+              medium.type.sentence == 26
+                && armedClock26 <= medium329.value.width * 0.85
+                && viewSource.contains("case .waiting(let start), .armed(let start):")
+                && viewSource.contains("return (Text(start, style: .time), frame.type.sentence)")
+                && viewSource.contains("return Text(WidgetCopy.armedForPrefix)")
+                && viewSource.contains("return Text(WidgetCopy.waitingToStart)"),
+              "\(armedClock26) vs \(medium329.value.width * 0.85)")
+        // The disabled-start reason must fit 72 × 36 at 11 in two lines.
+        let shortReasons: [(String, CGFloat)] = [
+            ("iOS 18+ required", 88.9), ("Mic access off", 76.2), ("Live Activities off", 91.4),
+        ]
+        for (reason, width) in shortReasons {
+            check("disabled-start reason \"\(reason)\" wraps inside 72 pt in at most two lines",
+                  width <= 2 * WidgetFrame.mediumStatWidth * 0.85,
+                  "\(width) vs \(2 * WidgetFrame.mediumStatWidth * 0.85)")
+        }
+
+        // The stat clock is pinned to the entry's own calendar, not the process locale.
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+        let clockDate = Date(timeIntervalSince1970: 13 * 3600 + 28 * 60)
+        let recordingCopy = WidgetCopy(
+            .init(phase: .recording, startedAt: clockDate, sessionID: UUID()),
+            at: clockDate.addingTimeInterval(60), calendar: calendar)
+        check("the stat clock is 24-hour HH:mm", recordingCopy.statClock(clockDate) == "13:28",
+              recordingCopy.statClock(clockDate))
+        var futureStart = WidgetSnapshot(phase: .recording, startedAt: clockDate.addingTimeInterval(600),
+                                         sessionID: UUID())
+        futureStart.recordingDeadline = nil
+        let futureCopy = WidgetCopy(futureStart, at: clockDate, calendar: calendar)
+        check("a start in the future is not a `Started` clock",
+              futureCopy.statTime == nil, "\(String(describing: futureCopy.statTime))")
         check("medium header box at 329 holds the longest status without scaling",
               mediumHeader <= medium329.header.width, "\(mediumHeader) vs \(medium329.header.width)")
         check("small value box fits the widest duration at 26 pt", 86.8 <= small.value.width)
-        check("small value box fits the widest timer at 26 pt", 68.7 <= small.value.width)
+        // The old bound was 68.7, the 12-hour form. The real timer is 7 characters at 8 h
+        // and 8 characters at the 14 h cap; both are measured against small's 26 pt hero.
+        check("small value box fits the 8 h timer at 26 pt",
+              timer8h26 <= small.value.width, "\(timer8h26) vs \(small.value.width)")
+        check("small value box fits the 14 h timer at 26 pt",
+              timer14h26 <= small.value.width, "\(timer14h26) vs \(small.value.width)")
         check("small 'Recording' is drawn at 20 pt (93.5) and fits",
               recording20 <= small.value.width && small.type.noStart == 20)
         check("small status box holds it at the 0.85 floor",
               overdueRow * 0.85 <= small.status.width, "\(overdueRow * 0.85) vs \(small.status.width)")
 
         // While a night runs, the hero column must not reach under the stat rail.
-        check("medium: the running value ends clear of the stat rail",
-              medium.value.x + max(widestValue38, timer38, recording22) <= medium.stat.x,
-              "\(medium.value.x + max(widestValue38, timer38, recording22)) vs \(medium.stat.x)")
-        check("small: the running value ends clear of the open target",
-              small.value.x + max(86.8, 68.7, recording20) <= small.open.x
-                || small.value.y >= small.open.maxY,
-              "\(small.value.x + recording20) vs \(small.open.x)")
+        let widestRunning = max(widestValue38, timer14h32 * 0.85, recording22)
+        check("medium: the running value ends clear of the stat rail at 329 and 338",
+              medium.value.x + widestRunning <= medium.stat.x
+                && medium329.value.x + widestRunning <= medium329.stat.x,
+              "\(medium329.value.x + widestRunning) vs \(medium329.stat.x)")
+        // Small's value and open link are on different rows (value y 66 vs open y 1–45), so
+        // the real question is row separation, not the horizontal extent a single line may
+        // reach. The old horizontal bound used 68.7 and hid that the timer is wider.
+        check("small: the running value and the open target sit on separate rows",
+              small.value.y >= small.open.maxY && !small.value.intersects(small.open),
+              "\(small.value) vs \(small.open)")
     }
 
     // MARK: - 5. One type scale, not one per state
@@ -294,15 +460,15 @@ struct VerifyWidgetFrame {
         let medium = WidgetFrame.layout(family: .medium, size: CGSize(width: 338, height: 158))
         check("the same size produces the same frame, twice",
               WidgetFrame.layout(family: .small, size: CGSize(width: 158, height: 158)) == small)
-        check("small type scale: 11 / 26 / 20 / 20 / 11 / 12",
-              small.type == WidgetFrame.TypeScale(status: 11, value: 26, sentence: 20, noStart: 20,
-                                                  meta: 11, pill: 12, stat: 26, statCompact: 20,
-                                                  statLabel: 11, caption: 11),
+        check("small type scale: 11 / 26 / 26 / 20 / 20 / 11 / 12",
+              small.type == WidgetFrame.TypeScale(status: 11, value: 26, timer: 26, sentence: 20,
+                                                  noStart: 20, meta: 11, pill: 12, stat: 26,
+                                                  statCompact: 20, statLabel: 11, caption: 11),
               "\(small.type)")
-        check("medium type scale: 11 / 38 / 26 / 22 / 11 / 13 / 26 / 20",
-              medium.type == WidgetFrame.TypeScale(status: 11, value: 38, sentence: 26, noStart: 22,
-                                                   meta: 11, pill: 13, stat: 26, statCompact: 20,
-                                                   statLabel: 11, caption: 11),
+        check("medium type scale: 11 / 38 / 32 / 26 / 22 / 11 / 13 / 26 / 20",
+              medium.type == WidgetFrame.TypeScale(status: 11, value: 38, timer: 32, sentence: 26,
+                                                   noStart: 22, meta: 11, pill: 13, stat: 26,
+                                                   statCompact: 20, statLabel: 11, caption: 11),
               "\(medium.type)")
     }
 
@@ -376,6 +542,20 @@ struct VerifyWidgetFrame {
               WidgetPublish.requiresReload(previous: first, next: bounded, on: .home))
         check("a bounded recording's deadline reaches the accessory",
               WidgetPublish.requiresReload(previous: first, next: bounded, on: .accessory))
+
+        // The channel is part of the picture: an unreadable bridge draws `Can't sync` with
+        // an otherwise identical snapshot, so a drop or a recovery has to reload.
+        let channelUp = WidgetPublish.drawn(first, on: .home, channelAvailable: true)
+        let channelDown = WidgetPublish.drawn(first, on: .home, channelAvailable: false)
+        check("a bridge drop reloads the Home Screen",
+              WidgetPublish.requiresReload(previousDrawn: channelUp, next: first,
+                                           on: .home, channelAvailable: false))
+        check("a bridge recovery reloads the Home Screen",
+              WidgetPublish.requiresReload(previousDrawn: channelDown, next: first,
+                                           on: .home, channelAvailable: true))
+        check("the same channel state with the same snapshot does not reload",
+              !WidgetPublish.requiresReload(previousDrawn: channelDown, next: first,
+                                            on: .home, channelAvailable: false))
     }
 
     // MARK: - 7. One stop is one redraw
@@ -399,20 +579,24 @@ struct VerifyWidgetFrame {
         // in `savedSessions` yet, the score does not exist yet.
         let stopped = WidgetSnapshot(phase: .idle, lastNightSeconds: 26_100, lastNightEndedAt: ended,
                                      capability: .init(microphone: .granted))
-        // Publish 2: the clips are extracted, the row lands — the drawn fields are identical.
-        var saved = stopped
-        saved.lastNightScore = nil
-        // The fields come from the same pure helper `applyRecentNight` calls, not from
-        // literals re-typed beside the assertion.
+        // Publish 2: the clips are extracted, the row lands. Build it from the saved-row
+        // fields the helper produces rather than reusing `stopped` itself, so this is a
+        // real comparison of two snapshots with the same drawn fields.
         let stoppedFields = WidgetSnapshot.recentNightFields(startedAt: started, endedAt: ended)
+        let saved = WidgetSnapshot(phase: .idle,
+                                   lastNightSeconds: stoppedFields.seconds,
+                                   lastNightEndedAt: stoppedFields.endedAt,
+                                   capability: .init(microphone: .granted))
         check("the idle snapshot after a stop carries the new night, from applyRecentNight's helper",
               stoppedFields.seconds == 26_100 && stoppedFields.endedAt == ended
                 && stopped.lastNightSeconds == stoppedFields.seconds
                 && stopped.lastNightEndedAt == stoppedFields.endedAt
                 && source("ios/SleepTracker/Services/WidgetSync.swift")
                     .contains("WidgetSnapshot.recentNightFields"))
-        check("the second publish of one stop changes no pixel",
-              !WidgetPublish.requiresReload(previous: stopped, next: saved, on: .home)
+        check("the second publish of one stop changes no drawn field",
+              WidgetPublish.drawn(stopped, on: .home) == WidgetPublish.drawn(saved, on: .home)
+                && WidgetPublish.drawn(stopped, on: .accessory) == WidgetPublish.drawn(saved, on: .accessory)
+                && !WidgetPublish.requiresReload(previous: stopped, next: saved, on: .home)
                 && !WidgetPublish.requiresReload(previous: stopped, next: saved, on: .accessory))
         check("the stop itself is one reload, and the night really did change the picture",
               WidgetPublish.requiresReload(previous: before, next: stopped, on: .home)
@@ -503,7 +687,7 @@ struct VerifyWidgetFrame {
                 && view.contains("frame.action") && view.contains("frame.caption")
                 && view.contains("frame.open") && view.contains("frame.header")
                 && view.contains("frame.emblem") && view.contains("frame.meta")
-                && view.contains("frame.stat"))
+                && view.contains("frame.stat") && view.contains("frame.statLower"))
 
         // Every `.offset(x:y:)` must be a frame box (or a box inside the action row).
         let offsets = matches(pattern: "\\.offset\\(x: ([^,]+), y: ([^)]+)\\)", in: view)
@@ -541,7 +725,7 @@ struct VerifyWidgetFrame {
               literalFonts.joined(separator: " | "))
         check("the readout is drawn at the frame's size",
               view.contains("readout(valueText(), size: valueSize(frame))")
-                && view.contains("return copy.runningStart == nil ? frame.type.noStart : frame.type.value")
+                && view.contains("return copy.runningStart == nil ? frame.type.noStart : frame.type.timer")
                 && view.contains("readout(spec.text, size: spec.size, minScale: 0.85)"))
 
         // The state decides *content*, never structure: every slot is drawn unconditionally
@@ -557,16 +741,18 @@ struct VerifyWidgetFrame {
               smallSlots.contains("moon(frame)") && smallSlots.contains("status(frame)")
                 && smallSlots.contains("value(frame)") && smallSlots.contains("action(frame)")
                 && smallSlots.contains("caption(frame)"))
-        check("medium draws header, emblem, value, meta, stat, action and caption",
+        check("medium draws header, emblem, value, meta, stat, lower stat, action and caption",
               mediumSlots.contains("header(frame)") && mediumSlots.contains("emblem(frame)")
                 && mediumSlots.contains("mediumValue(frame)") && mediumSlots.contains("mediumMeta(frame)")
-                && mediumSlots.contains("stat(frame)") && mediumSlots.contains("action(frame)")
-                && mediumSlots.contains("mediumCaption(frame)"))
+                && mediumSlots.contains("stat(frame)") && mediumSlots.contains("lowerStat(frame)")
+                && mediumSlots.contains("action(frame)") && mediumSlots.contains("mediumCaption(frame)"))
         check("the moon is drawn once, in the shared small slot list",
               occurrences(of: "moon(frame)", in: view) == 1 && smallSlots.contains("moon(frame)"))
-        check("the medium ring is a WidgetFrame token, not a view literal",
+        check("the medium ring's geometry is a WidgetFrame token, not a view literal",
               view.contains("WidgetFrame.mediumRingDiameter")
-                && view.contains("WidgetTheme.scoreRingWidth"))
+                && view.contains("WidgetFrame.mediumRingWidth")
+                && view.contains("WidgetFrame.mediumRingWidthIncreased")
+                && view.contains("WidgetTheme.scoreTrackColor"))
 
         // The frame owns geometry; the *theme* owns paint. The pre-merge card picked the
         // stop pill's ink and fill itself (`nightInk` on `coral`), which is exactly how a
@@ -622,7 +808,8 @@ struct VerifyWidgetFrame {
         check("a foreground re-publishes change-gated, not unconditionally",
               sync.contains("if !drainCommands() { publish() }") && !sync.contains("if !drainCommands() { republish() }"))
         check("the reload is per family and gated on the drawn fields",
-              sync.contains("WidgetPublish.requiresReload(previous: drawn[surface], next: snapshot, on: surface)")
+              sync.contains("WidgetPublish.requiresReload(previousDrawn: previousDrawn, next: snapshot,")
+                && sync.contains("channelAvailable: channelAvailable)")
                 && sync.contains("WidgetCenter.shared.reloadTimelines(ofKind: surface.kind)"))
         check("the finished night is readable before the save lands",
               manager.contains("private(set) var finishedSession: SleepSession?")

@@ -39,6 +39,14 @@ struct RenderWidget {
         expired.lastNightEndedAt = Calendar.current.date(byAdding: .day, value: -8, to: now)
         var missingScore = fresh
         missingScore.lastNightScore = nil
+        let micOff = WidgetSnapshot(
+            lastNightSeconds: fresh.lastNightSeconds, lastNightEndedAt: fresh.lastNightEndedAt,
+            lastNightScore: fresh.lastNightScore,
+            capability: .init(microphone: .denied, startMode: .background, liveActivities: true))
+        let startFailure = WidgetSnapshot(
+            lastNightSeconds: fresh.lastNightSeconds, lastNightEndedAt: fresh.lastNightEndedAt,
+            lastNightScore: fresh.lastNightScore,
+            capability: startable, lastStartFailureAt: now)
         let states: [(name: String, entry: SleepTimeEntry)] = [
             ("placeholder", WidgetPreviewCases.sample),
             ("empty", .init(date: now, snapshot: .init(capability: startable))),
@@ -51,13 +59,25 @@ struct RenderWidget {
             ("overdue", .init(date: start.addingTimeInterval(WidgetBridge.armedGrace + 1), snapshot: armed)),
             ("recording", .init(date: now, snapshot: .init(phase: .recording, startedAt: now.addingTimeInterval(-13_282),
                                                           sessionID: UUID()))),
+            // The stat clock is 24-hour, so a 12-hour phone cannot clip the rail.
+            ("recording-24h", .init(date: now, snapshot: .init(phase: .recording,
+                                                               startedAt: now.addingTimeInterval(-33_282),
+                                                               sessionID: UUID()))),
+            ("stale-recording", WidgetPreviewCases.staleRecording),
             ("redacted", WidgetPreviewCases.fresh),
             ("dead-channel", .init(date: now, snapshot: .init(), channelAvailable: false)),
             ("no-score", .init(date: now, snapshot: missingScore)),
+            ("score-only", WidgetPreviewCases.scoreOnly),
+            ("disabled-start", WidgetPreviewCases.disabledStart),
+            ("mic-off", .init(date: now, snapshot: micOff)),
+            ("start-failure", .init(date: now, snapshot: startFailure)),
         ]
         let surfaces = [
             Surface(name: "small", family: .systemSmall, layout: nil, size: CGSize(width: 155, height: 155), inset: 16),
             Surface(name: "medium", family: .systemMedium, layout: nil, size: CGSize(width: 338, height: 158), inset: 16),
+            // The narrow 329 pt class is a real device width; render it beside 338 so a
+            // lower-band regression is visible without a simulator.
+            Surface(name: "medium-329", family: .systemMedium, layout: nil, size: CGSize(width: 329, height: 158), inset: 16),
             Surface(name: "accessory-circular", family: nil, layout: .circular, size: CGSize(width: 72, height: 72), inset: 7),
             Surface(name: "accessory-rectangular", family: nil, layout: .rectangular, size: CGSize(width: 157, height: 72), inset: 11),
         ]
