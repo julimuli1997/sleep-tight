@@ -38,6 +38,11 @@ extension ProviderPreset {
             baseURL: "https://api.anthropic.com/v1", model: "claude-3-5-haiku-latest", needsKey: true
         ),
         ProviderPreset(
+            id: "opencode-go", label: "OpenCode Go", kind: "openai",
+            baseURL: "https://opencode.ai/inference/go/openai/v1",
+            model: "deepseek-v4.1-flash", needsKey: true
+        ),
+        ProviderPreset(
             id: "ollama", label: "Ollama (local)", kind: "openai",
             baseURL: "http://localhost:11434/v1", model: "llama3.1", needsKey: false
         ),

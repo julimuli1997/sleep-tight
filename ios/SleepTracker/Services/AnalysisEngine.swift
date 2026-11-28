@@ -129,6 +129,7 @@ enum AnalysisEngine {
                     user: user,
                     config: config,
                     key: key,
+                    sessionID: session.id.uuidString,
                     jsonMode: true,
                     maxTokens: budget,
                     // The body quotes the night. This is the one request in the app that
@@ -147,6 +148,7 @@ enum AnalysisEngine {
                     user: user,
                     config: config,
                     key: key,
+                    sessionID: session.id.uuidString,
                     jsonMode: true,
                     maxTokens: bigger,
                     carriesSessionData: true,

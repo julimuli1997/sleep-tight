@@ -118,6 +118,31 @@ final class ProviderClient {
         provider.lowercased() == "anthropic"
     }
 
+    /// OpenCode Go is OpenAI-compatible but needs two extra request headers. The host,
+    /// not the provider id, decides: a user who pastes the URL under "Other" still gets
+    /// them, and a custom endpoint keeps its request untouched.
+    private static func isOpenCodeGo(_ url: URL) -> Bool {
+        guard let host = url.host?.lowercased() else { return false }
+        return host == "opencode.ai" || host.hasSuffix(".opencode.ai")
+    }
+
+    /// Stable for this install, used when the caller has no conversation of its own —
+    /// the connection test, for instance. Never a secret and never user content.
+    private static var installedSessionID: String {
+        let defaults = UserDefaults.standard
+        if let stored = defaults.string(forKey: "provider.sessionID"), !stored.isEmpty {
+            return stored
+        }
+        let generated = UUID().uuidString.lowercased()
+        defaults.set(generated, forKey: "provider.sessionID")
+        return generated
+    }
+
+    private static var userAgent: String {
+        let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0"
+        return "SleepTracker/\(version)"
+    }
+
     /// Counts bytes as they arrive and cuts the transfer when they cross the limit.
     ///
     /// `session.data(for:)` buffers the whole body before anybody can look at it, so the
@@ -206,6 +231,7 @@ final class ProviderClient {
         user: String,
         config: LLMConfig,
         key: String?,
+        sessionID: String? = nil,
         jsonMode: Bool,
         maxTokens: Int = 1200,
         temperature: Double = 0,
@@ -229,6 +255,13 @@ final class ProviderClient {
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+
+        // OpenCode Go routes text requests by session and asks clients to identify
+        // themselves. Without the session header it answers 400 MissingSessionID.
+        if Self.isOpenCodeGo(url) {
+            request.setValue(sessionID ?? Self.installedSessionID, forHTTPHeaderField: "x-opencode-session")
+            request.setValue(Self.userAgent, forHTTPHeaderField: "User-Agent")
+        }
 
         var body: [String: Any]
         if isAnthropic(config.provider) {
