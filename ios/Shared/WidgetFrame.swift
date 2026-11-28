@@ -25,17 +25,24 @@ enum WidgetFrame {
     static let inset: CGFloat = 16
     /// Live height of both Home Screen families (158 − 2 × 16).
     static let contentHeight: CGFloat = 126
-    /// Medium's text column starts where the installed idle tile's did.
-    static let mediumColumn: CGFloat = 110
+    /// Medium's text column and the gutter the new emblem leaves for it.
+    static let mediumTextColumn: CGFloat = 108
+    static let mediumGutter: CGFloat = 20
+    static let mediumStatWidth: CGFloat = 72
+    static let mediumActionWidth: CGFloat = 124
     /// The tap target of every control that is not the whole card.
     static let target: CGFloat = 44
 
     static let moonSmall = CGSize(width: 36, height: 34)
-    static let moonMedium = CGSize(width: 74, height: 72)
+    static let mediumEmblem = CGSize(width: 72, height: 72)
+    static let mediumRingDiameter: CGFloat = 66
+    static let mediumRingWidth: CGFloat = 5
+    /// The crescent inside the medium ring; 30 pt so the 66 pt ring keeps its air.
+    static let moonEmblem = CGSize(width: 30, height: 30)
     static let pillHeightSmall: CGFloat = 24
-    static let pillHeightMedium: CGFloat = 28
+    static let pillHeightMedium: CGFloat = 30
     static let pillStartWidthSmall: CGFloat = 115
-    static let pillStartWidthMedium: CGFloat = 132
+    static let pillStartWidthMedium: CGFloat = 124
     static let pillStopWidth: CGFloat = 104
 
     struct Box: Equatable {
@@ -67,8 +74,14 @@ enum WidgetFrame {
         /// `Recording` in the value slot. Between `sentence` and `value` — see §2 of the
         /// sheet, which gives 20 pt small / 22 pt medium for exactly this case.
         let noStart: CGFloat
-        let caption: CGFloat
+        /// The medium meta line and the caption under the stat.
+        let meta: CGFloat
         let pill: CGFloat
+        /// The medium trailing stat: score (26), a compact duration (20), its label (11).
+        let stat: CGFloat
+        let statCompact: CGFloat
+        let statLabel: CGFloat
+        let caption: CGFloat
     }
 
     /// Which pill a state draws. The two widths are geometry; the paint belongs to the theme.
@@ -79,7 +92,9 @@ enum WidgetFrame {
 
     struct Layout: Equatable {
         let size: CGSize
+        /// Small's crescent. On medium this is the emblem box, kept for the shared slot.
         let moon: Box
+        /// Small's status row. On medium this is the header box.
         let status: Box
         let value: Box
         let action: Box
@@ -87,6 +102,11 @@ enum WidgetFrame {
         let pillStop: Box
         let caption: Box
         let open: Box
+        /// Medium's additional slots. On small they alias existing boxes and are unused.
+        let header: Box
+        let emblem: Box
+        let meta: Box
+        let stat: Box
         let type: TypeScale
 
         var tile: Box { Box(x: 0, y: 0, width: size.width, height: size.height) }
@@ -127,38 +147,49 @@ enum WidgetFrame {
                           width: pillStopWidth, height: pillHeightSmall),
             caption: Box(x: inset, y: action.y + 29, width: live, height: 12),
             open: Box(x: size.width - target, y: 1, width: target, height: target),
-            type: TypeScale(status: 11, value: 26, sentence: 20, noStart: 20, caption: 11, pill: 12)
+            header: status,
+            emblem: moon,
+            meta: Box(x: inset, y: action.y + 29, width: live, height: 12),
+            stat: Box(x: size.width - target, y: 1, width: target, height: target),
+            type: TypeScale(status: 11, value: 26, sentence: 20, noStart: 20, meta: 11,
+                            pill: 12, stat: 26, statCompact: 20, statLabel: 11, caption: 11)
         )
     }
 
-    /// 338 × 158. The installed idle geometry (moon at the leading edge, text column at
-    /// x 110) with the action under the number instead of in a second right rail.
+    /// 338 × 158. A ringed emblem at the leading edge, a hero column beside it, and a
+    /// trailing stat rail. Every trailing x comes from the actual tile width, so 329 and
+    /// 345 keep the same gutters: `stat.x = width − 16 − 72`, `open.x = width − 60`.
     ///
-    /// The status row is 44 pt narrower than the value row on purpose: the open target sits
-    /// at x 278…322 and the longest status (`Armed night didn't start`, 134.3 pt measured)
-    /// must not run under it. The value row keeps the full 212 pt because its widest string
-    /// (`7h 13m`, 125.9 pt measured) ends at x 236 — well clear of the target.
+    /// The 124 pt action row ends at x 232; the open target starts at 269 on a 329 pt tile,
+    /// so the two controls keep 37 pt of clear air at the narrowest class. No separator is
+    /// drawn anywhere: the gutters are the structure.
     private static func medium(size: CGSize) -> Layout {
-        let live = size.width - mediumColumn - inset
-        let moon = Box(x: inset, y: 42, width: moonMedium.width, height: moonMedium.height)
-        let status = Box(x: mediumColumn, y: 32, width: live - target, height: 13)
-        let value = Box(x: mediumColumn, y: 47, width: live, height: 45)
-        let action = Box(x: mediumColumn, y: 96, width: pillStartWidthMedium, height: target)
-        let pillY = action.y + 4
+        let statX = size.width - inset - mediumStatWidth
+        let header = Box(x: inset, y: inset, width: statX - 20, height: 14)
+        let emblem = Box(x: inset, y: inset + 18, width: mediumEmblem.width, height: mediumEmblem.height)
+        let value = Box(x: mediumTextColumn, y: 32, width: statX - 112, height: 50)
+        let meta = Box(x: mediumTextColumn, y: 84, width: statX - 112, height: 13)
+        let stat = Box(x: statX, y: inset, width: mediumStatWidth, height: 62)
+        let action = Box(x: mediumTextColumn, y: 98, width: mediumActionWidth, height: target)
+        let pillY = action.y + 7
         return Layout(
             size: size,
-            moon: moon,
-            status: status,
+            moon: emblem,
+            status: header,
             value: value,
             action: action,
-            pillStart: Box(x: mediumColumn, y: pillY,
+            pillStart: Box(x: action.x, y: pillY,
                            width: pillStartWidthMedium, height: pillHeightMedium),
-            pillStop: Box(x: mediumColumn, y: pillY,
+            pillStop: Box(x: action.x, y: pillY,
                           width: pillStopWidth, height: pillHeightMedium),
-            caption: Box(x: action.maxX + 8, y: 112,
-                         width: size.width - inset - (action.maxX + 8), height: 12),
-            open: Box(x: size.width - inset - target, y: 16, width: target, height: target),
-            type: TypeScale(status: 11, value: 38, sentence: 26, noStart: 22, caption: 12, pill: 13)
+            caption: Box(x: statX, y: 84, width: mediumStatWidth, height: 13),
+            open: Box(x: size.width - 60, y: 98, width: target, height: target),
+            header: header,
+            emblem: emblem,
+            meta: meta,
+            stat: stat,
+            type: TypeScale(status: 11, value: 38, sentence: 26, noStart: 22, meta: 11,
+                            pill: 13, stat: 26, statCompact: 20, statLabel: 11, caption: 11)
         )
     }
 }

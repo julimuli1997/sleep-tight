@@ -19,6 +19,25 @@ enum WidgetPreviewCases {
     static let stale = SleepTimeEntry(date: now, snapshot: .init(
         lastNightSeconds: sample.snapshot.lastNightSeconds,
         lastNightEndedAt: Calendar.current.date(byAdding: .day, value: -3, to: now), lastNightScore: 78, capability: ready))
+    /// A score without a duration: the medium stat keeps the verdict and the hero refuses
+    /// the missing number with `—`.
+    static let scoreOnly = SleepTimeEntry(date: now, snapshot: .init(
+        lastNightEndedAt: now, lastNightScore: 92, capability: ready))
+    /// A phone that can see the microphone but cannot start a bounded night, so the pill
+    /// opens the app and the caption says why.
+    static let disabledStart = SleepTimeEntry(date: now, snapshot: .init(
+        lastNightSeconds: sample.snapshot.lastNightSeconds,
+        lastNightEndedAt: now,
+        lastNightScore: 92,
+        capability: .init(microphone: .granted, startMode: .inApp, liveActivities: false)))
+    /// A running night whose heartbeat aged out: one word changes, not the card.
+    static let staleRecording = SleepTimeEntry(date: now.addingTimeInterval(WidgetCopy.heartbeatLifetime + 60),
+                                               snapshot: .init(
+        phase: .recording,
+        startedAt: now.addingTimeInterval(-3_600),
+        sessionID: UUID(),
+        capability: ready,
+        lastHeartbeatAt: now))
 }
 
 #if !WIDGET_RENDER
@@ -28,6 +47,9 @@ enum WidgetPreviewCases {
     WidgetPreviewCases.sample
     WidgetPreviewCases.fresh
     WidgetPreviewCases.stale
+    WidgetPreviewCases.scoreOnly
+    WidgetPreviewCases.disabledStart
+    WidgetPreviewCases.staleRecording
 }
 
 #Preview("Home Medium", as: .systemMedium) {
@@ -36,6 +58,9 @@ enum WidgetPreviewCases {
     WidgetPreviewCases.sample
     WidgetPreviewCases.fresh
     WidgetPreviewCases.stale
+    WidgetPreviewCases.scoreOnly
+    WidgetPreviewCases.disabledStart
+    WidgetPreviewCases.staleRecording
 }
 
 #Preview("Lock Screen Circular", as: .accessoryCircular) {

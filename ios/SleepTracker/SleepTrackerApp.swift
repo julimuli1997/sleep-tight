@@ -6,6 +6,9 @@ struct SleepTrackerApp: App {
     @Environment(\.scenePhase) private var scenePhase
 
     init() {
+        // Move a provider key written by an older build out of the keychain group the
+        // widget can read. Idempotent, app-only, and before any settings read below.
+        KeychainHelper.migrateProviderKeysIfNeeded()
         // Diagnostic only: `-alarm.probe YES` schedules a real alarm and writes the
         // outcome to Documents/alarm-probe.log. Does nothing without the flag.
         AlarmController.shared.runProbeIfRequested()

@@ -298,16 +298,37 @@ struct VerifyWidgetBridge {
                   && copy.scoreLine == (days < 7 ? "Score 92 · Excellent" : nil))
         }
         let fresh = WidgetCopy(sample, at: now, calendar: calendar)
-        check("home accessibility speaks duration and action, never the score it does not draw",
+        check("small home accessibility speaks duration and action, never the score it does not draw",
               fresh.accessibilityLabel(home: true, redacted: false) ==
               "Sleep Tight. Last night, 7 hours 13 minutes. Open Sleep Tight.")
+        var speechCalendar = calendar
+        speechCalendar.locale = Locale(identifier: "en_GB")
+        let mediumFresh = WidgetCopy(sample, at: now, calendar: speechCalendar)
+        check("medium home accessibility speaks the score and the night window",
+              mediumFresh.accessibilityLabel(home: true, medium: true, redacted: false) ==
+              "Sleep Tight. Last night, 7 hours 13 minutes. Score 92, Excellent. "
+                + "Night window 16:46 to 23:59. Open Sleep Tight.")
+        check("medium redaction hides the score and the window",
+              mediumFresh.accessibilityLabel(home: true, medium: true, redacted: true) ==
+              "Sleep Tight. Last night. Open Sleep Tight.")
+        check("medium derivations: score band and derived window",
+              mediumFresh.scoreBand == .excellent
+                && mediumFresh.nightWindow?.end == sample.lastNightEndedAt
+                && mediumFresh.nightWindow.map {
+                    Int($0.end.timeIntervalSince($0.start)) == seconds
+                } == true)
+        let scoreOnly = WidgetCopy(.init(lastNightEndedAt: now, lastNightScore: 92),
+                                   at: now, calendar: calendar)
+        check("a score-only snapshot keeps the verdict and refuses the missing duration/window",
+              scoreOnly.scoreBand == .excellent && scoreOnly.duration == nil
+                && scoreOnly.nightWindow == nil)
         // The helper is only half the path: the Home Screen view and the shared action
         // wrapper must actually select the home variant, and the widget default must stay
         // compact for the accessory.
         let homeCard = source("ios/SleepTrackerWidget/SleepTimeWidgetView.swift")
         let action = source("ios/SleepTrackerWidget/WidgetAction.swift")
-        check("the Home Screen view passes home: true to its fallback action",
-              homeCard.contains("WidgetAction(copy: copy, home: true)"))
+        check("the Home Screen view passes home: true and its family to the fallback action",
+              homeCard.contains("WidgetAction(copy: copy, home: true, medium: isMedium)"))
         check("the Home Screen Stop control speaks the home label",
               homeCard.contains("copy.accessibilityLabel(home: true"))
         check("WidgetAction defaults to the accessory label and forwards the home flag",

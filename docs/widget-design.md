@@ -309,54 +309,58 @@ stop stays. It is a defensive branch, not a state the app should ever publish.
 
 ```
 ┌──────────────────────────────────────────────┐  16
-│                                              │
-│      ◗ 74×72        Last night      11 pt    │
-│                     7h 13m          38 pt    │
-│                     ( 🎙 Start recording )    │  28 pt pill
-│                                              │
+│  Last night                         92      │  11 pt header · 26 pt stat
+│  ◜◝ 72×72    7h 13m            Excellent    │  38 pt value · 11 pt verdict
+│  ◟◞  ring    23:12 – 06:25            │  11 pt meta
+│              ( 🎙 Start )          Tap to start │  30 pt pill · 11 pt caption
 └──────────────────────────────────────────────┘
-                   338 × 158
+                    338 × 158
 ```
 
 | Element | Value | Source |
 |---|---|---|
-| moon | 74 × 72 at (16, 42), `x 16` = the inset, vertically centred in the 126 pt live height | `phase == .idle` |
-| line 1 | 11 pt medium cream 0.72, box (110, 32, 212, 13): `Last night` / `This morning` / `3 days ago` / `No recent nights` / `No night yet` | `lastNightEndedAt` + `Calendar` |
-| value | 38 pt semibold cream, box (110, 47, 212, 45), left-aligned at x 110 (inset 16 + moon 74 + 20) | `lastNightSeconds` |
-| action pill | 130 × 28 at (110, 100), r 14, same fill/stroke as small, mic 12 + label 13 semibold | capability |
-| layout | moon column ends at x 90; `HStack(spacing: 20)`, text block `VStack(alignment: .leading, spacing: 2)` |  |
+| header | 11 pt semibold rounded, tracking 0.3, cream 0.92, box (16, 16, 230, 14) | `age.dateWord` |
+| emblem | 72 × 72 at (16, 34); ring 66 × 66, 5 pt stroke, track cream @0.14 | `lastNightScore` |
+| ring arc | solid band hue, round cap, `trim 0…score/100`, rotated −90° | `lastNightScore` |
+| moon | 30 × 30 centred in the ring, existing cream→gold gradient | `phase == .idle` |
+| value | 38 pt semibold cream, monospaced digit, box (108, 32, 138, 50), leading | `lastNightSeconds` |
+| meta | 11 pt medium cream 0.72, box (108, 84, 138, 13): `23:12 – 06:25` | `lastNightEndedAt` − `lastNightSeconds` |
+| stat | 72 pt trailing rail (250, 16, 72, 62): score 26 pt, verdict 11 pt band colour | `lastNightScore` + `SleepScore.band` |
+| action pill | 124 × 30 at (108, 105), r 15, mic 13 + label 13 semibold | capability |
+| caption | 11 pt medium cream 0.72, box (250, 84, 72, 13), trailing: `Tap to start` | capability |
 
-`idle.empty` on medium: line 1 `No night yet`, value `—` at 38 pt (Amendment W-1's refusal
-glyph), pill unchanged. The in-app variant narrows the pill to 120 pt and adds
-`Opens Sleep Tight and starts listening` at (110, 126, 212, 13); nothing above it moves.
-`idle.blocked` / `idle.failed` / `idle.bridge`: §3.5.
+`idle.empty` on medium: header `No night yet`, value `—` at 38 pt, stat `—` / `No score`, no window,
+caption per capability. `idle.blocked` / `idle.failed` / `idle.bridge`: §3.5. A score-only snapshot
+(score present, duration missing) keeps the ring, the 26 pt score and the verdict, refuses the hero
+with `—`, and draws no window.
 
 ### 3.4 `systemMedium` — session active
 
 ```
 ┌──────────────────────────────────────────────┐  16
-│  ◗ 60×58    ● Session active     ( ■ Stop )   │  stop 70×44, top-right
-│             3:41:22       32 pt               │
-│             Sleep session · since 01:12       │  11 pt
-│                                  ↗ Open       │  open 44×44, bottom-right
+│  ● Session active         09:12              │  11 pt header+dot · 20 pt stat
+│  ◜◝    3:41:22             Started           │  38 pt timer · 11 pt label
+│  ◟◞     since 01:12                          │  11 pt meta
+│        ( ■ Stop )              ↗ Open        │  30 pt pill · 44 pt link
 └──────────────────────────────────────────────┘
-                   338 × 158
+                    338 × 158
 ```
 
 | Element | Value | Source |
 |---|---|---|
-| moon | 60 × 58 at (16, 50), coral `listeningGradient`, centred in the live height | `isRecording` |
-| state row | dot 6 pt at (92, 23); `Session active` 11 pt cream 0.92, box (102, 16, 120, 14) | `isRecording` |
-| timer | 32 pt semibold cream, box (92, 34, 156, 38), left-aligned | `startedAt` |
-| meta | 11 pt medium cream 0.72, box (92, 76, 156, 13): `Sleep session · since 01:12` | `startedAt` + literal title |
-| stop | 70 × 44 pill, r 22, at (252, 16) — the top of the right rail, 16 pt in from both the top and right edges (252 + 70 = 322) | intent |
-| open | glyph 11 + `Open` 11 pt cream 0.72 inside a 44 × 44 box at (278, 98) — bottom-right corner, 16 pt above the bottom edge | link |
-| layout | moon column 16…76; text column starts at x 92, 156 wide; right rail x 252…322; stop at the top, open at the bottom, 38 pt of vertical air between their two targets (y 60 → y 98) |  |
+| header | 6 pt coral dot + 4 pt gap + `Session active`, cream 0.92, box (16, 16, 230, 14) | `isRecording` |
+| emblem | 72 × 72 at (16, 34); solid coral ring, 66 × 66, 5 pt stroke; moon listening gradient | `isRecording` |
+| value | 38 pt semibold cream, box (108, 32, 138, 50), leading | `startedAt` `.timer` |
+| meta | 11 pt medium cream 0.72, box (108, 84, 138, 13): `since 01:12` | `startedAt` |
+| stat | box (250, 16, 72, 62): `09:12` 20 pt / `Started` 11 pt; a bounded recording shows its deadline / `Ends by` | `startedAt` / `recordingDeadline` |
+| stop | 104 × 30 pill, r 15, at (108, 105), coral fill, night ink | intent |
+| open | glyph 13 + `Open` 11 pt in a 44 × 44 box at (278, 98) — bottom-right live corner | link |
+| caption | hidden while running; the open link takes the trailing row | — |
 
-The medium tile keeps the moon because it has 306 pt of width; the moon and the timer can
-share the tile without either becoming decoration. Stop sits at the top of the right rail
-so it aligns with the state row and the timer; the open link sits at the bottom, far from
-Stop, so a finger aiming for one cannot hit the other.
+Stale keeps the same card: the header becomes `Still recording?`, the ring becomes dashed coral, the
+timer and stop stay, and the open link stays. The meta/caption are hidden at accessibility sizes;
+the header, timer, stat and stop remain.
+
 
 ### 3.5 Empty, blocked, failed, bridge, stale
 

@@ -47,41 +47,52 @@ then called `WidgetCenter.reloadTimelines(ofKind:)` for **both** families uncond
 - `didBecomeActive()` called `republish()`, i.e. a forced redraw of both families on every
   foreground, and the morning-note notification did the same.
 
-## 2. After: five slots, one frame
+## 2. After: one frame per family
 
 `ios/Shared/WidgetFrame.swift` holds the geometry and takes **no state**: `layout(family:size:)` is
-a pure function of the family and the actual tile size. Both faces draw the same boxes; a start
-swaps content inside them.
+a pure function of the family and the actual tile size. Every face draws the same boxes for its
+family; a start swaps content inside them.
 
 Tile coordinates, 158 × 158 and 338 × 158 (the 155 / 329 pt classes are computed from the width and
 stay centred — asserted):
 
 | Slot | `systemSmall` | `systemMedium` |
 |---|---|---|
-| ① moon | 36 × 34 at (61, 16) | 74 × 72 at (16, 42) |
-| ② status | (16, 52, 126, 12) · 11 pt | (110, 32, 168, 13) · 11 pt |
-| ③ value | (16, 66, 126, 26) · 26 pt | (110, 47, 212, 45) · 38 pt |
-| ④ action | 44 pt target (16, 98, 126, 44) | 44 pt target (110, 96, 132, 44) |
-| ④a pill | start 115 × 24 at y 101 · stop 104 × 24 at y 101 | start 132 × 28 at y 100 · stop 104 × 28 at y 100 |
-| ④b caption | (16, 127, 126, 12) centred | (250, 112, 72, 12) trailing |
-| ⑤ open | 44 × 44 at (114, 1) | 44 × 44 at (278, 16) |
+| header | (16, 52, 126, 12) · 11 pt | (16, 16, 230, 14) · 11 pt |
+| emblem / moon | 36 × 34 at (61, 16) | 72 × 72 at (16, 34); ring 66 × 66, 5 pt stroke |
+| value | (16, 66, 126, 26) · 26 pt | (108, 32, 138, 50) · 38 pt |
+| meta | — (small keeps its caption box) | (108, 84, 138, 13) · 11 pt |
+| stat | — | (250, 16, 72, 62): value 26 / compact 20, label 11 |
+| action | 44 pt target (16, 98, 126, 44) | 44 pt target (108, 98, 124, 44) |
+| pill | start 115 × 24 at y 101 · stop 104 × 24 at y 101 | start 124 × 30 at y 105 · stop 104 × 30 at y 105 |
+| caption | (16, 127, 126, 12) centred | (250, 84, 72, 13) trailing |
+| open | 44 × 44 at (114, 1) | 44 × 44 at (278, 98), bottom-right live corner |
 
-Allowed state changes (sheet §1.1), and nothing else:
+Medium's trailing coordinates come from the actual width: `stat.x = width − 16 − 72` and
+`open.x = width − 60`. At 329 the 124 pt action row ends at 232 and the open target starts at 269 —
+the sheet's 37 pt minimum. The gutters are the only separators: emblem→text 20, value→stat 4,
+header→emblem 4, hero→meta 2, meta→action 1, action→open ≥ 37.
 
-| From → to | ① | ② | ③ | ④ | ⑤ |
+Allowed state changes, and nothing else:
+
+| From → to | ① emblem | ② header | ③ value | ④ action | ⑤ open |
 |---|---|---|---|---|---|
-| idle → recording | cream→gold **→** listening coral | date word → coral dot + `Session active` | duration → `.timer`, **same size** | Start pill → Stop pill, **same row and height** | absent → present |
-| recording → idle | back | back | back | Stop → Start | disappears |
-| → stale (30 min without heartbeat) | unchanged | `Session active` → `Still recording?` | unchanged (still the timer) | unchanged (still Stop) | present |
-| → recovery | dimmed, no halo | cause | sentence (20 / 26 pt) | `Open app` (outline) | — (see §7) |
+| idle → recording | score arc → solid coral ring | date word → coral dot + `Session active` | duration → `.timer`, **same size** | Start pill → Stop pill, **same row and height** | absent → present |
+| recording → idle | solid coral ring → score arc | back | back | Stop → Start | disappears |
+| → stale (30 min without heartbeat) | solid → dashed coral ring | `Session active` → `Still recording?` | unchanged (still the timer) | unchanged (still Stop) | present |
+| → recovery | dim trail only | cause | sentence (20 / 26 pt) | `Open app` (outline) | — (see §6) |
+
+Medium's trailing rail is not a second composition: the stat, caption and open link occupy fixed
+boxes in every state. The caption is hidden while a night runs (the open link takes the slot), and
+the meta and caption are hidden at accessibility sizes.
 
 Two consequences worth naming, because they are the point:
 
 - **The stop pill is not bigger than the start pill.** The 44 pt action box is the tap target; the
   pill keeps the row and height it had when it said `Open & start`. That was the single largest
   visual jump before.
-- **A stale recording is one word, not a second card.** It used to swap to the recovery
-  composition 30 minutes into the night, unprompted.
+- **A stale recording is one word and a dashed ring, not a second card.** It used to swap to the
+  recovery composition 30 minutes into the night, unprompted.
 
 ## 3. Write is not redraw
 
@@ -98,8 +109,8 @@ for surface in WidgetSurface.allCases {
 ```
 
 `Drawn` is the fingerprint of one family's pixels: phase, start, armed deadline, session id, last
-night's length and end, start failure, and the three capability fields — plus, for the accessory
-only, the score. Deliberately **not** in it: `lastHeartbeatAt` (only moves the moment the tile will
+night's length and end, its score, a bounded recording's deadline, start failure, and the three
+capability fields. Deliberately **not** in it: `lastHeartbeatAt` (only moves the moment the tile will
 say "Still recording?", which is a timeline entry, not a redraw).
 
 Measured effect, per night:
@@ -109,7 +120,7 @@ Measured effect, per night:
 | night starts | 1 (but of a different card) | 1, both families, content only |
 | heartbeat, every 10 min | 1 × both ≈ 50 | **0** |
 | stop | up to 3 | 1 (both families) |
-| analysis lands (score) | 1 × both | 1 × **accessory only** |
+| analysis lands (score) | 1 × both | 1 × both (medium ring/stat + accessory value) |
 | foreground | 1 × both, unconditionally | 0 unless something changed |
 | stale flip (30 min) | 1 × both (new card) | **0** (scheduled entry) |
 
@@ -127,12 +138,13 @@ Three supporting changes make that hold:
 
 ## 4. Evidence
 
-- `scripts/verify-widget-frame.swift` — **103 assertions**, no simulator: the frame against the
-  sheet's coordinates, all boxes inside the tile at 155/158/170 and 329/338/345, no text slot
-  overlapping a pill, the open target 64 pt clear of the stop, measured text widths against their
-  boxes, the type scale, and the whole publish matrix (heartbeat → no reload; score → accessory
-  only; idle↔recording → both; one stop → one reload).
-  Registered in `scripts/check.sh` as `widget-frame`.
+- `scripts/verify-widget-frame.swift` — **124 assertions**, no simulator: the frame against the
+  sheet's coordinates (small's five slots, medium's header/emblem/value/meta/stat/action/caption/
+  open), all boxes inside the tile at 155/158/170 and 329/338/345, no text slot overlapping a pill
+  or the trailing rail, the open target 37 pt clear of the action row at 329, measured text widths
+  against their boxes, the type scale, and the whole publish matrix (heartbeat → no reload;
+  score → both families; deadline → both; idle↔recording → both; one stop → two Home Screen
+  reloads). Registered in `scripts/check.sh` as `widget-frame`.
 - `scripts/check.sh` — 13/13 checks, 0 failed (the widget-bridge harness's live-timer expectation
   was updated with the stale entry it now schedules — see §5).
 - `scripts/ios.sh build` — simulator build, 0 warnings, both targets.
@@ -148,8 +160,9 @@ Three supporting changes make that hold:
 
 - Text widths were measured, not estimated, with
   `measure-text-width.swift` (CoreText, `.rounded`, real size and weight): `7h 13m` 125.9 pt at 38,
-  `13:28` 99.7, `Recording` 102.4 at 22, `Armed night didn't start` 134.3 at 11. The numbers are
-  quoted in the harness, so a font or copy change that no longer fits fails there.
+  `13:28` 99.7, `Recording` 102.4 at 22, `Armed night didn't start` 134.3 at 11, `92` 38.1 at 26
+  tabular, `7h 13m` 66.3 at 20 tabular, `Turn it on` 110.4 at 26. The numbers are quoted in the
+  harness, so a font or copy change that no longer fits fails there.
 
 **What a screenshot cannot prove:** that WidgetKit on a real Home Screen honours the reload
 counts. That is device QA (a SpringBoard tap plus a widget with `widgetRenderingMode` logging); the

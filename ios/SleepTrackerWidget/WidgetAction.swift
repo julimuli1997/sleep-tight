@@ -6,8 +6,10 @@ struct WidgetAction<Content: View>: View {
     let copy: WidgetCopy
     var circular = false
     /// The Home Screen tile draws the duration, not the score, so it must not speak a
-    /// number it does not show. The accessory family keeps the compact label.
+    /// number it does not show. The medium tile does draw the score and window, so it
+    /// passes `medium: true`; the accessory family keeps the compact label.
     var home = false
+    var medium = false
     @ViewBuilder var content: () -> Content
 
     var body: some View {
@@ -25,7 +27,7 @@ struct WidgetAction<Content: View>: View {
                 }
             }
         }
-        .accessibilityLabel(copy.accessibilityLabel(home: home, circular: circular, redacted: !redactionReasons.isEmpty))
+        .accessibilityLabel(copy.accessibilityLabel(home: home, medium: medium, circular: circular, redacted: !redactionReasons.isEmpty))
     }
 
     private var label: some View { content().contentShape(Rectangle()) }

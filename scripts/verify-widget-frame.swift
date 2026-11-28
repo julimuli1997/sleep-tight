@@ -98,18 +98,31 @@ struct VerifyWidgetFrame {
         check("small caption box (16, 127, 126, 12)", small.caption == WidgetFrame.Box(x: 16, y: 127, width: 126, height: 12), "\(small.caption)")
         check("small open target 44 x 44 at (114, 1)", small.open == WidgetFrame.Box(x: 114, y: 1, width: 44, height: 44), "\(small.open)")
 
-        check("medium moon is 74 x 72 at (16, 42)",
-              medium.moon == WidgetFrame.Box(x: 16, y: 42, width: 74, height: 72), "\(medium.moon)")
-        check("medium status box (110, 32, 168, 13) — 44 pt short of the open target",
-              medium.status == WidgetFrame.Box(x: 110, y: 32, width: 168, height: 13), "\(medium.status)")
-        check("medium value box (110, 47, 212, 45)", medium.value == WidgetFrame.Box(x: 110, y: 47, width: 212, height: 45), "\(medium.value)")
-        check("medium action box (110, 96, 132, 44)", medium.action == WidgetFrame.Box(x: 110, y: 96, width: 132, height: 44), "\(medium.action)")
-        check("medium start pill 132 x 28 at (110, 100)",
-              medium.pillStart == WidgetFrame.Box(x: 110, y: 100, width: 132, height: 28), "\(medium.pillStart)")
-        check("medium stop pill 104 x 28 at (110, 100) — same origin as start",
-              medium.pillStop == WidgetFrame.Box(x: 110, y: 100, width: 104, height: 28), "\(medium.pillStop)")
-        check("medium caption box (250, 112, 72, 12)", medium.caption == WidgetFrame.Box(x: 250, y: 112, width: 72, height: 12), "\(medium.caption)")
-        check("medium open target 44 x 44 at (278, 16)", medium.open == WidgetFrame.Box(x: 278, y: 16, width: 44, height: 44), "\(medium.open)")
+        check("medium header box (16, 16, 230, 14)", medium.header == WidgetFrame.Box(x: 16, y: 16, width: 230, height: 14), "\(medium.header)")
+        check("medium emblem box 72 x 72 at (16, 34)",
+              medium.emblem == WidgetFrame.Box(x: 16, y: 34, width: 72, height: 72), "\(medium.emblem)")
+        check("medium ring is 66 pt across, 5 pt wide, inset 3",
+              WidgetFrame.mediumRingDiameter == 66 && WidgetFrame.mediumRingWidth == 5
+                && WidgetFrame.mediumEmblem.width - WidgetFrame.mediumRingDiameter == 6,
+              "\(WidgetFrame.mediumRingDiameter) / \(WidgetFrame.mediumRingWidth)")
+        check("medium value box (108, 32, 138, 50)", medium.value == WidgetFrame.Box(x: 108, y: 32, width: 138, height: 50), "\(medium.value)")
+        check("medium meta box (108, 84, 138, 13)", medium.meta == WidgetFrame.Box(x: 108, y: 84, width: 138, height: 13), "\(medium.meta)")
+        check("medium stat box (250, 16, 72, 62)", medium.stat == WidgetFrame.Box(x: 250, y: 16, width: 72, height: 62), "\(medium.stat)")
+        check("medium action box (108, 98, 124, 44)", medium.action == WidgetFrame.Box(x: 108, y: 98, width: 124, height: 44), "\(medium.action)")
+        check("medium start pill 124 x 30 at (108, 105)",
+              medium.pillStart == WidgetFrame.Box(x: 108, y: 105, width: 124, height: 30), "\(medium.pillStart)")
+        check("medium stop pill 104 x 30 at (108, 105) — same origin as start",
+              medium.pillStop == WidgetFrame.Box(x: 108, y: 105, width: 104, height: 30), "\(medium.pillStop)")
+        check("medium caption box (250, 84, 72, 13)", medium.caption == WidgetFrame.Box(x: 250, y: 84, width: 72, height: 13), "\(medium.caption)")
+        check("medium open target 44 x 44 at (278, 98)", medium.open == WidgetFrame.Box(x: 278, y: 98, width: 44, height: 44), "\(medium.open)")
+
+        check("medium gutters: emblem→text 20, value→stat 4, header→emblem 4, hero→meta 2, meta→action 1",
+              medium.value.x - medium.emblem.maxX == WidgetFrame.mediumGutter
+                && medium.stat.x - medium.value.maxX == 4
+                && medium.emblem.y - medium.header.maxY == 4
+                && medium.meta.y - medium.value.maxY == 2
+                && medium.action.y - medium.meta.maxY == 1,
+              "\(medium.value.x - medium.emblem.maxX) / \(medium.stat.x - medium.value.maxX) / \(medium.emblem.y - medium.header.maxY) / \(medium.meta.y - medium.value.maxY) / \(medium.action.y - medium.meta.maxY)")
 
         // The one geometry rule the whole card rests on: the pill sits inside the action box,
         // so the pill can change role (and width) without moving its own row.
@@ -138,7 +151,9 @@ struct VerifyWidgetFrame {
             for size in sizes {
                 let layout = WidgetFrame.layout(family: family, size: size)
                 let boxes: [(String, WidgetFrame.Box)] = [
+                    ("header", layout.header), ("emblem", layout.emblem),
                     ("moon", layout.moon), ("status", layout.status), ("value", layout.value),
+                    ("meta", layout.meta), ("stat", layout.stat),
                     ("action", layout.action), ("pillStart", layout.pillStart), ("pillStop", layout.pillStop),
                     ("caption", layout.caption), ("open", layout.open),
                 ]
@@ -160,6 +175,15 @@ struct VerifyWidgetFrame {
                     layout.value.intersects(layout.pillStop) ? "value/pillStop" : nil,
                     layout.pillStart.intersects(layout.caption) ? "pillStart/caption" : nil,
                     layout.pillStop.intersects(layout.caption) ? "pillStop/caption" : nil,
+                    layout.header.intersects(layout.emblem) ? "header/emblem" : nil,
+                    layout.emblem.intersects(layout.value) ? "emblem/value" : nil,
+                    layout.value.intersects(layout.meta) ? "value/meta" : nil,
+                    layout.value.intersects(layout.stat) ? "value/stat" : nil,
+                    layout.meta.intersects(layout.action) && family == .medium ? "meta/action" : nil,
+                    layout.meta.intersects(layout.stat) ? "meta/stat" : nil,
+                    layout.stat.intersects(layout.caption) ? "stat/caption" : nil,
+                    layout.caption.intersects(layout.open) ? "caption/open" : nil,
+                    layout.action.intersects(layout.open) ? "action/open" : nil,
                 ].compactMap { $0 }
                 check("\(family) \(Int(size.width)): no text slot overlaps another slot or a pill",
                       collisions.isEmpty, collisions.joined(separator: ", "))
@@ -186,8 +210,18 @@ struct VerifyWidgetFrame {
                   !layout.open.intersects(layout.status), "\(layout.open) vs \(layout.status)")
         }
         let medium = WidgetFrame.layout(family: .medium, size: CGSize(width: 338, height: 158))
-        check("medium: the stop pill ends 64 pt before the open target starts",
-              medium.open.x - medium.pillStop.maxX == 64, "\(medium.open.x - medium.pillStop.maxX)")
+        check("medium: the action row ends at most 37 pt before the open target at 329",
+              WidgetFrame.layout(family: .medium, size: CGSize(width: 329, height: 158)).open.x
+                - WidgetFrame.layout(family: .medium, size: CGSize(width: 329, height: 158)).action.maxX
+                >= 37,
+              "\(WidgetFrame.layout(family: .medium, size: CGSize(width: 329, height: 158)).open.x - WidgetFrame.layout(family: .medium, size: CGSize(width: 329, height: 158)).action.maxX)")
+        check("medium: the open target does not overlap the stat rail",
+              !medium.open.intersects(medium.stat), "\(medium.open) vs \(medium.stat)")
+        check("medium: caption and open occupy exclusive rows",
+              !medium.caption.intersects(medium.open), "\(medium.caption) vs \(medium.open)")
+        check("medium: the open target sits on the bottom-right live corner",
+              medium.open.maxX == 322 && medium.open.maxY == 142 && medium.open.x == 278,
+              "\(medium.open)")
 
         // The open link only exists while running; when it is absent the idle card's trailing
         // edge is free — but its boxes are the same, so the two states cannot drift apart.
@@ -204,6 +238,7 @@ struct VerifyWidgetFrame {
     static func measuredTextFits() {
         let small = WidgetFrame.layout(family: .small, size: CGSize(width: 158, height: 158))
         let medium = WidgetFrame.layout(family: .medium, size: CGSize(width: 338, height: 158))
+        let medium329 = WidgetFrame.layout(family: .medium, size: CGSize(width: 329, height: 158))
 
         let widestValue38: CGFloat = 125.9      // "7h 13m"
         let timer38: CGFloat = 99.7            // "13:28", the widest realistic timer
@@ -212,29 +247,37 @@ struct VerifyWidgetFrame {
         let recording20: CGFloat = 93.5
         let longestStatus: CGFloat = 134.3     // "Armed night didn't start"
         let overdueRow: CGFloat = 144.3        // dot 6 + 4 + that status at 11 pt
+        let statScore: CGFloat = 38.1          // "92" at 26, tabular
+        let statDuration: CGFloat = 66.3       // "7h 13m" at 20, tabular
+        let sentence26: CGFloat = 110.4        // "Turn it on" at 26
+        let mediumHeader = longestStatus         // the longest header at 11 pt
 
-        check("medium value box fits the widest duration at 38 pt",
-              widestValue38 <= medium.value.width, "\(widestValue38) vs \(medium.value.width)")
-        check("medium value box fits the widest timer at 38 pt", timer38 <= medium.value.width)
+        check("medium value box at 329 fits the widest duration at 38 pt",
+              widestValue38 <= medium329.value.width, "\(widestValue38) vs \(medium329.value.width)")
+        check("medium value box fits the widest timer at 38 pt", timer38 <= medium329.value.width)
         check("medium 'Recording' is drawn at 22 pt (102.4) and fits",
-              recording22 <= medium.value.width && medium.type.noStart == 22)
-        check("at 38 pt the word would run into the open target's column — the smaller size is not cosmetic",
-              medium.value.x + recording38 > medium.open.x && recording38 > small.value.width,
-              "\(medium.value.x + recording38) vs \(medium.open.x); small box \(small.value.width)")
+              recording22 <= medium329.value.width && medium.type.noStart == 22)
+        check("at 38 pt the word would run into the stat rail — the smaller size is not cosmetic",
+              medium.value.x + recording38 > medium.stat.x, "\(medium.value.x + recording38) vs \(medium.stat.x)")
+        check("medium stat box fits a 26 pt score", statScore <= medium.stat.width,
+              "\(statScore) vs \(medium.stat.width)")
+        check("medium stat box fits a 20 pt duration", statDuration <= medium.stat.width,
+              "\(statDuration) vs \(medium.stat.width)")
+        check("medium sentence at 26 pt fits 0.85 of the value box",
+              sentence26 <= medium.value.width * 0.85, "\(sentence26) vs \(medium.value.width * 0.85)")
+        check("medium header box at 329 holds the longest status without scaling",
+              mediumHeader <= medium329.header.width, "\(mediumHeader) vs \(medium329.header.width)")
         check("small value box fits the widest duration at 26 pt", 86.8 <= small.value.width)
         check("small value box fits the widest timer at 26 pt", 68.7 <= small.value.width)
         check("small 'Recording' is drawn at 20 pt (93.5) and fits",
               recording20 <= small.value.width && small.type.noStart == 20)
-        check("medium status box holds the longest status without scaling",
-              longestStatus <= medium.status.width, "\(longestStatus) vs \(medium.status.width)")
         check("small status box holds it at the 0.85 floor",
               overdueRow * 0.85 <= small.status.width, "\(overdueRow * 0.85) vs \(small.status.width)")
 
-        // While a night runs, the value column must not reach under the open target — the widest
-        // string it can draw then is the duration (or the 22 pt word), not a recovery sentence.
-        check("medium: the running value ends clear of the open target",
-              medium.value.x + max(widestValue38, timer38, recording22) <= medium.open.x,
-              "\(medium.value.x + max(widestValue38, timer38, recording22)) vs \(medium.open.x)")
+        // While a night runs, the hero column must not reach under the stat rail.
+        check("medium: the running value ends clear of the stat rail",
+              medium.value.x + max(widestValue38, timer38, recording22) <= medium.stat.x,
+              "\(medium.value.x + max(widestValue38, timer38, recording22)) vs \(medium.stat.x)")
         check("small: the running value ends clear of the open target",
               small.value.x + max(86.8, 68.7, recording20) <= small.open.x
                 || small.value.y >= small.open.maxY,
@@ -252,10 +295,14 @@ struct VerifyWidgetFrame {
         check("the same size produces the same frame, twice",
               WidgetFrame.layout(family: .small, size: CGSize(width: 158, height: 158)) == small)
         check("small type scale: 11 / 26 / 20 / 20 / 11 / 12",
-              small.type == WidgetFrame.TypeScale(status: 11, value: 26, sentence: 20, noStart: 20, caption: 11, pill: 12),
+              small.type == WidgetFrame.TypeScale(status: 11, value: 26, sentence: 20, noStart: 20,
+                                                  meta: 11, pill: 12, stat: 26, statCompact: 20,
+                                                  statLabel: 11, caption: 11),
               "\(small.type)")
-        check("medium type scale: 11 / 38 / 26 / 22 / 12 / 13",
-              medium.type == WidgetFrame.TypeScale(status: 11, value: 38, sentence: 26, noStart: 22, caption: 12, pill: 13),
+        check("medium type scale: 11 / 38 / 26 / 22 / 11 / 13 / 26 / 20",
+              medium.type == WidgetFrame.TypeScale(status: 11, value: 38, sentence: 26, noStart: 22,
+                                                   meta: 11, pill: 13, stat: 26, statCompact: 20,
+                                                   statLabel: 11, caption: 11),
               "\(medium.type)")
     }
 
@@ -314,12 +361,21 @@ struct VerifyWidgetFrame {
                     && WidgetPublish.requiresReload(previous: idle, next: variant, on: .accessory))
         }
 
-        // The score is the accessory's headline and is not drawn on the Home Screen at all.
+        // The score is the accessory's headline and now also the medium ring/stat. A
+        // score-only publish must redraw both families; a heartbeat must still draw neither.
         var scored = idle
         scored.lastNightScore = 92
-        check("a score reloads the accessory only",
-              WidgetPublish.requiresReload(previous: idle, next: scored, on: .accessory)
-                && !WidgetPublish.requiresReload(previous: idle, next: scored, on: .home))
+        check("a score-only publish reloads the Home Screen medium",
+              WidgetPublish.requiresReload(previous: idle, next: scored, on: .home))
+        check("a score-only publish reloads the accessory too",
+              WidgetPublish.requiresReload(previous: idle, next: scored, on: .accessory))
+
+        var bounded = first
+        bounded.recordingDeadline = now.addingTimeInterval(8 * 3600)
+        check("a bounded recording's deadline reaches the Home Screen",
+              WidgetPublish.requiresReload(previous: first, next: bounded, on: .home))
+        check("a bounded recording's deadline reaches the accessory",
+              WidgetPublish.requiresReload(previous: first, next: bounded, on: .accessory))
     }
 
     // MARK: - 7. One stop is one redraw
@@ -361,12 +417,22 @@ struct VerifyWidgetFrame {
         check("the stop itself is one reload, and the night really did change the picture",
               WidgetPublish.requiresReload(previous: before, next: stopped, on: .home)
                 && WidgetPublish.requiresReload(previous: before, next: stopped, on: .accessory))
-        // Publish 3: the score arrives a second later. Accessory only.
+        // Publish 3: the score arrives a second later. Medium draws it, so the Home Screen
+        // reloads a second time; the accessory already reloaded for it and is otherwise
+        // unchanged by the redesign.
         var analysed = saved
         analysed.lastNightScore = 88
-        check("the analysis that lands after the stop reloads the accessory only",
-              WidgetPublish.requiresReload(previous: saved, next: analysed, on: .accessory)
-                && !WidgetPublish.requiresReload(previous: saved, next: analysed, on: .home))
+        check("the analysis that lands after the stop reloads the Home Screen too",
+              WidgetPublish.requiresReload(previous: saved, next: analysed, on: .home))
+        check("the analysis still reloads the accessory",
+              WidgetPublish.requiresReload(previous: saved, next: analysed, on: .accessory))
+        let stopTimeline = [before, stopped, saved, analysed]
+        let homeReloads = stopTimeline.indices.dropFirst().filter {
+            WidgetPublish.requiresReload(previous: stopTimeline[$0 - 1],
+                                         next: stopTimeline[$0], on: .home)
+        }.count
+        check("one stop is two Home Screen reloads: the stop, then the score",
+              homeReloads == 2, "\(homeReloads)")
 
         // The gap `finishedSession` covers: without it publish 1 would read the previous row.
         let previousNight = WidgetSnapshot(phase: .idle, lastNightSeconds: 20_000,
@@ -435,7 +501,9 @@ struct VerifyWidgetFrame {
               view.contains("WidgetFrame.layout(family:") && view.contains("frame.moon")
                 && view.contains("frame.status") && view.contains("frame.value")
                 && view.contains("frame.action") && view.contains("frame.caption")
-                && view.contains("frame.open"))
+                && view.contains("frame.open") && view.contains("frame.header")
+                && view.contains("frame.emblem") && view.contains("frame.meta")
+                && view.contains("frame.stat"))
 
         // Every `.offset(x:y:)` must be a frame box (or a box inside the action row).
         let offsets = matches(pattern: "\\.offset\\(x: ([^,]+), y: ([^)]+)\\)", in: view)
@@ -469,20 +537,36 @@ struct VerifyWidgetFrame {
         let fontSizes = matches(pattern: "\\.font\\(\\.system\\(size: ([^,\\)]+)", in: view)
         let literalFonts = fontSizes.filter { $0.contains(where: \.isNumber) }
         check("the only literal font sizes are the open link's icon and word",
-              Set(literalFonts.map { $0.trimmingCharacters(in: .whitespaces) }) == ["isMedium ? 11 : 13", "11"],
+              Set(literalFonts.map { $0.trimmingCharacters(in: .whitespaces) }) == ["13", "11"],
               literalFonts.joined(separator: " | "))
         check("the readout is drawn at the frame's size",
               view.contains("readout(valueText(), size: valueSize(frame))")
-                && view.contains("return copy.runningStart == nil ? frame.type.noStart : frame.type.value"))
+                && view.contains("return copy.runningStart == nil ? frame.type.noStart : frame.type.value")
+                && view.contains("readout(spec.text, size: spec.size, minScale: 0.85)"))
 
-        // The state decides *content*, never structure: the moon is drawn unconditionally.
+        // The state decides *content*, never structure: every slot is drawn unconditionally
+        // in its family's slot list.
         let slots = block(in: view, from: "private func slots(", to: "private func startingSlots(")
-        check("both faces draw the same five slots through one function",
-              slots.contains("moon(frame)") && slots.contains("status(frame)") && slots.contains("value(frame)")
-                && slots.contains("action(frame)") && slots.contains("caption(frame)")
+        let smallSlots = block(in: view, from: "private func smallSlots(", to: "private func mediumSlots(")
+        let mediumSlots = block(in: view, from: "private func mediumSlots(", to: "private func startingSlots(")
+        check("both faces share one slot entry point",
+              slots.contains("mediumSlots(frame, open: open)")
+                && slots.contains("smallSlots(frame, open: open)")
                 && view.contains("slots(frame, open: false)") && view.contains("slots(frame, open: copy.opensSession)"))
-        check("the moon is drawn once, in the shared slot list",
-              occurrences(of: "moon(frame)", in: view) == 1 && slots.contains("moon(frame)"))
+        check("small draws its five slots through one function",
+              smallSlots.contains("moon(frame)") && smallSlots.contains("status(frame)")
+                && smallSlots.contains("value(frame)") && smallSlots.contains("action(frame)")
+                && smallSlots.contains("caption(frame)"))
+        check("medium draws header, emblem, value, meta, stat, action and caption",
+              mediumSlots.contains("header(frame)") && mediumSlots.contains("emblem(frame)")
+                && mediumSlots.contains("mediumValue(frame)") && mediumSlots.contains("mediumMeta(frame)")
+                && mediumSlots.contains("stat(frame)") && mediumSlots.contains("action(frame)")
+                && mediumSlots.contains("mediumCaption(frame)"))
+        check("the moon is drawn once, in the shared small slot list",
+              occurrences(of: "moon(frame)", in: view) == 1 && smallSlots.contains("moon(frame)"))
+        check("the medium ring is a WidgetFrame token, not a view literal",
+              view.contains("WidgetFrame.mediumRingDiameter")
+                && view.contains("WidgetTheme.scoreRingWidth"))
 
         // The frame owns geometry; the *theme* owns paint. The pre-merge card picked the
         // stop pill's ink and fill itself (`nightInk` on `coral`), which is exactly how a
@@ -518,6 +602,10 @@ struct VerifyWidgetFrame {
                 && action.contains("Button(intent: StopRecordingIntent(sessionID: copy.sessionID))"))
         check("the open link is a sibling of the stop, not a child",
               view.contains("private func openLink(") && view.contains("Link(destination: WidgetBridge.recordingURL)"))
+        check("the open link occupies the bottom-right live corner",
+              view.contains("if open { openLink(frame) }")
+                && WidgetFrame.layout(family: .medium, size: CGSize(width: 338, height: 158)).open.y == 98
+                && WidgetFrame.layout(family: .medium, size: CGSize(width: 338, height: 158)).open.maxX == 322)
     }
 
     // MARK: - 11. The app publishes once per burst, per family

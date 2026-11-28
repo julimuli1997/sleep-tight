@@ -1,4 +1,5 @@
 import Foundation
+import OSLog
 import Security
 
 /// The app's one secret: the model provider key, in the iOS Keychain.
@@ -8,6 +9,30 @@ import Security
 /// written by an earlier build is still found after an update.
 enum KeychainHelper {
     private static let service = "com.julimuli1997.SleepTracker"
+
+    /// The app's own keychain access group, from the application-identifier entitlement.
+    /// App-owned secrets are written here; the widget extension is not a member, so
+    /// widget-process code cannot read them. This must stay the first group in
+    /// `ios/SleepTight.entitlements`.
+    static let privateAccessGroup = "MGUHXFAC67.com.julimuli1997.SleepTracker"
+
+    /// The group the widget bridge uses for its non-secret snapshot and command. It is
+    /// also where an older build wrote the provider key (the shared group used to be
+    /// first in the app's entitlements). Migration reads that copy once and removes it.
+    static let sharedAccessGroup = "MGUHXFAC67.com.julimuli1997.SleepTracker.shared"
+
+    private static let providerAccount = "providerKey"
+
+    /// Accounts earlier builds wrote under the same service. `authToken` is the retired
+    /// server credential; `apiURL` is its configuration. Both are app-owned and must not
+    /// stay in the group the widget can read.
+    private static let migrationAccounts = [providerAccount, "authToken", "apiURL"]
+
+    private static let log = Logger(subsystem: service, category: "keychain")
+
+    #if SLEEP_TRACKER_APP
+    private static let migrationLock = NSLock()
+    #endif
 
     // MARK: - Model provider key
 
@@ -21,7 +46,16 @@ enum KeychainHelper {
     /// settings screen showed "Saved" over an empty Keychain.
     @discardableResult
     static func saveProviderKey(_ key: String) -> OSStatus {
-        save(key: "providerKey", value: key)
+        let status = save(key: providerAccount, value: key, group: privateAccessGroup)
+        if status == errSecSuccess {
+            // A pre-migration copy in the shared group is now stale. Remove it so the
+            // widget process cannot keep reading a secret the user just replaced.
+            let cleanup = delete(key: providerAccount, group: sharedAccessGroup)
+            if cleanup != errSecSuccess && cleanup != errSecItemNotFound {
+                log.warning("provider key: could not remove old shared copy, OSStatus \(Int(cleanup))")
+            }
+        }
+        return status
     }
 
     /// Human text for a failed save, for the settings screen. `nil` on success.
@@ -31,13 +65,84 @@ enum KeychainHelper {
         return "The key could not be stored in the Keychain: \(detail)"
     }
 
+    /// Reads the private copy. If a pre-migration build left the only copy in the shared
+    /// group, uses that value for this call, retries migration, and then prefers the
+    /// private item. The fallback exists so an update never loses a configured key.
     static func loadProviderKey() -> String? {
-        load(key: "providerKey")
+        if let key = read(key: providerAccount, group: privateAccessGroup) {
+            return key
+        }
+        guard let shared = read(key: providerAccount, group: sharedAccessGroup) else { return nil }
+        migrateProviderKeysIfNeeded()
+        return read(key: providerAccount, group: privateAccessGroup) ?? shared
     }
 
     static func deleteProviderKey() {
-        delete(key: "providerKey")
+        delete(key: providerAccount, group: privateAccessGroup)
+        // Also remove a pre-migration copy, or the fallback read would resurrect a key
+        // the user explicitly deleted.
+        delete(key: providerAccount, group: sharedAccessGroup)
     }
+
+    // MARK: - Migration
+
+    /// One-time, idempotent move of every app-owned keychain account out of the group
+    /// the widget can read. Safe to call on every launch and from the read fallback: it
+    /// only acts when the shared item exists, and it never deletes a shared item unless
+    /// the private value was just read back and compared.
+    ///
+    /// Never call this from the widget extension. The compile guard is the second line
+    /// of defence; `KeychainHelper` is not part of the widget target either.
+    static func migrateProviderKeysIfNeeded() {
+        #if SLEEP_TRACKER_APP
+        migrationLock.lock()
+        defer { migrationLock.unlock() }
+        for account in migrationAccounts {
+            migrate(account: account)
+        }
+        #endif
+    }
+
+    #if SLEEP_TRACKER_APP
+    private static func migrate(account: String) {
+        // No pre-migration copy: nothing to do. This is the steady state after the
+        // first successful migration, so re-running on every launch is cheap.
+        guard let shared = read(key: account, group: sharedAccessGroup) else { return }
+
+        if let privateValue = read(key: account, group: privateAccessGroup) {
+            if privateValue == shared {
+                // Both copies agree: the private one is authoritative, drop the shared
+                // one. A failure is logged and retried on the next launch.
+                deleteSharedCopy(account: account, reason: "duplicate")
+            } else {
+                // Two different values. The private one stays in use; keep both rather
+                // than silently destroying the value the user may still need.
+                log.warning("keychain item \(account) exists in both groups with different values; kept both")
+            }
+            return
+        }
+
+        let written = save(key: account, value: shared, group: privateAccessGroup)
+        guard written == errSecSuccess else {
+            log.warning("keychain migration: private write failed for \(account), OSStatus \(Int(written))")
+            return
+        }
+        // Verify before deleting: a write that reported success but read back differently
+        // must not take the only copy with it.
+        guard let readBack = read(key: account, group: privateAccessGroup), readBack == shared else {
+            log.warning("keychain migration: private read-back did not match for \(account); kept shared copy")
+            return
+        }
+        deleteSharedCopy(account: account, reason: "verified move")
+    }
+
+    private static func deleteSharedCopy(account: String, reason: String) {
+        let status = delete(key: account, group: sharedAccessGroup)
+        if status != errSecSuccess && status != errSecItemNotFound {
+            log.warning("keychain migration: shared delete failed for \(account) (\(reason)), OSStatus \(Int(status))")
+        }
+    }
+    #endif
 
     // MARK: - Private
 
@@ -46,13 +151,9 @@ enum KeychainHelper {
     /// Delete-then-add was not atomic: a crash (or a killed process) between the two
     /// steps left no key at all, and the app could not tell that from "the user never
     /// stored one".
-    private static func save(key: String, value: String) -> OSStatus {
+    private static func save(key: String, value: String, group: String) -> OSStatus {
         guard let data = value.data(using: .utf8) else { return errSecParam }
-        let query: [String: Any] = [
-            kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: service,
-            kSecAttrAccount as String: key,
-        ]
+        let query = baseQuery(key: key, group: group)
         let attributes: [String: Any] = [
             kSecValueData as String: data,
             kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlock,
@@ -65,26 +166,30 @@ enum KeychainHelper {
         return SecItemAdd(item as CFDictionary, nil)
     }
 
-    private static func load(key: String) -> String? {
-        let query: [String: Any] = [
-            kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: service,
-            kSecAttrAccount as String: key,
-            kSecReturnData as String: true,
-            kSecMatchLimit as String: kSecMatchLimitOne,
-        ]
+    private static func read(key: String, group: String) -> String? {
+        var query = baseQuery(key: key, group: group)
+        query[kSecReturnData as String] = true
+        query[kSecMatchLimit as String] = kSecMatchLimitOne
         var item: CFTypeRef?
         let status = SecItemCopyMatching(query as CFDictionary, &item)
         guard status == errSecSuccess, let data = item as? Data else { return nil }
         return String(data: data, encoding: .utf8)
     }
 
-    private static func delete(key: String) {
-        let query: [String: Any] = [
+    @discardableResult
+    private static func delete(key: String, group: String) -> OSStatus {
+        SecItemDelete(baseQuery(key: key, group: group) as CFDictionary)
+    }
+
+    /// The access group is explicit on every query. A missing `kSecAttrAccessGroup`
+    /// selects the first group in the entitlements, which is how the provider key ended
+    /// up in the widget-readable group in the first place.
+    private static func baseQuery(key: String, group: String) -> [String: Any] {
+        [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
             kSecAttrAccount as String: key,
+            kSecAttrAccessGroup as String: group,
         ]
-        SecItemDelete(query as CFDictionary)
     }
 }

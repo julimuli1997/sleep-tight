@@ -58,12 +58,16 @@ struct WidgetCopy {
     private let capability: WidgetCapability?
     private let date: Date
     private let started: Date?
+    private let endedAt: Date?
+    private let deadline: Date?
     private let calendar: Calendar
 
     init(_ snapshot: WidgetSnapshot, at date: Date, calendar: Calendar = .current, channelAvailable: Bool = true) {
         self.date = date
         self.calendar = calendar
         started = snapshot.startedAt
+        endedAt = snapshot.lastNightEndedAt
+        deadline = snapshot.recordingDeadline
 
         age = Self.nightAge(endedAt: snapshot.lastNightEndedAt, at: date, calendar: calendar)
         seconds = age.isRecent ? snapshot.lastNightSeconds : nil
@@ -151,6 +155,52 @@ struct WidgetCopy {
     var scoreLine: String? {
         guard let score else { return age.isFresh ? "No score yet" : nil }
         return "Score \(score) · \(SleepScore.band(for: score).verdictWord)"
+    }
+
+    /// The last finished night's clock window, derived entirely from the snapshot and the
+    /// entry's own calendar. The widget never asks the rendering process's locale what time
+    /// it is: a tile rendered after midnight still speaks in the entry's time zone.
+    var nightWindow: (start: Date, end: Date)? {
+        guard age.isRecent, let seconds, let endedAt, endedAt <= date else { return nil }
+        return (endedAt.addingTimeInterval(-TimeInterval(seconds)), endedAt)
+    }
+
+    /// The visible window label (`23:12 – 06:25`), formatted with the copy's calendar so a
+    /// test can pin the time zone without a process-wide formatter.
+    var nightWindowLabel: String? {
+        guard let window = nightWindow else { return nil }
+        return "\(clock(window.start)) – \(clock(window.end))"
+    }
+
+    /// The verdict band behind the medium tile's score ring and stat word. `nil` is "no
+    /// score", never zero — the same refusal the rest of the widget uses.
+    var scoreBand: SleepScore.Band? {
+        guard let score else { return nil }
+        return SleepScore.band(for: score)
+    }
+
+    /// The medium tile's stat column: a deadline outranks the start, because a bounded
+    /// recording is the only one with something the user must wait for.
+    var statTime: (value: Date, label: String)? {
+        guard nightIsRunning else { return nil }
+        if let deadline { return (deadline, "Ends by") }
+        if let started { return (started, "Started") }
+        return nil
+    }
+
+    /// The relative meta on an armed tile (`in 1 hr, 7 min`). Computed from the entry's
+    /// date, so the string is stable for the life of the entry.
+    var armedCountdown: String? {
+        guard let start = armedDeadline else { return nil }
+        let seconds = max(0, Int(start.timeIntervalSince(date)))
+        if seconds == 0 { return "now" }
+        let hours = seconds / 3600
+        let minutes = seconds / 60 % 60
+        switch (hours, minutes) {
+        case (0, let minutes): return "in \(minutes) min"
+        case (let hours, 0): return "in \(hours) hr"
+        default: return "in \(hours) hr, \(minutes) min"
+        }
     }
 
     /// The idle heading both families draw. `compact` is the small Home Screen tile, which
@@ -254,7 +304,7 @@ struct WidgetCopy {
         }
     }
 
-    func accessibilityLabel(home: Bool, circular: Bool = false, redacted: Bool) -> String {
+    func accessibilityLabel(home: Bool, medium: Bool = false, circular: Bool = false, redacted: Bool) -> String {
         switch state {
         case .recording(let start):
             let recording = start.map { "Recording since \(clock($0))." }
@@ -280,18 +330,31 @@ struct WidgetCopy {
         }
 
         let action = home ? " Open Sleep Tight." : ""
-        // The Home Screen tile draws the duration, never the score. Speaking a number the
-        // tile does not show would go stale on a score-only publish (the Home Screen is not
-        // reloaded for it), so only the accessory speaks the score.
-        let scoreDetail = home ? nil : score.map { "\($0) of 100, \(SleepScore.band(for: $0).verdictWord)." }
-        if !redacted, circular, age.isFresh, let scoreDetail {
-            return "Sleep Tight. Sleep score \(scoreDetail)"
+        // The small tile draws the duration and never the score. The medium tile draws both,
+        // so only it may speak the score and the night window; speaking either from the small
+        // tile would describe pixels that are not there.
+        let spokenScore = scoreBand.map { band in
+            " Score \(score ?? 0), \(band.verdictWord)."
+        }
+        let spokenWindow = nightWindow.map {
+            " Night window \(clock($0.start)) to \(clock($0.end))."
+        }
+        if medium, !redacted {
+            let dateWord = age.dateWord ?? "No night recorded yet"
+            let duration = seconds.map { ", \(spokenDuration($0))" } ?? ""
+            let scorePhrase = spokenScore ?? " No score."
+            let windowPhrase = spokenWindow ?? ""
+            return "Sleep Tight. \(dateWord)\(duration).\(scorePhrase)\(windowPhrase)\(action)"
+        }
+        let accessoryScore = score.map { "\($0) of 100, \(SleepScore.band(for: $0).verdictWord)." }
+        if !redacted, circular, age.isFresh, let accessoryScore {
+            return "Sleep Tight. Sleep score \(accessoryScore)"
         }
         let dateWord = age.dateWord ?? "No night recorded yet"
         guard !redacted, let seconds, !circular || age.isFresh else {
             return "Sleep Tight. \(dateWord).\(action)"
         }
-        let detail = scoreDetail.map { " Score \($0)" } ?? (home || circular ? "" : " No score.")
+        let detail = home ? "" : accessoryScore.map { " Score \($0)" } ?? (circular ? "" : " No score.")
         return "Sleep Tight. \(dateWord), \(spokenDuration(seconds)).\(detail)\(action)"
     }
 
@@ -310,6 +373,10 @@ struct WidgetCopy {
                 .locale(calendar.locale ?? .current)
         )
     }
+
+    /// The same clock formatting the labels use, exposed for the view so a tile rendered
+    /// in one time zone cannot borrow the process's.
+    func timeLabel(_ date: Date) -> String { clock(date) }
 
     private func spokenDuration(_ seconds: Int) -> String {
         let hours = seconds / 3600

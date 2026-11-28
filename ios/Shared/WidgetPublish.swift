@@ -24,9 +24,11 @@ enum WidgetSurface: String, CaseIterable {
 ///    "Still recording?". That moment is a scheduled timeline entry (`WidgetCopy.entryDates`),
 ///    not a redraw, so the heartbeat is deliberately not part of what either family draws.
 /// 2. **the score.** Finishing a night publishes the duration first and the score after the
-///    on-device analysis. The Home Screen tile draws the duration and the date word, never the
-///    score, so the second publish has nothing to redraw there — the accessory family, whose
-///    circular value *is* the score, does.
+///    on-device analysis. The redesigned medium tile draws the score (ring, stat and verdict),
+///    so the second publish must reload it too; the small tile still draws only the duration
+///    and the date word, but the reload is per family and the small fingerprint includes the
+///    score for the same reason the medium one does — one rule is cheaper to keep true than
+///    two.
 ///
 /// Everything else is in both fingerprints: a phase, a start, an armed deadline, a failure or
 /// a capability change has to reach every family.
@@ -44,8 +46,11 @@ enum WidgetPublish {
         var startMode: WidgetCapability.StartMode?
         var microphone: WidgetCapability.Microphone?
         var liveActivities: Bool?
-        /// Accessory only: its primary value is the score, the Home Screen's is the duration.
+        /// Medium draws the score in the ring and the stat; the accessory draws it as its
+        /// circular value.
         var lastNightScore: Int?
+        /// Medium draws a bounded recording's deadline as `Ends by`.
+        var recordingDeadline: Date?
     }
 
     static func drawn(_ snapshot: WidgetSnapshot, on surface: WidgetSurface) -> Drawn {
@@ -60,7 +65,8 @@ enum WidgetPublish {
             startMode: snapshot.capability?.startMode,
             microphone: snapshot.capability?.microphone,
             liveActivities: snapshot.capability?.liveActivities,
-            lastNightScore: surface == .accessory ? snapshot.lastNightScore : nil
+            lastNightScore: snapshot.lastNightScore,
+            recordingDeadline: snapshot.recordingDeadline
         )
     }
 

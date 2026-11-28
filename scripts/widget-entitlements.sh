@@ -19,12 +19,19 @@
 # The group is `<TEAM>.com.julimuli1997.SleepTracker.shared`: the team is the OU of the
 # Apple Development certificate, exactly like scripts/ios.sh derives it, because the
 # parenthesised value in the certificate's CN is the individual's id, not the team.
+#
+# The app carries two groups: its own application-identifier group first (every
+# app-owned secret, including the model provider key), then the shared group the widget
+# needs for its non-secret snapshot and command. The widget carries only the shared
+# group. Order matters: an item written without an explicit access group lands in the
+# first group, so the private group must come first.
 # =============================================================================
 set -Eeuo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 APP_ENTITLEMENTS="$REPO_ROOT/ios/SleepTight.entitlements"
 WIDGET_ENTITLEMENTS="$REPO_ROOT/ios/SleepTrackerWidget/SleepTrackerWidget.entitlements"
+PRIVATE_SUFFIX="com.julimuli1997.SleepTracker"
 GROUP_SUFFIX="com.julimuli1997.SleepTracker.shared"
 
 team_id() {
@@ -45,8 +52,12 @@ team_id() {
 }
 
 write_file() {
-    local path="$1" group="$2" note="$3"
-    cat >"$path" <<PLIST
+    local path="$1" note="$2"
+    shift 2
+    local groups=("$@")
+    local group
+    {
+        cat <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
@@ -58,41 +69,85 @@ write_file() {
 	     script, then re-run it. -->
 	<key>keychain-access-groups</key>
 	<array>
-		<string>$group</string>
+PLIST
+        for group in "${groups[@]}"; do
+            printf '\t\t<string>%s</string>\n' "$group"
+        done
+        cat <<PLIST
 	</array>
 </dict>
 </plist>
 PLIST
+    } >"$path"
+}
+
+# First group in the array. Fixed-string grep, so a group name is never read as a regex.
+first_keychain_group() {
+    grep -F -A2 '<key>keychain-access-groups</key>' "$1" 2>/dev/null \
+        | grep -F -m1 '<string>' \
+        | sed -e 's/.*<string>//' -e 's/<\/string>.*//' || true
 }
 
 main() {
-    local group; group="$(team_id).$GROUP_SUFFIX"
+    local group private_group
+    group="$(team_id).$GROUP_SUFFIX"
+    private_group="$(team_id).$PRIVATE_SUFFIX"
 
     if [[ "${1:-}" == "--check" ]]; then
-        local failed=0
+        local failed=0 first
+        first="$(first_keychain_group "$APP_ENTITLEMENTS")"
+
+        # The shared group must still reach both processes: it carries the widget bridge.
         for file in "$APP_ENTITLEMENTS" "$WIDGET_ENTITLEMENTS"; do
-            if ! grep -Fq "$group" "$file" 2>/dev/null; then
+            if ! grep -Fq "<string>$group</string>" "$file" 2>/dev/null; then
                 printf 'missing: %s does not carry %s\n' "${file#"$REPO_ROOT"/}" "$group" >&2
                 failed=1
             fi
         done
+
+        # The app must carry its own group, and it must be first.
+        if ! grep -Fq "<string>$private_group</string>" "$APP_ENTITLEMENTS" 2>/dev/null; then
+            printf 'missing: ios/SleepTight.entitlements does not carry %s\n' "$private_group" >&2
+            failed=1
+        fi
+        if [[ "$first" == "$group" ]]; then
+            printf 'wrong order: the app puts the shared group first; %s must come first\n' "$private_group" >&2
+            failed=1
+        elif [[ "$first" != "$private_group" ]]; then
+            printf 'wrong order: the app puts %s first, expected %s\n' "${first:-<empty>}" "$private_group" >&2
+            failed=1
+        fi
+
+        # The widget must not be able to read app-owned secrets.
+        if grep -Fq "<string>$private_group</string>" "$WIDGET_ENTITLEMENTS" 2>/dev/null; then
+            printf 'widget: %s must not list the private app-ID group %s\n' \
+                "ios/SleepTrackerWidget/SleepTrackerWidget.entitlements" "$private_group" >&2
+            failed=1
+        fi
+
         if (( failed )); then
             printf 'run: scripts/widget-entitlements.sh\n' >&2
             exit 1
         fi
-        printf 'keychain group present in both entitlements (%s)\n' "$group"
+        printf 'private group first in app; shared group present in both (%s, %s)\n' \
+            "$private_group" "$group"
         return 0
     fi
 
-    write_file "$APP_ENTITLEMENTS" "$group" \
-        "One keychain item, shared with the widget: the snapshot of what the night is
-	     doing and the one pending press. Nothing secret, nothing large — the audio and
-	     the transcripts never leave the app's own container."
-    write_file "$WIDGET_ENTITLEMENTS" "$group" \
-        "The same group as the app's entitlements: that pairing is the whole bridge.
-	     A widget extension cannot see the app's container, and this Mac's team cannot
-	     provision an App Group (docs/widget.md §3), so one keychain item is the channel."
-    printf 'wrote both entitlements with %s\n' "$group"
+    write_file "$APP_ENTITLEMENTS" \
+        "Two keychain groups, private first. The app's own application-identifier group
+	     holds every app-owned secret, including the model provider key; the widget is
+	     not a member of it. The shared group carries only the widget snapshot and the
+	     one pending press — nothing secret, nothing large." \
+        "$private_group" "$group"
+    write_file "$WIDGET_ENTITLEMENTS" \
+        "The same shared group as the app's second keychain group: that pairing is the
+	     whole bridge. A widget extension cannot see the app's container, and this Mac's
+	     team cannot provision an App Group (docs/widget.md §3), so one keychain item is
+	     the channel. This target must never list the app's private group." \
+        "$group"
+    printf 'wrote app entitlements with %s (private, first) then %s; widget with %s\n' \
+        "$private_group" "$group" "$group"
 }
 
 main "$@"

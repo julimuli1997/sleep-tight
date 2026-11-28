@@ -2,15 +2,17 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-	<!-- One keychain item, shared with the widget: the snapshot of what the night is
-	     doing and the one pending press. Nothing secret, nothing large — the audio and
-	     the transcripts never leave the app's own container.
+	<!-- Two keychain groups, private first. The app's own application-identifier group
+	     holds every app-owned secret, including the model provider key; the widget is
+	     not a member of it. The shared group carries only the widget snapshot and the
+	     one pending press — nothing secret, nothing large.
 
 	     Written by scripts/widget-entitlements.sh, not by hand: Xcode rewrites this file
 	     to `<dict/>` on any signing run whose profile cannot grant the group. Edit the
 	     script, then re-run it. -->
 	<key>keychain-access-groups</key>
 	<array>
+		<string>MGUHXFAC67.com.julimuli1997.SleepTracker</string>
 		<string>MGUHXFAC67.com.julimuli1997.SleepTracker.shared</string>
 	</array>
 </dict>

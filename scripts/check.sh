@@ -234,5 +234,9 @@ run widget-frame \
 # diagnosed as "cannot find 'AppPaths' in scope" again. This one runs the command.
 run_shell doctor-guard scripts/verify-doctor-guard.sh
 
+# The entitlements are the security boundary: the app's private group must stay first
+# and the widget must never list it, or the widget process can read the provider key.
+run_shell widget-entitlements scripts/widget-entitlements.sh --check
+
 printf '%s check(s) passed, %s failed\n' "$passed" "$failed"
 [[ "$failed" -eq 0 ]]

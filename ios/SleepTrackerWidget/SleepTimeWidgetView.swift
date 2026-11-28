@@ -80,20 +80,44 @@ struct SleepTimeWidgetView: View {
         } else {
             // No in-place start on this phone: the pill says so and the whole card opens the
             // app, which is the one place a night can be started here.
-            WidgetAction(copy: copy, home: true) { startingSlots(frame) }
+            WidgetAction(copy: copy, home: true, medium: isMedium) { startingSlots(frame) }
         }
     }
 
     // MARK: - Faces
 
-    /// The same five boxes in both faces — this is the whole point of the file.
+    /// The same boxes in every state — this is the whole point of the file. Small keeps
+    /// its five-slot stack; medium draws the redesigned header/emblem/value/meta/stat rail.
+    @ViewBuilder
     private func slots(_ frame: WidgetFrame.Layout, open: Bool) -> some View {
+        if isMedium {
+            mediumSlots(frame, open: open)
+        } else {
+            smallSlots(frame, open: open)
+        }
+    }
+
+    private func smallSlots(_ frame: WidgetFrame.Layout, open: Bool) -> some View {
         ZStack(alignment: .topLeading) {
             moon(frame)
             status(frame)
             value(frame)
             action(frame)
             caption(frame)
+            if open { openLink(frame) }
+        }
+        .frame(width: frame.size.width, height: frame.size.height, alignment: .topLeading)
+    }
+
+    private func mediumSlots(_ frame: WidgetFrame.Layout, open: Bool) -> some View {
+        ZStack(alignment: .topLeading) {
+            header(frame)
+            emblem(frame)
+            mediumValue(frame)
+            mediumMeta(frame)
+            stat(frame)
+            action(frame)
+            mediumCaption(frame)
             if open { openLink(frame) }
         }
         .frame(width: frame.size.width, height: frame.size.height, alignment: .topLeading)
@@ -181,6 +205,121 @@ struct SleepTimeWidgetView: View {
         return Text(copy.idleStatus(compact: !isMedium))
     }
 
+    // MARK: - Medium header
+
+    private func header(_ frame: WidgetFrame.Layout) -> some View {
+        HStack(spacing: 4) {
+            if copy.nightIsRunning && !copy.isStaleRecording {
+                liveDot
+            }
+            heading()
+                .font(.system(size: frame.type.status, weight: .semibold, design: .rounded))
+                .tracking(0.3)
+                .foregroundStyle(WidgetTheme.cream.opacity(WidgetTheme.primaryInkOpacity))
+                .lineLimit(1)
+                .minimumScaleFactor(0.85)
+        }
+        .frame(width: frame.header.width, height: frame.header.height, alignment: .leading)
+        .offset(x: frame.header.x, y: frame.header.y)
+    }
+
+    private var liveDot: some View {
+        Circle()
+            .fill(WidgetTheme.coral)
+            .frame(width: WidgetTheme.liveDot, height: WidgetTheme.liveDot)
+            .overlay {
+                if differentiate || contrast == .increased {
+                    Circle()
+                        .strokeBorder(WidgetTheme.cream,
+                                      lineWidth: contrast == .increased
+                                        ? WidgetTheme.liveDotRingWidthIncreased
+                                        : WidgetTheme.liveDotRingWidth)
+                        .padding(-1)
+                }
+            }
+            .accessibilityHidden(true)
+    }
+
+    // MARK: - Medium emblem
+
+    private func emblem(_ frame: WidgetFrame.Layout) -> some View {
+        let box = frame.emblem
+        let recovery = copy.recoverySlots != nil && !copy.nightIsRunning
+        let accented = renderingMode == .accented
+        let ringWidth = contrast == .increased
+            ? WidgetTheme.scoreRingWidthIncreased : WidgetTheme.scoreRingWidth
+        let trackOpacity = contrast == .increased
+            ? WidgetTheme.scoreTrackOpacityIncreased : WidgetTheme.scoreTrackOpacity
+        let track = accented ? Color.primary : WidgetTheme.cream.opacity(trackOpacity)
+        let moonFill: AnyShapeStyle = copy.nightIsRunning ? AnyShapeStyle(WidgetTheme.listeningGradient)
+            : copy.isArmed ? AnyShapeStyle(WidgetTheme.gold) : AnyShapeStyle(WidgetTheme.moonGradient)
+        let halo = copy.nightIsRunning ? WidgetTheme.coral : copy.isArmed ? WidgetTheme.gold : WidgetTheme.violet
+
+        return ZStack {
+            // The glow is a score cue, so it is omitted in the tinted rendering and under
+            // Increase Contrast, where decoration must not compete with the ring.
+            if !accented, contrast != .increased, !copy.nightIsRunning, let band = copy.scoreBand {
+                Circle()
+                    .fill(RadialGradient(
+                        colors: [WidgetTheme.scoreBand(band).opacity(WidgetTheme.scoreGlowOpacity), .clear],
+                        center: .center, startRadius: 0, endRadius: WidgetTheme.scoreGlowSize / 2))
+                    .frame(width: WidgetTheme.scoreGlowSize, height: WidgetTheme.scoreGlowSize)
+            }
+            Circle()
+                .stroke(track, lineWidth: ringWidth)
+                .frame(width: WidgetFrame.mediumRingDiameter, height: WidgetFrame.mediumRingDiameter)
+            ringArc(accented: accented, ringWidth: ringWidth)
+            emblemMoon(fill: moonFill, halo: halo, recovery: recovery)
+        }
+        .frame(width: box.width, height: box.height)
+        .unredacted()
+        .accessibilityHidden(true)
+        .offset(x: box.x, y: box.y)
+    }
+
+    @ViewBuilder
+    private func ringArc(accented: Bool, ringWidth: CGFloat) -> some View {
+        if copy.nightIsRunning {
+            Circle()
+                .trim(from: 0, to: 1)
+                .stroke(accented ? Color.primary : WidgetTheme.coral,
+                        style: StrokeStyle(lineWidth: ringWidth, lineCap: copy.isStaleRecording ? .butt : .round,
+                                           dash: copy.isStaleRecording ? [3, 3] : []))
+                .frame(width: WidgetFrame.mediumRingDiameter, height: WidgetFrame.mediumRingDiameter)
+        } else if copy.isArmed {
+            Circle()
+                .trim(from: 0, to: 1)
+                .stroke(accented ? Color.primary : WidgetTheme.gold,
+                        style: StrokeStyle(lineWidth: ringWidth, lineCap: .round))
+                .frame(width: WidgetFrame.mediumRingDiameter, height: WidgetFrame.mediumRingDiameter)
+        } else if let score = copy.score, let band = copy.scoreBand {
+            Circle()
+                .trim(from: 0, to: Double(score) / 100)
+                .stroke(accented ? Color.primary : WidgetTheme.scoreBand(band),
+                        style: StrokeStyle(lineWidth: ringWidth, lineCap: .round))
+                .frame(width: WidgetFrame.mediumRingDiameter, height: WidgetFrame.mediumRingDiameter)
+                .rotationEffect(.degrees(-90))
+        }
+    }
+
+    private func emblemMoon(fill: AnyShapeStyle, halo: Color, recovery: Bool) -> some View {
+        let icon = Image(systemName: "moon.fill").resizable()
+        let base: AnyView
+        if #available(iOS 18.0, *) {
+            base = AnyView(icon.widgetAccentedRenderingMode(.accented))
+        } else {
+            base = AnyView(icon)
+        }
+        return base
+            .scaledToFit()
+            .foregroundStyle(fill)
+            .frame(width: WidgetFrame.moonEmblem.width, height: WidgetFrame.moonEmblem.height)
+            .shadow(color: halo.opacity(recovery ? 0 : WidgetTheme.moonHaloOpacity),
+                    radius: WidgetFrame.moonEmblem.height * WidgetTheme.moonHaloRadiusRatio,
+                    y: WidgetTheme.moonHaloOffsetY)
+            .opacity(recovery ? 0.55 : 1)
+    }
+
     // MARK: - ③ Value
 
     /// The slot never changes type size between idle and recording: `7h 13m` and the live timer
@@ -188,7 +327,8 @@ struct SleepTimeWidgetView: View {
     /// the night starts.
     private func value(_ frame: WidgetFrame.Layout) -> some View {
         readout(valueText(), size: valueSize(frame))
-            .privacySensitive()
+            // The timer is live data, not private data. Only an idle duration is redacted.
+            .privacySensitive(copy.state == .idle)
             .frame(width: frame.value.width, height: frame.value.height, alignment: .leading)
             .offset(x: frame.value.x, y: frame.value.y)
     }
@@ -206,6 +346,139 @@ struct SleepTimeWidgetView: View {
     private func valueSize(_ frame: WidgetFrame.Layout) -> CGFloat {
         if copy.nightIsRunning { return copy.runningStart == nil ? frame.type.noStart : frame.type.value }
         return copy.recoverySlots == nil ? frame.type.value : frame.type.sentence
+    }
+
+    // MARK: - Medium value and rails
+
+    private func mediumValue(_ frame: WidgetFrame.Layout) -> some View {
+        let spec = mediumValueSpec(frame)
+        return readout(spec.text, size: spec.size, minScale: 0.85)
+            .privacySensitive(copy.state == .idle)
+            .frame(width: frame.value.width, height: frame.value.height, alignment: .leading)
+            .offset(x: frame.value.x, y: frame.value.y)
+    }
+
+    private func mediumValueSpec(_ frame: WidgetFrame.Layout) -> (text: Text, size: CGFloat) {
+        if copy.nightIsRunning {
+            guard let start = copy.runningStart else {
+                return (Text(WidgetCopy.recordingWord), frame.type.noStart)
+            }
+            return (Text(start, style: .timer), frame.type.value)
+        }
+        if let recovery = copy.recoverySlots {
+            return (Text(recovery.sentence), frame.type.sentence)
+        }
+        switch copy.state {
+        case .waiting(let start):
+            return (Text(start, style: .time), frame.type.sentence)
+        case .armed(let start):
+            return (Text(start, style: .time), frame.type.value)
+        default:
+            break
+        }
+        return (Text(copy.duration ?? WidgetCopy.dash), frame.type.value)
+    }
+
+    @ViewBuilder
+    private func mediumMeta(_ frame: WidgetFrame.Layout) -> some View {
+        if !dynamicType.isAccessibilitySize {
+            Text(mediumMetaText())
+                .font(.system(size: frame.type.meta, weight: .medium, design: .rounded))
+                .monospacedDigit()
+                .foregroundStyle(WidgetTheme.cream.opacity(secondaryInk))
+                .lineLimit(1)
+                .minimumScaleFactor(0.85)
+                .privacySensitive()
+                .frame(width: frame.meta.width, height: frame.meta.height, alignment: .leading)
+                .offset(x: frame.meta.x, y: frame.meta.y)
+        }
+    }
+
+    private func mediumMetaText() -> String {
+        if copy.nightIsRunning {
+            return copy.runningStart.map { "since \(copy.timeLabel($0))" } ?? WidgetCopy.liveStatus
+        }
+        if copy.isArmed { return copy.armedCountdown ?? "" }
+        if let recovery = copy.recoveryCopy { return recovery.detail }
+        return copy.nightWindowLabel ?? WidgetCopy.noNightYet
+    }
+
+    private struct StatSpec {
+        let value: String
+        let label: String
+        let size: CGFloat
+        let labelColor: Color?
+    }
+
+    private func stat(_ frame: WidgetFrame.Layout) -> some View {
+        let spec = statSpec(frame)
+        return VStack(alignment: .trailing, spacing: 1) {
+            Text(spec.value)
+                .font(.system(size: spec.size, weight: .semibold, design: .rounded))
+                .monospacedDigit()
+                .foregroundStyle(WidgetTheme.cream)
+                .lineLimit(1)
+                .minimumScaleFactor(0.9)
+            Text(spec.label)
+                .font(.system(size: frame.type.statLabel, weight: .medium, design: .rounded))
+                .foregroundStyle(spec.labelColor ?? WidgetTheme.cream.opacity(secondaryInk))
+                .lineLimit(1)
+                .minimumScaleFactor(0.85)
+        }
+        .frame(width: frame.stat.width, height: frame.stat.height, alignment: .topTrailing)
+        .privacySensitive()
+        .offset(x: frame.stat.x, y: frame.stat.y)
+    }
+
+    private func statSpec(_ frame: WidgetFrame.Layout) -> StatSpec {
+        if copy.nightIsRunning {
+            if let time = copy.statTime {
+                return StatSpec(value: copy.timeLabel(time.value), label: time.label,
+                                size: frame.type.statCompact, labelColor: nil)
+            }
+            return StatSpec(value: WidgetCopy.dash, label: "Started",
+                            size: frame.type.statCompact, labelColor: nil)
+        }
+        if copy.isArmed || copy.recoverySlots != nil {
+            return StatSpec(value: copy.duration ?? WidgetCopy.dash, label: "Last night",
+                            size: frame.type.statCompact, labelColor: nil)
+        }
+        if let score = copy.score, let band = copy.scoreBand {
+            return StatSpec(value: String(score), label: band.verdictWord,
+                            size: frame.type.stat, labelColor: WidgetTheme.scoreBand(band))
+        }
+        if let duration = copy.duration {
+            return StatSpec(value: duration, label: "Last night",
+                            size: frame.type.statCompact, labelColor: nil)
+        }
+        return StatSpec(value: WidgetCopy.dash, label: "No score",
+                        size: frame.type.stat, labelColor: nil)
+    }
+
+    @ViewBuilder
+    private func mediumCaption(_ frame: WidgetFrame.Layout) -> some View {
+        if !dynamicType.isAccessibilitySize && !copy.nightIsRunning {
+            Text(mediumCaptionText())
+                .font(.system(size: frame.type.caption, weight: .medium, design: .rounded))
+                .foregroundStyle(WidgetTheme.cream.opacity(secondaryInk))
+                .lineLimit(1)
+                .minimumScaleFactor(0.85)
+                .frame(width: frame.caption.width, height: frame.caption.height, alignment: .trailing)
+                .offset(x: frame.caption.x, y: frame.caption.y)
+        }
+    }
+
+    private func mediumCaptionText() -> String {
+        if copy.isArmed { return "Tap to start" }
+        if copy.recoverySlots != nil { return canStartInPlace ? WidgetCopy.tapToOpen : WidgetCopy.openApp }
+        if !canStartInPlace {
+            return startAvailability.detail ?? WidgetCopy.openApp
+        }
+        return "Tap to start"
+    }
+
+    private var secondaryInk: Double {
+        contrast == .increased ? WidgetTheme.secondaryInkOpacityIncreased : WidgetTheme.secondaryInkOpacity
     }
 
     // MARK: - ④ Action
@@ -256,7 +529,8 @@ struct SleepTimeWidgetView: View {
                     .offset(x: frame.action.x, y: frame.action.y)
                     .accessibilityLabel(copy.isStaleRecording
                         ? copy.staleStopAccessibilityLabel
-                        : copy.accessibilityLabel(home: true, redacted: !redactionReasons.isEmpty))
+                        : copy.accessibilityLabel(home: true, medium: isMedium,
+                                                  redacted: !redactionReasons.isEmpty))
             } else {
                 Link(destination: WidgetBridge.recordingURL) { label }
                     .buttonStyle(.plain)
@@ -348,8 +622,8 @@ struct SleepTimeWidgetView: View {
         return Link(destination: WidgetBridge.recordingURL) {
             HStack(spacing: 1) {
                 Image(systemName: "arrow.up.forward.app")
-                    .font(.system(size: isMedium ? 11 : 13))
-                if isMedium && !dynamicType.isAccessibilitySize {
+                    .font(.system(size: 13))
+                if isMedium {
                     Text("Open").font(.system(size: 11, weight: .medium, design: .rounded))
                 }
             }
@@ -364,9 +638,9 @@ struct SleepTimeWidgetView: View {
 
     // MARK: - Type
 
-    private func readout(_ text: Text, size: CGFloat) -> some View {
+    private func readout(_ text: Text, size: CGFloat, minScale: CGFloat = 0.65) -> some View {
         text.font(.system(size: size, weight: .semibold, design: .rounded))
-            .monospacedDigit().lineLimit(1).minimumScaleFactor(0.65)
+            .monospacedDigit().lineLimit(1).minimumScaleFactor(minScale)
             .foregroundStyle(WidgetTheme.cream)
     }
 }

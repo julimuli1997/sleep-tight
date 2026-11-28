@@ -24,6 +24,24 @@ enum WidgetTheme {
     static let moonHaloRadiusRatio: CGFloat = 0.18
     static let moonHaloOffsetY: CGFloat = 4
     static let liveDot: CGFloat = 6
+    /// The medium tile's two ink levels. `secondary` is the measured 4.5:1 floor on the
+    /// fixed night gradient; Increase Contrast raises it to 0.88.
+    static let primaryInkOpacity: Double = 0.92
+    static let secondaryInkOpacity: Double = 0.72
+    static let secondaryInkOpacityIncreased: Double = 0.88
+    /// The score ring: a cream track under the band-coloured arc, plus a soft glow that
+    /// is omitted under Increase Contrast and the tinted `.accented` rendering.
+    static let scoreTrackOpacity: Double = 0.14
+    static let scoreTrackOpacityIncreased: Double = 0.25
+    static let scoreGlowOpacity: Double = 0.18
+    static let scoreRingWidth: CGFloat = 5
+    static let scoreRingWidthIncreased: CGFloat = 7
+    static let scoreGlowSize: CGFloat = 96
+    static var scoreTrack: Color { cream.opacity(scoreTrackOpacity) }
+    /// Differentiate Without Colour draws a ring on the live dot: 1 pt normally, 2 pt
+    /// under Increase Contrast.
+    static let liveDotRingWidth: CGFloat = 1
+    static let liveDotRingWidthIncreased: CGFloat = 2
     /// The accessory's recording dot is deliberately smaller than the Home Screen's
     /// `liveDot`; naming it keeps the literal out of the accessory view.
     static let accessoryRecordingDot: CGFloat = 5
@@ -31,6 +49,20 @@ enum WidgetTheme {
     static let accessoryCircularValueHeight: CGFloat = 20
     static let accessoryTimerSize: CGFloat = 13
     static let accessoryArmedTimeSize: CGFloat = 14
+
+    /// One band vocabulary for the score ring, the verdict word and its glow. The map is
+    /// deliberate: `PillBand` already owns the palette hue, so the widget cannot invent a
+    /// second score colour.
+    static func scoreBand(_ band: SleepScore.Band) -> Color {
+        let pillBand: PillBand
+        switch band {
+        case .excellent: pillBand = .excellent
+        case .good: pillBand = .good
+        case .fair: pillBand = .fair
+        case .low: pillBand = .low
+        }
+        return pillBand.hue(.dark).color
+    }
 
     /// `Theme.moon(_:)`, dark branch. A widget sits on the night gradient in both
     /// appearances (see `NightBackground`), so only the dark stops are ever drawn.
