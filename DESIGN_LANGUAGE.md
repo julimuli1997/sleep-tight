@@ -245,6 +245,10 @@ Microcopy is part of the calm surface. Rules:
 7. Empty states say what will happen next, not just that something is absent.
 8. A destructive or failed action says what survived.
 
+Privacy/voice: two destinations, never one sentence for both — the model provider
+receives text only, while a manual **Transcribe** on one clip sends that clip's audio
+to the separate speech address in AI settings. Never say "audio never leaves the phone".
+
 | Bad (real string) | Good | Rule |
 | --- | --- | --- |
 | "This is the exact JSON the backend puts on the wire. Fields that were absent were turned off." (`PrivacyView.swift:118`) | "This is exactly what leaves this iPhone. Fields that were absent were turned off." | Jargon. |

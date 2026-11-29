@@ -19,12 +19,18 @@ enum LocalSettings {
     /// Nights the OS saved while no run could start (another recording, another run, no
     /// configuration). Persisted so the queue survives a relaunch.
     private static let pendingAutoKey = "analysis.auto.pending"
+    /// The manual speech endpoint's address. The key is in the Keychain, under its own
+    /// account — never `providerKey`.
+    private static let speechBaseURLKey = "speech.baseURL"
 
     /// The switch moved. A running automatic analysis cancels itself on this.
     static let autoAnalyzeDidChange = Notification.Name("analysis.auto.didChange")
     /// Provider, address or key changed. Rows re-read whether a key exists; a stale
     /// `hasKey` made the graph offer "No key yet" after a key had just been added.
     static let providerConfigDidChange = Notification.Name("provider.config.didChange")
+    /// The speech address or speech key changed. The player re-reads whether the
+    /// transcribe affordance may be offered; the model provider's key is untouched.
+    static let speechConfigDidChange = Notification.Name("speech.config.didChange")
 
     /// Defaults are the provider this project actually runs against, so a fresh install
     /// works as soon as the key is pasted. Nothing is hidden: the sheet shows the base
@@ -147,6 +153,63 @@ enum LocalSettings {
         // has to be consented to again.
         revalidateAutoConsent()
         NotificationCenter.default.post(name: providerConfigDidChange, object: nil)
+        return status
+    }
+
+    // MARK: - Manual speech endpoint
+
+    /// The default endpoint. A separate destination and a separate key from the model
+    /// provider: the manual Transcribe action sends one clip's audio here.
+    static let defaultSpeechBaseURL = "https://api.deepseek.com"
+
+    static func speechBaseURL() -> String {
+        let stored = UserDefaults.standard.string(forKey: speechBaseURLKey)?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let stored, !stored.isEmpty else { return defaultSpeechBaseURL }
+        return stored
+    }
+
+    /// Stores the address the user typed. Empty resets the default; the chat provider's
+    /// address is a different key and is never read here.
+    static func saveSpeechBaseURL(_ raw: String) {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.isEmpty {
+            UserDefaults.standard.removeObject(forKey: speechBaseURLKey)
+        } else {
+            UserDefaults.standard.set(trimmed, forKey: speechBaseURLKey)
+        }
+        NotificationCenter.default.post(name: speechConfigDidChange, object: nil)
+    }
+
+    static var hasSpeechKey: Bool {
+        speechKey() != nil
+    }
+
+    static func speechKey() -> String? {
+        let key = KeychainHelper.loadSpeechKey()?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        return (key?.isEmpty ?? true) ? nil : key
+    }
+
+    static func speechKeyHint() -> String? {
+        guard let key = speechKey() else { return nil }
+        return key.count <= 4 ? "••••" : String(key.suffix(4))
+    }
+
+    /// Writes the speech key into its own Keychain account. It never falls back to, or
+    /// migrates, the chat provider key: the two credentials are not interchangeable.
+    @discardableResult
+    static func saveSpeechKey(_ key: String) -> OSStatus {
+        let trimmed = key.trimmingCharacters(in: .whitespacesAndNewlines)
+        let status: OSStatus
+        if trimmed.isEmpty {
+            KeychainHelper.deleteSpeechKey()
+            status = errSecSuccess
+        } else {
+            status = KeychainHelper.saveSpeechKey(trimmed)
+        }
+        guard status == errSecSuccess else { return status }
+        NotificationCenter.default.post(name: speechConfigDidChange, object: nil)
         return status
     }
 

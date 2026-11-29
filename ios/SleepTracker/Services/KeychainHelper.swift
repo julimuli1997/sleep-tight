@@ -2,11 +2,12 @@ import Foundation
 import OSLog
 import Security
 
-/// The app's one secret: the model provider key, in the iOS Keychain.
+/// The app's secrets, in the iOS Keychain.
 ///
-/// The account token and the backend URL used to live here too; both went with the
-/// server. Deliberately kept under the same service identifier, so the provider key
-/// written by an earlier build is still found after an update.
+/// The model provider key and the manual speech endpoint key are separate accounts and
+/// never share a value. The account token and the backend URL used to live here too;
+/// both went with the server. Deliberately kept under the same service identifier, so
+/// the provider key written by an earlier build is still found after an update.
 enum KeychainHelper {
     private static let service = "com.julimuli1997.SleepTracker"
 
@@ -22,6 +23,10 @@ enum KeychainHelper {
     static let sharedAccessGroup = "MGUHXFAC67.com.julimuli1997.SleepTracker.shared"
 
     private static let providerAccount = "providerKey"
+    /// The manual speech endpoint key. A distinct account, never derived from or
+    /// migrated with `providerKey`: the two providers are separate destinations with
+    /// separate credentials.
+    private static let speechAccount = "speechKey"
 
     /// Accounts earlier builds wrote under the same service. `authToken` is the retired
     /// server credential; `apiURL` is its configuration. Both are app-owned and must not
@@ -91,6 +96,23 @@ enum KeychainHelper {
         // Also remove a pre-migration copy, or the fallback read would resurrect a key
         // the user explicitly deleted.
         delete(key: providerAccount, group: sharedAccessGroup)
+    }
+
+    // MARK: - Speech endpoint key
+
+    /// Same accessibility as the provider key: the manual Transcribe action is a
+    /// foreground tap, and `AfterFirstUnlock` is the narrowest class that survives it.
+    @discardableResult
+    static func saveSpeechKey(_ key: String) -> OSStatus {
+        save(key: speechAccount, value: key, group: privateAccessGroup)
+    }
+
+    static func loadSpeechKey() -> String? {
+        read(key: speechAccount, group: privateAccessGroup)
+    }
+
+    static func deleteSpeechKey() {
+        delete(key: speechAccount, group: privateAccessGroup)
     }
 
     // MARK: - Migration

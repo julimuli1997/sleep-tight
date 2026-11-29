@@ -506,7 +506,13 @@ struct SessionDetailView: View {
 
     private var analysis: SessionAnalysis? { stored?.analysis }
     private var isAnalyzing: Bool { sessionManager.analyzingSessionID == session.id }
-    private var hasEvidence: Bool { !session.events.isEmpty || !session.motionSamples.isEmpty }
+    /// The stored copy, not the value this screen was pushed with: a manual transcript
+    /// is written into the manager's array, and the row, the payload preview and the
+    /// next analysis must all see it without leaving and reopening the night.
+    private var liveSession: SleepSession {
+        sessionManager.savedSessions.first { $0.id == session.id } ?? session
+    }
+    private var hasEvidence: Bool { !liveSession.events.isEmpty || !liveSession.motionSamples.isEmpty }
 
     /// Below this the model itself said the evidence is thin, so a 1–10 score would
     /// read as a verdict it did not give. The number is still shown as "not enough
@@ -516,13 +522,13 @@ struct SessionDetailView: View {
     var body: some View {
         List {
             Section {
-                LabeledContent("Started", value: session.startedAt.formatted(date: .abbreviated, time: .shortened))
-                if let ended = session.endedAt {
+                LabeledContent("Started", value: liveSession.startedAt.formatted(date: .abbreviated, time: .shortened))
+                if let ended = liveSession.endedAt {
                     LabeledContent("Ended", value: ended.formatted(date: .abbreviated, time: .shortened))
                 }
-                LabeledContent("Duration", value: session.durationLabel)
+                LabeledContent("Duration", value: liveSession.durationLabel)
                 Button {
-                    insights.open(sessionID: session.id)
+                    insights.open(sessionID: liveSession.id)
                 } label: {
                     Label("View night graph", systemImage: "chart.xyaxis.line")
                 }
@@ -531,10 +537,10 @@ struct SessionDetailView: View {
             }
             .formSurface()
             Section {
-                if session.events.isEmpty {
+                if liveSession.events.isEmpty {
                     Text("No events detected").foregroundStyle(.secondary)
                 } else {
-                    ForEach(session.events) { event in
+                    ForEach(liveSession.events) { event in
                         Button {
                             Task { await playback.toggle(event: event) }
                         } label: {
@@ -545,7 +551,7 @@ struct SessionDetailView: View {
                     }
                 }
             } header: {
-                SectionLabel(text: "Detected Events (\(session.events.count))")
+                SectionLabel(text: "Detected Events (\(liveSession.events.count))")
             }
             .formSurface()
             playerSection
@@ -591,7 +597,7 @@ struct SessionDetailView: View {
                         finding: finding,
                         citations: citations(for: finding),
                         onPlay: { eventID in playFinding(eventID) },
-                        onShowOnGraph: { eventID in insights.open(sessionID: session.id, eventID: eventID) }
+                        onShowOnGraph: { eventID in insights.open(sessionID: liveSession.id, eventID: eventID) }
                     )
                 }
 
@@ -700,20 +706,20 @@ struct SessionDetailView: View {
             EventCitation(
                 index: pair.0,
                 id: pair.1,
-                isPlayable: session.events.first { $0.id == pair.1 }.map { playback.isPlayable($0) } ?? false
+                isPlayable: liveSession.events.first { $0.id == pair.1 }.map { playback.isPlayable($0) } ?? false
             )
         }
     }
 
     private func loadStoredAnalysis() {
-        stored = AnalysisStore.load(for: session.id)
+        stored = AnalysisStore.load(for: liveSession.id)
         isLoadingAnalysis = false
     }
 
     private func analyze() async {
         errorMessage = nil
         do {
-            _ = try await sessionManager.analyzeSession(session)
+            _ = try await sessionManager.analyzeSession(liveSession)
             loadStoredAnalysis()
         } catch {
             errorMessage = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
@@ -725,7 +731,7 @@ struct SessionDetailView: View {
     private func preview() {
         errorMessage = nil
         do {
-            let prepared = PayloadBuilder.build(session: session, policy: LocalSettings.policy())
+            let prepared = PayloadBuilder.build(session: liveSession, policy: LocalSettings.policy())
             guard let inner = JSONValue.decode(object: prepared.json) else {
                 throw AnalysisError.payloadEncoding
             }
@@ -781,11 +787,13 @@ struct SessionDetailView: View {
     /// scrolls through findings — navigating must not drop the audio session.
     @ViewBuilder
     private var playerSection: some View {
-        if playback.isPlayerVisible {
+        if playback.isPlayerVisible, let eventID = playback.selectedEventID {
             Section {
                 ClipPlayerView(
                     player: playback.player,
                     timer: playback.timer,
+                    sessionID: liveSession.id,
+                    eventID: eventID,
                     title: playback.loadedTitle ?? "Clip",
                     subtitle: playback.loadedSubtitle ?? ""
                 )
@@ -802,7 +810,7 @@ struct SessionDetailView: View {
     }
 
     private func playFinding(_ eventID: UUID) {
-        guard let event = session.events.first(where: { $0.id == eventID }) else { return }
+        guard let event = liveSession.events.first(where: { $0.id == eventID }) else { return }
         Task { await playback.toggle(event: event) }
     }
 }

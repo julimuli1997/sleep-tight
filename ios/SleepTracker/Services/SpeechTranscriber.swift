@@ -4,13 +4,17 @@ import Speech
 
 private let speechLog = Logger(subsystem: "com.julimuli1997.SleepTracker", category: "speech")
 
-/// On-device transcription: the phone turns its own clips into text so that only
-/// text ever reaches a model.
+/// Automatic analysis' on-device transcription: the phone turns its own clips into text
+/// so that only text ever reaches a model.
 ///
 /// `requiresOnDeviceRecognition` is the whole point — it is what keeps the promise
-/// that audio does not leave the device. If the language model is not installed on
-/// this phone, transcription is *skipped*, not quietly rerouted over the network:
-/// a silently online path would break the one guarantee the architecture is built on.
+/// that automatic analysis never uploads audio. If the language model is not installed
+/// on this phone, transcription is *skipped*, not quietly rerouted over the network:
+/// a silently online path would break the one guarantee that path is built on.
+///
+/// This is not the manual per-clip Transcribe action. That action sends the one clip
+/// the user tapped to the speech endpoint configured in AI settings, through
+/// `SpeechTranscriptionService`, and it is never started automatically.
 final class SpeechTranscriber: Transcriber, @unchecked Sendable {
     static let shared = SpeechTranscriber()
 

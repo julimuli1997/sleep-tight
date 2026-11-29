@@ -68,21 +68,24 @@ targets:
         # AlarmKit: the wake-up alarm that ends the night early when you get up.
         # Without this key the authorization request is refused.
         NSAlarmKitUsageDescription: "Sleep Tight rings your wake-up alarm and stops the recording when you dismiss it."
-        # On-device transcription (Apple Speech, requiresOnDeviceRecognition). Without
-        # this key the request is refused and no transcript is produced.
-        NSSpeechRecognitionUsageDescription: "Sleep Tight transcribes your own recordings on this iPhone so only text is sent to the model."
+        # Automatic analysis transcribes on this iPhone (Apple Speech,
+        # requiresOnDeviceRecognition). The manual per-clip Transcribe action sends that
+        # clip's audio to the speech endpoint configured in AI settings. Without this key
+        # the on-device request is refused and no automatic transcript is produced.
+        NSSpeechRecognitionUsageDescription: "Automatic analysis transcribes recordings on this iPhone. When you tap Transcribe on a clip, that clip's audio goes to the speech address you configured in AI settings."
         # Apple Health cross-check: read-only, opt-in in the Insights tab.
         # OFF, because the entitlement cannot be provisioned with a free Apple ID
         # (measured — see the note on the target above). The code compiles in and the
         # tab explains why the comparison is missing instead of promising it.
         NSHealthShareUsageDescription: "Sleep Tight can compare its estimated sleep phases with the sleep stages your other devices recorded in Apple Health. Read-only, on this iPhone."
         SleepTightHealthKitEnabled: false
-        # The only outbound call is the model provider, over HTTPS. Arbitrary loads
-        # are gone with the HTTP backend; local networking stays so a self-hosted
-        # Ollama on the LAN keeps working.
+        # The outbound calls are the model provider and, only on a tap, the speech
+        # endpoint. Both are configured by the user. Arbitrary loads are gone with the
+        # HTTP backend; local networking stays so a self-hosted Ollama or speech service
+        # on the LAN keeps working.
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true
-        NSLocalNetworkUsageDescription: "Sleep Tight reaches a model provider you configure, including an Ollama server on your own network. Recordings are never uploaded."
+        NSLocalNetworkUsageDescription: "Sleep Tight reaches a model provider and a speech service you configure, including a server on your own network. Audio leaves this iPhone only when you tap Transcribe on a clip."
         UIRequiresFullScreen: true
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait

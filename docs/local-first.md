@@ -1,9 +1,11 @@
 # Local-first: no backend
 
 **Decision.** Sleep Tight runs entirely on the iPhone. Audio is cached on the
-device and never uploaded anywhere. The only thing that leaves the phone is a
+device, and automatic analysis never uploads it. What leaves the phone is a
 **text payload** (transcript + acoustic metrics + motion summary) sent straight to
-the model provider the user configured.
+the model provider the user configured — plus, only when the user taps **Transcribe**
+on one clip, that clip's 40-second WAV parts to the separate speech endpoint the user
+configured.
 
 That retires the FastAPI service, its SQLite database, the clip storage and the
 account system. The full backend lives on in the `archive/backend` branch.
@@ -15,15 +17,17 @@ account system. The full backend lives on in the `archive/backend` branch.
 | Recording, event economy, clips | iPhone | already local; `AudioClipStore` keeps a byte/age budget |
 | Session store | iPhone | `Documents/SleepSessions/sessions.json`, atomic writes |
 | Acoustic metrics | iPhone | `AudioFeatures.swift` — port of the backend's `acoustics.py` |
-| Transcription | iPhone | Apple Speech, `requiresOnDeviceRecognition` (offline) |
+| Transcription | iPhone | Apple Speech, `requiresOnDeviceRecognition` (offline) for analysis; manual per-clip Transcribe uses its own endpoint |
 | Prompt assembly + privacy filter | iPhone | ported from `privacy.py`, whitelist not blacklist |
 | Sleep phases (Insights tab) | iPhone | `SleepPhaseEstimator` — inferred from motion, see `docs/insights.md` |
 | Model call | iPhone → provider | user's key in the Keychain |
 | Alarm | iPhone → AlarmKit | system alarm, see `docs/auto-start.md` |
 | Server, database, clip hosting | — | **gone** |
 
-Audio never crosses the network boundary. That is a hard rule, not a default: it is
-why the transcript exists, and why the payload is a whitelist of documented keys.
+Audio never crosses the network boundary during recording or automatic analysis. That
+is a hard rule, not a default: it is why the transcript exists, and why the payload is a
+whitelist of documented keys. The one exception is explicit and manual: **Transcribe**
+on a single clip uploads that clip to the separate speech endpoint.
 
 ## Verified so far
 
@@ -41,7 +45,11 @@ a clip you measured yourself, and it is deliberately not part of `scripts/check.
 
 * `Services/SpeechTranscriber.swift` — offline transcription (`requiresOnDeviceRecognition`).
   A missing on-device model throws; it never falls back to a network recognizer,
-  because that would silently break the "audio stays here" promise.
+  because that would silently break the automatic-analysis promise.
+* `Services/SpeechTranscriptionService.swift` — the explicit manual path. It converts
+  one tapped clip to 16 kHz mono 16-bit WAV, splits it into 40-second parts, and uploads
+  them sequentially with the separate speech key. Temporary files are deleted on success,
+  throw and cancel; cleartext non-loopback addresses are refused.
 * `Services/ProviderClient.swift` — both wire formats from the old `llm.py`
   (`openai` chat/completions with Bearer, `anthropic` messages with `x-api-key`),
   temperature 0, optional JSON mode, ephemeral URLSession.

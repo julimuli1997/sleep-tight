@@ -43,13 +43,13 @@
 	<key>NSHealthShareUsageDescription</key>
 	<string>Sleep Tight can compare its estimated sleep phases with the sleep stages your other devices recorded in Apple Health. Read-only, on this iPhone.</string>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>Sleep Tight reaches a model provider you configure, including an Ollama server on your own network. Recordings are never uploaded.</string>
+	<string>Sleep Tight reaches a model provider and a speech service you configure, including a server on your own network. Audio leaves this iPhone only when you tap Transcribe on a clip.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Sleep Tight needs microphone access to detect snoring, talking, and breathing events while you sleep.</string>
 	<key>NSMotionUsageDescription</key>
 	<string>Sleep Tight uses motion sensors to track your sleep phases.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>
-	<string>Sleep Tight transcribes your own recordings on this iPhone so only text is sent to the model.</string>
+	<string>Automatic analysis transcribes recordings on this iPhone. When you tap Transcribe on a clip, that clip's audio goes to the speech address you configured in AI settings.</string>
 	<key>NSSupportsLiveActivities</key>
 	<true/>
 	<key>SleepTightHealthKitEnabled</key>

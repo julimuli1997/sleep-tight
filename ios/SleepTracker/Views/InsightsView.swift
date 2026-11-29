@@ -636,37 +636,42 @@ struct InsightsContent: View {
 
     /// The same player as History, inline: a pin tap plays, and transport stays within
     /// reach while the user keeps scrubbing the night.
+    @ViewBuilder
     private var clipPlayerCard: some View {
-        VStack(spacing: 6) {
-            HStack {
-                Spacer()
-                Button {
-                    playback.dismissPlayer()
-                } label: {
-                    Image(systemName: "xmark.circle.fill")
-                        .font(.system(size: 15))
-                        .foregroundStyle(.tertiary)
+        if let eventID = playback.selectedEventID, let session = selected {
+            VStack(spacing: 6) {
+                HStack {
+                    Spacer()
+                    Button {
+                        playback.dismissPlayer()
+                    } label: {
+                        Image(systemName: "xmark.circle.fill")
+                            .font(.system(size: 15))
+                            .foregroundStyle(.tertiary)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Close the player")
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Close the player")
+                ClipPlayerView(
+                    player: playback.player,
+                    timer: playback.timer,
+                    sessionID: session.id,
+                    eventID: eventID,
+                    title: playback.loadedTitle ?? "Clip",
+                    subtitle: playback.loadedSubtitle ?? ""
+                )
+                if let message = playback.errorMessage {
+                    Text(message)
+                        .font(.caption2)
+                        .foregroundStyle(Theme.ink(.coral, scheme))
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
             }
-            ClipPlayerView(
-                player: playback.player,
-                timer: playback.timer,
-                title: playback.loadedTitle ?? "Clip",
-                subtitle: playback.loadedSubtitle ?? ""
-            )
-            if let message = playback.errorMessage {
-                Text(message)
-                    .font(.caption2)
-                    .foregroundStyle(Theme.ink(.coral, scheme))
-                    .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(10)
+            .background {
+                RoundedRectangle(cornerRadius: Theme.tileRadius, style: .continuous)
+                    .fill(Theme.fieldFill(scheme))
             }
-        }
-        .padding(10)
-        .background {
-            RoundedRectangle(cornerRadius: Theme.tileRadius, style: .continuous)
-                .fill(Theme.fieldFill(scheme))
         }
     }
 

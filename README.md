@@ -5,9 +5,11 @@ sie auf dem Gerät misst und von einem Modell erklären lässt — auf Knopfdruc
 wenn du es einschaltest, einmal pro Morgen.
 
 **Es gibt keinen Server.** Aufnahme, Transkript, Akustik-Metriken und die Analyse
-liegen auf dem Telefon. Raus geht ausschließlich ein **Text-Payload**: manuell nur,
+liegen auf dem Telefon. Raus geht ein **Text-Payload**: manuell nur,
 wenn du den Knopf drückst; automatisch nur nach ausdrücklicher Bestätigung und dann
-nur Aggregate (Bewegung, Pegel, Zeiten). Kein Konto, kein Abo, kein Backend.
+nur Aggregate (Bewegung, Pegel, Zeiten). Dazu kommt ein zweiter, immer manueller Weg:
+**Transcribe** bei einem Clip schickt dessen Audio an die von dir konfigurierte
+Speech-Adresse. Kein Konto, kein Abo, kein Backend.
 
 ```
 ┌────────────────────────────────────────┐         HTTPS, ein POST        ┌──────────────────────┐
@@ -18,7 +20,7 @@ nur Aggregate (Bewegung, Pegel, Zeiten). Kein Konto, kein Abo, kein Backend.
 │  Payload-Builder (Whitelist)           │            dein Key, im Keychain
 │  History · Graph · Sounds              │
 └────────────────────────────────────────┘
-        Audio verlässt dieses Gerät nie
+        Audio verlässt dieses Gerät nur auf Tipp (Transcribe)
 ```
 
 Was den Aufbau von „Audio-Recorder mit KI" unterscheidet:
@@ -92,6 +94,10 @@ sonst, in keinem Log.
   derselbe Grund.
 * **What gets sent** darunter schaltet Feld für Feld ab, was überhaupt in den Payload darf:
   Transkripte, Event-Liste, Akustik, Bewegung, Zeiten (wahlweise als Offsets statt Uhrzeit).
+* **Speech to text** hat eine **eigene Adresse und einen eigenen Key** (Standard
+  `https://api.deepseek.com`, Pfad `/v1/tools/asr`). Der Key liegt im Keychain unter einem
+  anderen Account als der Modell-Key. Er wird nur benutzt, wenn du bei einem Clip
+  **Transcribe** antippst; der Modell-Provider bekommt nie Audio.
 
 ---
 
@@ -162,6 +168,13 @@ Scrubber, ±10 s, **0,5× / 1× / 1,5× / 2×**. Über das Mond-Symbol läuft ei
 linear klingt wie „25 s nichts, dann ein Sprung". Ein Anruf pausiert Countdown **und**
 Wiedergabe und setzt beides danach fort.
 
+Unter dem Player steht **Transcribe this clip**. Ein Tipp schätzt zuerst die Kosten
+(40-Sekunden-Teile, ca. `$0.001` pro Teil), ein zweiter sendet — nach einer einmaligen
+Bestätigung pro Nacht — das Audio an die Speech-Adresse aus *Settings → AI Model*.
+Das Transkript erscheint direkt unter dem Player und in der Event-Zeile; die nächste
+Analyse liest dasselbe Feld. Schließen des Players oder ein anderer Clip bricht den Lauf ab,
+und die temporären WAV-Dateien werden gelöscht.
+
 ---
 
 ## 6. Graph: die Nacht als Bild
@@ -213,7 +226,8 @@ ios/SleepTracker/
   Services/   AudioSessionController (einziger Besitzer der AVAudioSession),
               AudioEventDetector + NoiseFloorEstimator + EventEconomy,
               AudioClipStore + ClipLocator, AudioFeatures (vDSP),
-              SpeechTranscriber (Apple Speech, offline),
+              SpeechTranscriber (Apple Speech, offline, nur Analyse),
+              SpeechTranscriptionService (manuell pro Clip, eigener Endpoint),
               PayloadBuilder + AnalysisEngine + ProviderClient + AnalysisStore,
               LocalSettings + KeychainHelper + AppVersion,
               SoundLibrary + SoundPlayer, SleepTimerController,
@@ -235,8 +249,10 @@ docs/         local-first.md, sounds.md, insights.md, auto-start.md, versioning.
 
 * **Audio liegt eine Nacht.** Replay älterer Nächte braucht die Clips — die sind weg,
   Transkript und Metriken bleiben.
-* **Transkription braucht ein Offline-Modell** (Apple Speech, `de-DE`). Fehlt es, wird
-  übersprungen und gesagt — nie still über das Netz nachgeladen.
+* **Transkription braucht ein Offline-Modell** (Apple Speech, `de-DE`) für die Analyse.
+  Fehlt es, wird übersprungen und gesagt — nie still über das Netz nachgeladen.
+  **Transcribe** pro Clip ist der einzige Weg, der Audio überträgt: er geht an die
+  konfigurierte Speech-Adresse, nie an den Modell-Provider.
 * **Phasen sind geschätzt**, kein EEG: Tiefschlaf/REM nie über 60 % Confidence.
 * **Free-Apple-ID-Builds laufen nach 7 Tagen ab.**
 * **Kein Export.** Ein Neuinstallieren verliert die Nächte, sofern der Container nicht

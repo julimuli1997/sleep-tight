@@ -257,7 +257,7 @@ struct RecordingView: View {
                 Text("Tap the moon to start")
                     .font(.system(.headline, design: .rounded))
 
-                Text("It listens for snoring, talking and breathing — the audio never leaves this iPhone.")
+                Text("It listens for snoring, talking and breathing. Audio stays on this iPhone unless you tap Transcribe on a clip.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)

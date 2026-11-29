@@ -16,6 +16,12 @@ struct AISettingsView: View {
     @State private var hasStoredKey = LocalSettings.config().hasKey
     @State private var keyHint: String?
     @State private var removeKey = false
+    /// Manual speech endpoint. Its key is a different Keychain account from the chat
+    /// provider key and is never seeded from it.
+    @State private var speechBaseURL = LocalSettings.speechBaseURL()
+    @State private var speechKey = ""
+    @State private var hasStoredSpeechKey = LocalSettings.hasSpeechKey
+    @State private var speechKeyHint = LocalSettings.speechKeyHint()
     @State private var privacy = LocalSettings.policy()
     /// Opt-in, persisted outside the saved config so flipping it is immediate and never
     /// waits for "Save". Off until the user confirms the consent sheet.
@@ -128,6 +134,44 @@ struct AISettingsView: View {
                         // promised the key is "sent only to \(hostLabel)", and under the
                         // transport policy it is not sent there at all.
                         caption(keyFooter)
+                    }
+
+                    VStack(alignment: .leading, spacing: Space.s) {
+                        SectionLabel(text: "Speech to text")
+                        VStack(alignment: .leading, spacing: Space.m) {
+                            VStack(alignment: .leading, spacing: Space.xs) {
+                                Text("Address")
+                                    .font(TypeScale.caption.font)
+                                    .foregroundStyle(.secondary)
+                                field {
+                                    TextField("https://api.deepseek.com", text: $speechBaseURL)
+                                        .keyboardType(.URL)
+                                        .autocorrectionDisabled()
+                                        .textInputAutocapitalization(.never)
+                                }
+                            }
+                            if hasStoredSpeechKey {
+                                LabeledContent("Stored key", value: speechKeyHint ?? "••••")
+                                    .frame(minHeight: 44)
+                                field {
+                                    SecureField("Replace with a new key", text: $speechKey)
+                                        .textInputAutocapitalization(.never)
+                                        .autocorrectionDisabled()
+                                }
+                            } else {
+                                field {
+                                    SecureField("Speech API key", text: $speechKey)
+                                        .textInputAutocapitalization(.never)
+                                        .autocorrectionDisabled()
+                                }
+                            }
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .card(padding: Space.xl)
+                        // The one sentence that separates the two destinations. The
+                        // model provider never receives the clip; this address does,
+                        // and only on a tap.
+                        caption("Clips go to this address, and only when you tap Transcribe. Your model provider never receives audio.")
                     }
 
                     VStack(alignment: .leading, spacing: Space.s) {
@@ -571,6 +615,10 @@ struct AISettingsView: View {
         }
         hasStoredKey = config.hasKey
         keyHint = config.keyHint
+        speechBaseURL = LocalSettings.speechBaseURL()
+        hasStoredSpeechKey = LocalSettings.hasSpeechKey
+        speechKeyHint = LocalSettings.speechKeyHint()
+        speechKey = ""
         privacy = LocalSettings.policy()
         autoAnalyze = LocalSettings.autoAnalyze
         // Read-only: a cached list from earlier in this launch. Opening the screen never
@@ -644,6 +692,18 @@ struct AISettingsView: View {
                 return
             }
         }
+
+        LocalSettings.saveSpeechBaseURL(speechBaseURL)
+        if !speechKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            if let failure = KeychainHelper.describe(LocalSettings.saveSpeechKey(speechKey)) {
+                errorMessage = failure
+                return
+            }
+        }
+        speechBaseURL = LocalSettings.speechBaseURL()
+        hasStoredSpeechKey = LocalSettings.hasSpeechKey
+        speechKeyHint = LocalSettings.speechKeyHint()
+        speechKey = ""
 
         let updated = LocalSettings.config()
         hasStoredKey = updated.hasKey

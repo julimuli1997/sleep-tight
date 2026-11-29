@@ -511,6 +511,40 @@ final class SleepSessionManager: ObservableObject {
         }
     }
 
+    /// Writes one event's transcript into the stored night and persists it.
+    ///
+    /// The manual Transcribe action and the event row, the next analysis payload and a
+    /// later relaunch all read this one field. An empty transcript is stored as `nil`:
+    /// "no speech" is not the same as an empty quote. A failed write restores the old
+    /// value, so the screen never shows text the file does not have.
+    @discardableResult
+    func setTranscript(_ transcript: String?, for eventID: UUID, in sessionID: UUID) -> Bool {
+        let cleaned = transcript?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let value = (cleaned?.isEmpty ?? true) ? nil : cleaned
+
+        if let sessionIndex = savedSessions.firstIndex(where: { $0.id == sessionID }),
+           let eventIndex = savedSessions[sessionIndex].events.firstIndex(where: { $0.id == eventID }) {
+            guard savedSessions[sessionIndex].events[eventIndex].transcript != value else { return true }
+
+            let previous = savedSessions[sessionIndex].events[eventIndex].transcript
+            savedSessions[sessionIndex].events[eventIndex].transcript = value
+            guard saveSessions() else {
+                savedSessions[sessionIndex].events[eventIndex].transcript = previous
+                return false
+            }
+            return true
+        }
+
+        // A still-running night: the transcript joins the in-memory copy and is written
+        // with the night when it stops.
+        guard var live = currentSession, live.id == sessionID,
+              let eventIndex = live.events.firstIndex(where: { $0.id == eventID })
+        else { return false }
+        live.events[eventIndex].transcript = value
+        currentSession = live
+        return true
+    }
+
     /// Replaces a stored analysis that is older than the night's latest evidence.
     ///
     /// This is the graph row's "Analyze again" and the only path that deletes a stored
