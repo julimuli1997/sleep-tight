@@ -11,6 +11,14 @@ settings:
     SWIFT_VERSION: "5.0"
     TARGETED_DEVICE_FAMILY: "1"
     ENABLE_BITCODE: NO
+    # Xcode 27 recommended base settings. Build-time only: language standards,
+    # string-catalog preference, and generated asset symbols. They do not change
+    # runtime behavior. Sandboxing and the Swift concurrency upgrades are declined
+    # because they change build semantics; see the project notes.
+    GCC_C_LANGUAGE_STANDARD: gnu17
+    CLANG_CXX_LANGUAGE_STANDARD: "gnu++20"
+    LOCALIZATION_PREFERS_STRING_CATALOGS: YES
+    ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS: YES
     # Die Team-ID steht im OU des Zertifikats (nicht in der Klammer des CN).
     # In project.yml statt nur auf der xcodebuild-Kommandozeile, weil Xcode beim
     # Oeffnen sonst "Signing requires a development team" meldet.
