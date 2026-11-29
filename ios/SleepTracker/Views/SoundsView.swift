@@ -256,6 +256,7 @@ private struct SoundCard: View {
 
     @Environment(\.colorScheme) private var scheme
     @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         Button(action: action) {
@@ -305,7 +306,7 @@ private struct SoundCard: View {
                     )
             }
             .scaleEffect(isPlaying ? 0.985 : 1)
-            .animation(.spring(response: 0.25, dampingFraction: 0.8), value: isPlaying)
+            .animation(Motion.animation(.press, reduceMotion: reduceMotion), value: isPlaying)
         }
         .buttonStyle(.plain)
         .accessibilityLabel("\(sound.title), \(sound.category.label)")

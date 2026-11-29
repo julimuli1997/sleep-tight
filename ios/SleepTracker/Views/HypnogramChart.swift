@@ -218,11 +218,24 @@ Chart {
             // size steps up with it.
             .symbolSize(cluster.count > 1 ? 150 : 85)
             .foregroundStyle(cluster.count > 1 ? Theme.phase(.light) : eventColor(cluster.events[0].type))
-            .annotation(position: .top, spacing: 1) {
+            // The count badge widens the cluster and an endpoint can spill past the
+            // plot's padding, so resolve the overflow against the chart itself.
+            .annotation(
+                position: .top,
+                spacing: 1,
+                overflowResolution: .init(x: .fit(to: .chart), y: .fit(to: .chart))
+            ) {
                 if cluster.count > 1 {
                     Text("\(cluster.count)")
-                        .font(.system(size: 9, weight: .bold, design: .rounded))
+                        .font(.system(size: 11, weight: .bold, design: .rounded))
                         .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                        // Surface halo: neighbouring badges and the marks behind them
+                        // stay legible where counts sit close together.
+                        .padding(.horizontal, 3)
+                        .padding(.vertical, 1)
+                        .background(Capsule().fill(Theme.surface(scheme)))
                 }
             }
         }

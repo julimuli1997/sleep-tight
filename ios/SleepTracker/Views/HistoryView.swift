@@ -81,7 +81,7 @@ struct HistoryView: View {
                                     presence: sessionManager.presence(for: session.id)
                                 )
                             }
-                            .buttonStyle(.plain)
+                            .buttonStyle(PressScaleStyle())
                             .listRowBackground(Color.clear)
                             .listRowSeparator(.hidden)
                             .listRowInsets(EdgeInsets(top: 6, leading: 20, bottom: 6, trailing: 20))
@@ -242,8 +242,9 @@ struct SessionRowView: View {
                         }
                     }
                     // Aligned with the date, not with the icon: the card reads as one
-                    // column of facts under the night's name.
-                    .padding(.leading, 54)
+                    // column of facts under the night's name. Derived from the circle so
+                    // the column keeps its alignment once the circle scales up at AX sizes.
+                    .padding(.leading, statusCircleSize + 12)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             } else {
@@ -293,15 +294,21 @@ struct SessionRowView: View {
 
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.colorSchemeContrast) private var contrast
+    /// The row's status circle scales with the text beside it, so the row grows evenly
+    /// instead of wrapping around a fixed icon.
+    @ScaledMetric(relativeTo: .subheadline) private var statusCircleBase: CGFloat = 42
+
+    private var statusCircleSize: CGFloat { min(max(statusCircleBase, 42), 56) }
+    private var statusGlyphSize: CGFloat { (statusCircleSize * 17) / 42 }
 
     private var statusIcon: some View {
         let paint = PillResolver.paint(statusRole, .app(colorScheme, contrast: contrast))
         return ZStack {
             Circle()
                 .fill(paint.fill)
-                .frame(width: 42, height: 42)
+                .frame(width: statusCircleSize, height: statusCircleSize)
             Image(systemName: statusIconName)
-                .font(.system(size: 17, weight: .medium))
+                .font(.system(size: statusGlyphSize, weight: .medium))
                 .foregroundStyle(paint.ink)
         }
     }
@@ -353,6 +360,19 @@ struct SessionRowView: View {
     }
 }
 
+/// Press feedback for the night row: a 1 → 0.985 squeeze while the finger is down.
+/// The scale is the state change; the spring only smooths the two ends.
+struct PressScaleStyle: ButtonStyle {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed ? 0.985 : 1)
+            .animation(Motion.animation(.press, reduceMotion: reduceMotion),
+                       value: configuration.isPressed)
+    }
+}
+
 /// One finding as a card. The citations were filtered against the payload that was
 /// actually sent, and mapped to local event ids, so a chip can only ever point at a
 /// clip the model was shown — and only at one that exists on this phone.
@@ -381,6 +401,7 @@ struct FindingCard: View {
                 Spacer()
                 Text("\(Int((finding.confidence * 100).rounded()))%")
                     .font(.caption2)
+                    .monospacedDigit()
                     .foregroundStyle(.secondary)
             }
             Text(finding.detail).font(.callout).foregroundStyle(.secondary)
@@ -721,7 +742,7 @@ struct SessionDetailView: View {
                     .lineLimit(1)
                     .frame(maxWidth: 120, alignment: .trailing)
             } else {
-                Text("\(event.durationSeconds)s").font(.caption).foregroundStyle(.secondary)
+                Text("\(event.durationSeconds)s").font(.caption).monospacedDigit().foregroundStyle(.secondary)
             }
         }
         .opacity(playable ? 1 : 0.55)

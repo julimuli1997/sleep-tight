@@ -43,6 +43,11 @@ struct RecordingView: View {
     /// window's bottom edge, so it cannot drift into the bar at any text size.
     @Environment(\.barClearance) private var barClearance
     @State private var stripeMarch: CGFloat = 0
+    /// The live meter's readout is a 38 pt hero number, not a text style. It scales
+    /// through `.largeTitle` and is clamped so the meter card keeps its layout.
+    @ScaledMetric(relativeTo: .largeTitle) private var dbBaseSize: CGFloat = 38
+
+    private var dbFontSize: CGFloat { min(max(dbBaseSize, 38), 48) }
 
     var body: some View {
         ZStack {
@@ -156,9 +161,10 @@ struct RecordingView: View {
                                level: normalizeLevel(sessionManager.currentLevel)) {
                         toggleRecording()
                     }
-                    // Rises slightly as the cloud sinks away from it.
-                    .offset(y: isRecording ? -22 : 0)
-                    .animation(.spring(response: 0.95, dampingFraction: 0.8),
+                    // Rises slightly as the cloud sinks away from it. Reduce Motion keeps
+                    // it parked: the offset never travels, so there is no spring to run.
+                    .offset(y: reduceMotion ? 0 : (isRecording ? -22 : 0))
+                    .animation(reduceMotion ? nil : .spring(response: 0.95, dampingFraction: 0.8),
                                value: isRecording)
 
                     MoonClouds()
@@ -178,14 +184,20 @@ struct RecordingView: View {
 
             if isRecording {
                 meterCard
-                    .transition(.opacity.combined(with: .move(edge: .bottom)))
+                    // Reduce Motion: fade only; the card does not slide up from the edge.
+                    .transition(reduceMotion
+                                ? .opacity
+                                : .opacity.combined(with: .move(edge: .bottom)))
             }
         }
         .padding(.horizontal, 22)
         .padding(.top, 8)
         .padding(.bottom, 24)
         .frame(maxWidth: .infinity)
-        .animation(.spring(response: 0.4, dampingFraction: 0.85), value: isRecording)
+        .animation(reduceMotion
+                   ? .easeInOut(duration: 0.12)
+                   : .spring(response: 0.4, dampingFraction: 0.85),
+                   value: isRecording)
     }
 
     // MARK: - Why the moon did nothing
@@ -368,8 +380,10 @@ struct RecordingView: View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 Text(dbText(sessionManager.currentLevel))
-                    .font(.system(size: 38, weight: .semibold, design: .rounded).monospacedDigit())
+                    .font(.system(size: dbFontSize, weight: .semibold, design: .rounded).monospacedDigit())
                     .contentTransition(.numericText())
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
                 Text("dBFS")
                     .font(.caption)
                     .foregroundStyle(.secondary)
@@ -444,7 +458,7 @@ struct RecordingView: View {
                 .mask(alignment: .leading) {
                     Rectangle().frame(width: max(10, geo.size.width * normalized))
                 }
-                .animation(.linear(duration: 0.18), value: normalized)
+                .animation(reduceMotion ? nil : .linear(duration: 0.18), value: normalized)
             }
         }
         .frame(height: 10)

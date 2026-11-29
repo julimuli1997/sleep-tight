@@ -117,6 +117,7 @@ struct PayloadView: View {
     let payload: JSONValue
     var caption: String = "This is the exact JSON the backend puts on the wire. Fields that are absent were turned off."
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         ScrollView {
@@ -130,6 +131,10 @@ struct PayloadView: View {
                     .textSelection(.enabled)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(12)
+                    // A payload that changes in place fades; the block keeps its slot and
+                    // its leading alignment, so no line travels.
+                    .contentTransition(.opacity)
+                    .animation(Motion.animation(.swap, reduceMotion: reduceMotion), value: prettyJSON)
                     // The brand's field fill, not `secondarySystemBackground`: this view
                     // is pushed from a sheet that now sits on the gradient, and an opaque
                     // system grey was the last block of another palette on it.

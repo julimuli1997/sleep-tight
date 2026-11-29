@@ -238,6 +238,7 @@ struct PrimaryButtonStyle: ButtonStyle {
     @Environment(\.isEnabled) private var isEnabled
     @Environment(\.colorScheme) private var scheme
     @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     func makeBody(configuration: Configuration) -> some View {
         // One resolver call for both halves. The label is 17 pt semibold = P2, which is why
@@ -263,7 +264,7 @@ struct PrimaryButtonStyle: ButtonStyle {
             .shadow(color: isEnabled ? Theme.indigo.opacity(configuration.isPressed ? 0.18 : 0.32) : .clear,
                     radius: configuration.isPressed ? 8 : 18, y: configuration.isPressed ? 4 : 9)
             .scaleEffect(configuration.isPressed ? 0.985 : 1)
-            .animation(.spring(response: 0.28, dampingFraction: 0.72), value: configuration.isPressed)
+            .animation(Motion.animation(.press, reduceMotion: reduceMotion), value: configuration.isPressed)
     }
 }
 
@@ -271,6 +272,7 @@ struct PrimaryButtonStyle: ButtonStyle {
 struct SoftButtonStyle: ButtonStyle {
     @Environment(\.colorScheme) private var scheme
     @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     func makeBody(configuration: Configuration) -> some View {
         // 5.19:1 at rest, unchanged. The pressed state scales rather than deepening the
@@ -288,8 +290,8 @@ struct SoftButtonStyle: ButtonStyle {
                     Capsule().strokeBorder(border, lineWidth: paint.borderWidth)
                 }
             }
-            .scaleEffect(configuration.isPressed ? 0.97 : 1)
-            .animation(.spring(response: 0.25, dampingFraction: 0.75), value: configuration.isPressed)
+            .scaleEffect(configuration.isPressed ? 0.985 : 1)
+            .animation(Motion.animation(.press, reduceMotion: reduceMotion), value: configuration.isPressed)
     }
 }
 
@@ -360,6 +362,7 @@ struct MoonButton: View {
 
     @State private var breathe = false
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var fill: AnyShapeStyle {
         isRecording ? AnyShapeStyle(Theme.listening) : AnyShapeStyle(Theme.moon(scheme))
@@ -376,14 +379,18 @@ struct MoonButton: View {
                     .fill(RadialGradient(colors: [halo.opacity(0.38), halo.opacity(0.12), halo.opacity(0)],
                                          center: .center, startRadius: 8, endRadius: 168))
                     .frame(width: 336, height: 336)
-                    .scaleEffect(breathe ? 1.05 : 0.97)
+                    // Reduce Motion never changes the resting look: it only stops the
+                    // repeat, parking at the loop's midpoint (1.01) instead of a frame.
+                    .scaleEffect(reduceMotion && isRecording ? 1.01 : (breathe ? 1.05 : 0.97))
                     .opacity(isRecording ? 1.0 : 0.85)
 
                 Image(systemName: "moon.fill")
                     .font(.system(size: 172))
                     .foregroundStyle(fill)
                     .shadow(color: halo.opacity(0.45), radius: 28, y: 8)
-                    .scaleEffect(1 + 0.045 * level)
+                    // Data-driven: Reduce Motion freezes the answer at scale 1 instead of
+                    // moving continuously at the metering rate.
+                    .scaleEffect(1 + 0.045 * (reduceMotion ? 0 : level))
                     .offset(x: -4, y: -2)
 
                 // December 24th: a sprig dangles from the horn thread and all.
@@ -401,17 +408,44 @@ struct MoonButton: View {
         .buttonStyle(PressableMoonStyle())
         .accessibilityLabel(isRecording ? "Stop recording" : "Start recording")
         .accessibilityHint(isRecording ? "Stops this sleep session" : "Starts listening for the night")
-        .onAppear {
-            withAnimation(.easeInOut(duration: 3.4).repeatForever(autoreverses: true)) { breathe = true }
+        .onAppear { syncBreath() }
+        .onChange(of: isRecording) { _, _ in syncBreath() }
+        .onChange(of: reduceMotion) { _, _ in syncBreath() }
+        .onDisappear {
+            // The loop is state-driven: parking the flag cancels the repeat instead of
+            // leaving an offscreen animation running for the whole session.
+            var transaction = Transaction()
+            transaction.disablesAnimations = true
+            _ = withTransaction(transaction) { breathe = false }
+        }
+    }
+
+    /// The breath runs only while recording, and only when Reduce Motion is off.
+    ///
+    /// Called from appear and from both setting changes, so the loop starts, stops and
+    /// restarts with the state instead of running for the screen's whole lifetime.
+    private func syncBreath() {
+        if isRecording && !reduceMotion {
+            withAnimation(.easeInOut(duration: 3.4).repeatForever(autoreverses: true)) {
+                breathe = true
+            }
+        } else {
+            // A disabled transaction parks the flag immediately, which is what stops
+            // the repeat instead of letting it finish on its own time.
+            var transaction = Transaction()
+            transaction.disablesAnimations = true
+            _ = withTransaction(transaction) { breathe = false }
         }
     }
 }
 
 private struct PressableMoonStyle: ButtonStyle {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .scaleEffect(configuration.isPressed ? 0.95 : 1)
-            .animation(.spring(response: 0.35, dampingFraction: 0.6), value: configuration.isPressed)
+            .animation(Motion.animation(.press, reduceMotion: reduceMotion), value: configuration.isPressed)
     }
 }
 
@@ -441,6 +475,7 @@ struct NightWindowButton: View {
     let action: () -> Void
 
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         Button(action: action) {
@@ -452,10 +487,19 @@ struct NightWindowButton: View {
                     .strokeBorder(isArmed ? Theme.gold.opacity(0.85) : Theme.hairline(scheme),
                                   lineWidth: 1)
 
-                Image(systemName: isArmed ? "star.fill" : "star")
-                    .font(.system(size: 13.5, weight: .semibold))
-                    .foregroundStyle(isArmed ? Theme.onGold : Theme.goldInk)
-                    .symbolEffect(.bounce, value: isArmed)
+                // The bounce is a symbol effect, so it does not pass through the
+                // `.animation(…)` modifier below and would ignore Reduce Motion. Render the
+                // plain glyph in that branch; the star/fill swap still carries the armed state.
+                if reduceMotion {
+                    Image(systemName: isArmed ? "star.fill" : "star")
+                        .font(.system(size: 13.5, weight: .semibold))
+                        .foregroundStyle(isArmed ? Theme.onGold : Theme.goldInk)
+                } else {
+                    Image(systemName: isArmed ? "star.fill" : "star")
+                        .font(.system(size: 13.5, weight: .semibold))
+                        .foregroundStyle(isArmed ? Theme.onGold : Theme.goldInk)
+                        .symbolEffect(.bounce, value: isArmed)
+                }
             }
             .frame(width: 34, height: 34)
             .shadow(color: isArmed ? Theme.gold.opacity(0.45) : Theme.shadow(scheme),
@@ -468,7 +512,7 @@ struct NightWindowButton: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .animation(.spring(response: 0.35, dampingFraction: 0.68), value: isArmed)
+        .animation(Motion.animation(.emphasize, reduceMotion: reduceMotion), value: isArmed)
         .accessibilityLabel(isArmed ? "Night window, armed" : "Night window")
         .accessibilityHint("Choose when recording starts tonight")
     }
@@ -501,8 +545,9 @@ private let pillTabs: [AppTab] = [.sleep, .history, .sounds, .settings]
 /// The bottom inset used to be the literal `64`, and the bar is 54 pt at rest plus 8 pt
 /// of its own padding — so every scrolling screen ended 14 pt short of clearing it, which
 /// is exactly the clipped line in the AX5/xS screenshots. A literal is the wrong shape for
-/// this: the moment the bar's labels stop being hard-coded 9.5 pt, the bar grows and the
-/// number is wrong again, silently, at the one size nobody screenshots.
+/// this: the labels are 11 pt inside a fixed 44 pt slot frame, so the bar does not grow
+/// with type today, but any later change to that frame or its padding would invalidate a
+/// literal again, silently, at the one size nobody screenshots.
 struct MoonPillBarHeightKey: PreferenceKey {
     static var defaultValue: CGFloat = 0
     static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
@@ -543,6 +588,7 @@ struct MoonPillBar: View {
     @State private var keyboardVisible = false
     @Environment(\.colorScheme) private var scheme
     @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         ZStack(alignment: .topTrailing) {
@@ -550,17 +596,27 @@ struct MoonPillBar: View {
 
             if isArmed {
                 armedBadge
-                    .transition(.scale.combined(with: .opacity))
+                    .transition(.opacity)
             }
         }
         // Same disappearance the system bar has: a focused text field wins.
         .ignoresSafeArea(.keyboard, edges: .bottom)
-        .offset(y: keyboardVisible ? 120 : 0)
+        // Reduce Motion: the bar only fades, it does not travel the 120 pt.
+        .offset(y: reduceMotion ? 0 : (keyboardVisible ? 120 : 0))
         .opacity(keyboardVisible ? 0 : 1)
-        .animation(.spring(response: 0.35, dampingFraction: 0.85), value: keyboardVisible)
-        .animation(.spring(response: 0.4, dampingFraction: 0.75), value: isArmed)
+        // A faded bar must not stay in the touch or VoiceOver trees, especially in the
+        // Reduce Motion branch where it never leaves its slot. The hidden flag comes after
+        // `.accessibilityElement` so it lands on the container, not on a child.
+        .allowsHitTesting(reduceMotion ? !keyboardVisible : true)
+        .animation(reduceMotion
+                   ? Motion.animation(.swap, reduceMotion: true)
+                   : .spring(response: 0.35, dampingFraction: 0.85),
+                   value: keyboardVisible)
+        // The armed badge is the one thing that enters and leaves this bar, so it is
+        // the reveal band: opacity only, 0.22 s, and a 0.12 s fade under Reduce Motion.
+        .animation(Motion.animation(.reveal, reduceMotion: reduceMotion), value: isArmed)
         // InsightsRouter also sets the selection; every change slides, however it comes.
-        .animation(.spring(response: 0.38, dampingFraction: 0.8), value: selection)
+        .animation(Motion.animation(.emphasize, reduceMotion: reduceMotion), value: selection)
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
             keyboardVisible = true
         }
@@ -568,6 +624,7 @@ struct MoonPillBar: View {
             keyboardVisible = false
         }
         .accessibilityElement(children: .contain)
+        .accessibilityHidden(reduceMotion && keyboardVisible)
     }
 
     /// The bar is chrome, not a pill: it keeps its material and has no state to encode. Its
@@ -603,23 +660,26 @@ struct MoonPillBar: View {
     private func slot(_ tab: AppTab) -> some View {
         let isActive = selection == tab
         // The selected slot is the same filled brand block the chart's zoom uses: the
-        // gradient's violet stop is 3.50:1 under this 9.5 pt label and a gradient cannot
-        // answer a target, so the slot paints the role's solid indigo end (cream 5.75:1,
+        // gradient's violet stop is 3.50:1 under this 11 pt label, short of the 4.5:1 body
+        // target, and a gradient cannot answer one, so the slot paints the role's solid
+        // indigo end (cream 5.75:1,
         // and the resolver's own glass fallback under Increase Contrast).
         let active = PillResolver.paint(.control(.zoomActive), .app(scheme, contrast: contrast))
         // The idle slice: measured material, solved ink (4.60:1 on both appearances, 7.10
         // under Increase Contrast). The shipped tint was 3.76:1 by day and 4.31:1 by night.
         let idle = BarSurface.idleInk(scheme, contrast: contrast)
         return Button {
-            withAnimation(.spring(response: 0.38, dampingFraction: 0.8)) { selection = tab }
+            withAnimation(Motion.animation(.emphasize, reduceMotion: reduceMotion)) { selection = tab }
         } label: {
             VStack(spacing: 3) {
                 Image(systemName: tab.pillIcon(active: isActive))
                     .font(.system(size: 17, weight: .medium))
-                    .contentTransition(.symbolEffect(.replace))
+                    .contentTransition(reduceMotion ? .identity : .symbolEffect(.replace))
                 Text(tab.pillTitle)
-                    .font(.system(size: 9.5, weight: .semibold, design: .rounded))
+                    .font(.system(size: 11, weight: .semibold, design: .rounded))
                     .tracking(0.3)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.85)
             }
             .frame(maxWidth: .infinity)
             .frame(height: 44)

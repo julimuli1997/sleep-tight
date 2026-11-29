@@ -1,4 +1,3 @@
-import Charts
 import SwiftUI
 
 /// One night, one chart, and every number labelled as an estimate.
@@ -69,6 +68,9 @@ struct InsightsContent: View {
     /// chrome (the plot is one `accessibilityElement`, see `HypnogramChart`), so they keep
     /// a fixed size while the copy that is read aloud does not.
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    /// Motion here only crossfades the night that is already on screen. Reduce Motion
+    /// keeps the same state change and drops the transition.
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     // MARK: - Nights
 
@@ -115,6 +117,10 @@ struct InsightsContent: View {
                         nightSwitcher
                         if let chart {
                             chartCard(chart)
+                            // No whole-card crossfade: a fading card that leaves the stack
+                            // at t=0 collapses the layout under the fade. The night change
+                            // is carried by the numbers inside the fixed tiles (see
+                            // `statTile`), which cannot move the stack.
                             summaryCard(chart)
                             findingsCard(chart)
                             diagnosticsCard(chart)
@@ -535,6 +541,7 @@ struct InsightsContent: View {
                             .foregroundStyle(Theme.phase(segment.phase))
                         Text("\(Int((segment.confidence * 100).rounded()))% confident")
                             .font(.caption2)
+                            .monospacedDigit()
                             .foregroundStyle(.secondary)
                     }
                     .accessibilityElement(children: .combine)
@@ -649,6 +656,7 @@ struct InsightsContent: View {
         let percent = Int((data.summary.averageConfidence * 100).rounded())
         return Text("\(percent)% confident")
             .font(.caption2)
+            .monospacedDigit()
             .foregroundStyle(.secondary)
             .accessibilityLabel(Text("Stage estimate: \(percent) percent confident."))
     }
@@ -765,15 +773,24 @@ struct InsightsContent: View {
     }
 
     private func statTile(_ phase: SleepPhase, _ summary: SleepStageSummary) -> some View {
-        VStack(alignment: .leading, spacing: 3) {
+        // The rendered string is the animation value: it changes on a night switch *and*
+        // on a same-night reload, where the session id does not. Its identity is stable
+        // (no `.id`), so the content transition can actually run.
+        let percent = summary.coveredSeconds > 0
+            ? "\(Int((summary.fraction(phase) * 100).rounded()))%"
+            : "—"
+        return VStack(alignment: .leading, spacing: 3) {
             Text(phase.title)
                 .font(.caption2)
                 .foregroundStyle(.secondary)
-            Text(summary.coveredSeconds > 0
-                 ? "\(Int((summary.fraction(phase) * 100).rounded()))%"
-                 : "—")
+            Text(percent)
                 .font(.system(.title3, design: .rounded).weight(.semibold))
+                .monospacedDigit()
                 .foregroundStyle(Theme.phase(phase))
+                // Reduce Motion gets a plain crossfade, never a digit roll.
+                .contentTransition(reduceMotion ? .opacity : .numericText())
+                .animation(Motion.animation(.swap, reduceMotion: reduceMotion),
+                           value: percent)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(9)
@@ -853,6 +870,7 @@ struct InsightsContent: View {
                             Spacer()
                             Text("\(Int((finding.confidence * 100).rounded()))%")
                                 .font(.caption2)
+                                .monospacedDigit()
                                 .foregroundStyle(.secondary)
                         }
                         if let locals = finding.localEventIDs, !locals.isEmpty {
@@ -969,6 +987,8 @@ struct InsightsContent: View {
               let session = nights.first(where: { $0.id == sessionID }) ?? sessionManager.currentSession
         else { return }
 
+        // Data state only: no transaction here. The switcher's date and chevrons must
+        // land, not animate, and the crossfade lives on the tile text (see `statTile`).
         selectedSessionID = session.id
         isLoading = true
         // After the guard on purpose: an id that resolves to nothing must leave the

@@ -13,6 +13,12 @@ struct ClipPlayerView: View {
 
     @State private var isScrubbing = false
     @State private var scrubPosition: Double = 0
+    /// The countdown ring and its label grow together: the label's point size is
+    /// derived from `ringDiameter`, so a larger ring always carries larger digits.
+    /// The ring itself is clamped so the header still fits the sheet width.
+    @ScaledMetric(relativeTo: .caption) private var ringBaseDiameter: CGFloat = 52
+
+    private var ringDiameter: CGFloat { min(max(ringBaseDiameter, 52), 72) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -46,10 +52,13 @@ struct ClipPlayerView: View {
                 .stroke(Color.accentColor, style: StrokeStyle(lineWidth: 4, lineCap: .round))
                 .rotationEffect(.degrees(-90))
             Text(timer.format(timer.remaining))
-                .font(.system(size: 11, weight: .semibold).monospacedDigit())
+                // Capped at 15 pt so "120:00" still fits one line inside the 72 pt ring.
+                .font(.system(size: min(ringDiameter * 0.21, 15), weight: .semibold).monospacedDigit())
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
                 .foregroundStyle(timer.isFading ? Theme.coralText : .primary)
         }
-        .frame(width: 52, height: 52)
+        .frame(width: ringDiameter, height: ringDiameter)
         .accessibilityLabel("Sleep timer, \(timer.format(timer.remaining)) remaining")
     }
 
