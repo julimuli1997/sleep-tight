@@ -17,6 +17,9 @@ struct AISettingsView: View {
     @State private var keyHint: String?
     @State private var removeKey = false
     @State private var privacy = LocalSettings.policy()
+    /// Opt-in, persisted outside the saved config so flipping it is immediate and never
+    /// waits for "Save". Off until the user taps it.
+    @State private var autoAnalyze = LocalSettings.autoAnalyze
 
     @State private var isLoading = true
     @State private var isSaving = false
@@ -104,6 +107,25 @@ struct AISettingsView: View {
                         // promised the key is "sent only to \(hostLabel)", and under the
                         // transport policy it is not sent there at all.
                         caption(keyFooter)
+                    }
+
+                    VStack(alignment: .leading, spacing: Space.s) {
+                        SectionLabel(text: "Automatic analysis")
+                        Toggle("Analyze each night automatically", isOn: $autoAnalyze)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .frame(minHeight: 44)
+                            .contentShape(Rectangle())
+                            .card(padding: Space.xl)
+                            .disabled(!hasStoredKey)
+                            .onChange(of: autoAnalyze) { _, isOn in
+                                LocalSettings.setAutoAnalyze(isOn)
+                            }
+                        // The switch is only meaningful with a key, so it is not offered
+                        // without one — and the caption says why, rather than leaving a
+                        // dead control.
+                        caption(hasStoredKey
+                                ? "Sends the night's movement and sound summary to your provider without a tap each morning. When off, analysis starts only when you ask. Default off; nothing leaves this iPhone until then."
+                                : "Add a key first.")
                     }
 
                     VStack(alignment: .leading, spacing: Space.s) {
@@ -369,6 +391,7 @@ struct AISettingsView: View {
         hasStoredKey = config.hasKey
         keyHint = config.keyHint
         privacy = LocalSettings.policy()
+        autoAnalyze = LocalSettings.autoAnalyze
     }
 
     /// Switching providers restores whatever that provider already has stored,

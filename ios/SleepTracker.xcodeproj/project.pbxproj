@@ -24,6 +24,7 @@
 		174E469AA6FD57A22E697FAA /* LocalSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = 518BB3F194F92B81C84D9689 /* LocalSettings.swift */; };
 		1A38A3F1C06E96E15246EE14 /* SleepRecordingActivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = C21FDE5B7C047DEAB23FE9B4 /* SleepRecordingActivity.swift */; };
 		1B1CEAE95FEFEC67A6D0BF19 /* AISettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF2E9C7D5A4A54698BB6D6A6 /* AISettingsView.swift */; };
+		D3A1B2C4E5F60718293A4C01 /* AnalysisStatusRow.swift in Sources */ = {isa = PBXBuildFile; fileRef = D3A1B2C4E5F60718293A4C02 /* AnalysisStatusRow.swift */; };
 		1BA90737923FBD75B301B68C /* InsightsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BA948C1E06733B6BA59CE785 /* InsightsView.swift */; };
 		1CE71467DBEEF13F0A97EC58 /* AudioClipStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 25FBE736681AC8BAFF25B66E /* AudioClipStore.swift */; };
 		1E7ED0BBCB223F96A9FBD5BA /* AppearanceScope.swift in Sources */ = {isa = PBXBuildFile; fileRef = A609BCBC54C24D97CC7C4B7D /* AppearanceScope.swift */; };
@@ -138,6 +139,7 @@
 		0A6E49FA9A4114CCACEA2F12 /* AppearanceProbe.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppearanceProbe.swift; sourceTree = "<group>"; };
 		0AE7FDF5BFC441C23D0FACA1 /* SleepTimeWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SleepTimeWidget.swift; sourceTree = "<group>"; };
 		0EEA54993D961B7C39D29CC6 /* AppVersion.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppVersion.swift; sourceTree = "<group>"; };
+		D3A1B2C4E5F60718293A4C02 /* AnalysisStatusRow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AnalysisStatusRow.swift; sourceTree = "<group>"; };
 		1082F3C77BF1C9CF01963E0D /* WidgetPublish.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WidgetPublish.swift; sourceTree = "<group>"; };
 		109873FCAD3D151AD364D2DD /* SleepSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SleepSession.swift; sourceTree = "<group>"; };
 		142AFA1ACC003CC57E51FCA2 /* RecordingView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecordingView.swift; sourceTree = "<group>"; };
@@ -325,6 +327,7 @@
 			isa = PBXGroup;
 			children = (
 				AF2E9C7D5A4A54698BB6D6A6 /* AISettingsView.swift */,
+				D3A1B2C4E5F60718293A4C02 /* AnalysisStatusRow.swift */,
 				A609BCBC54C24D97CC7C4B7D /* AppearanceScope.swift */,
 				6ACA0B41C9DFEA58B4A66D39 /* ClipPlayerView.swift */,
 				F3F8401191FA365EA9DCC98E /* ContentView.swift */,
@@ -495,6 +498,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				1B1CEAE95FEFEC67A6D0BF19 /* AISettingsView.swift in Sources */,
+				D3A1B2C4E5F60718293A4C01 /* AnalysisStatusRow.swift in Sources */,
 				166EC1185F2E45BC11C7F11D /* AlarmController.swift in Sources */,
 				B833BC1B25A8F03A0A324067 /* AnalysisEngine.swift in Sources */,
 				AA959C923BEFEAEAB9B24E77 /* AnalysisOneShot.swift in Sources */,

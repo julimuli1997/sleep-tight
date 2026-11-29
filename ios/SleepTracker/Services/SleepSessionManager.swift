@@ -63,6 +63,21 @@ final class SleepSessionManager: ObservableObject {
     /// The night an analysis is running for, so any screen can show progress instead
     /// of offering the same button twice. Nil when nothing is running.
     @Published private(set) var analyzingSessionID: UUID?
+
+    /// Which real checkpoint the run has reached, so the graph can say what is
+    /// actually happening instead of spinning a percentage. `.sending` from the moment
+    /// the run starts; `.reading` once the enriched night is written and the provider
+    /// call begins; nil again when the analysis is stored (or the run fails).
+    enum AnalysisStage: Equatable {
+        case sending
+        case reading
+    }
+
+    @Published private(set) var analysisStage: AnalysisStage?
+
+    /// Nights this process has already started an automatic run for, so one save cannot
+    /// queue a second run on the next `@Published` redraw.
+    private var autoAnalysisStarted: Set<UUID> = []
     @Published var errorMessage: String?
     /// Why the alarm is not scheduled, when that is the case. Deliberately separate
     /// from `errorMessage`: a missing alarm does not invalidate the night, the hard
@@ -469,9 +484,16 @@ final class SleepSessionManager: ObservableObject {
             throw ProviderClient.ProviderError.missingKey
         }
         // The single visible progress slot. The per-night guard is `AnalysisOneShot`;
-        // this only tells the card which night to put a spinner on.
+        // this only tells the graph which night is running and which checkpoint it has
+        // reached. Both are cleared on every exit path.
         analyzingSessionID = session.id
-        defer { if analyzingSessionID == session.id { analyzingSessionID = nil } }
+        analysisStage = .sending
+        defer {
+            if analyzingSessionID == session.id {
+                analyzingSessionID = nil
+                analysisStage = nil
+            }
+        }
 
         let enriched = await AnalysisEngine.enrich(
             session: session,
@@ -482,6 +504,9 @@ final class SleepSessionManager: ObservableObject {
             savedSessions[index] = enriched
             saveSessions()
         }
+        // The enriched night is on disk: the payload is complete, so everything after
+        // this point is the provider reading it.
+        analysisStage = .reading
 
         let (analysis, prepared) = try await AnalysisEngine.run(
             session: enriched,
@@ -534,6 +559,27 @@ final class SleepSessionManager: ObservableObject {
     /// The stored analysis for a night, if any.
     func storedAnalysis(for session: SleepSession) -> StoredAnalysis? {
         AnalysisStore.load(for: session.id)
+    }
+
+    /// Automatic analysis, only when the user turned it on and a key exists.
+    ///
+    /// Called where the save actually completes (inside `stopSession`'s persistence
+    /// task), not from a view, so leaving the Sleep tab does not cancel it. Four
+    /// guards: the setting, a key, the night has not been analysed, and this process
+    /// has not already started a run for it. `AnalysisOneShot` still holds the durable
+    /// per-night rule underneath, so the two cannot spend the quota twice.
+    private func autoAnalyzeIfEnabled(_ session: SleepSession) {
+        guard LocalSettings.autoAnalyze, LocalSettings.config().hasKey else { return }
+        guard !isRecording, analyzingSessionID == nil else { return }
+        guard presence(for: session.id) != .analyzed else { return }
+        guard !autoAnalysisStarted.contains(session.id) else { return }
+        autoAnalysisStarted.insert(session.id)
+        log.notice("auto-analysis enabled — starting for \(session.id.uuidString.prefix(8), privacy: .public)")
+        Task { [weak self] in
+            // A failure is not a UI event here: the graph's own row offers the retry,
+            // and an unattended morning must not pop anything.
+            _ = try? await self?.analyzeSession(session)
+        }
     }
 
     /// The one permission state the UI has to know before a tap: `denied` means
@@ -637,6 +683,10 @@ final class SleepSessionManager: ObservableObject {
             }
             if currentSession?.id == stoppedID { currentSession = enriched }
             saveSessions()
+            // The night is saved and enriched: the one point an automatic run may start.
+            // Guarded on the setting, the key and this night, and skipped while another
+            // recording is live (`isRecording`).
+            autoAnalyzeIfEnabled(enriched)
         }
     }
 

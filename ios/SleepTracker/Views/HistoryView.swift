@@ -17,6 +17,9 @@ struct HistoryView: View {
     }
 
     @State private var mode: Mode
+    /// True once the user picked a segment themselves. From then on the tab keeps their
+    /// choice: the graph-on-open default is applied only while they have not chosen.
+    @State private var userChoseMode = false
     /// The batch's own outcome. `sessionManager.storageError` cannot carry it: the next
     /// successful save clears that, and the failure would go silent.
     @State private var deleteNotice: String?
@@ -36,6 +39,18 @@ struct HistoryView: View {
         // row tap reaches. Nothing is captured or claimed without one of them.
         let wantsGraph = UserDefaults.standard.string(forKey: "ui.history") == "graph"
         _mode = State(initialValue: wantsGraph ? .graph : .nights)
+    }
+
+    /// The picker's selection, with the one side effect the default needs: a deliberate
+    /// tap is the moment the user overrules the tab's own choice of opening view.
+    private var modeBinding: Binding<Mode> {
+        Binding(
+            get: { mode },
+            set: { chosen in
+                userChoseMode = true
+                mode = chosen
+            }
+        )
     }
 
     /// `-ui.history session`: open the newest night's detail on appear. The push is
@@ -129,7 +144,7 @@ struct HistoryView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .principal) {
-                    Picker("View", selection: $mode) {
+                    Picker("View", selection: modeBinding) {
                         ForEach(Mode.allCases, id: \.self) { mode in
                             Text(mode.rawValue).tag(mode)
                         }
@@ -151,6 +166,15 @@ struct HistoryView: View {
                 }
             }
             .onAppear {
+                // The tab opens on the graph once there is a night to look at, and on
+                // the list while there is none. The launch argument wins, and a choice
+                // the user already made is never overruled.
+                if !userChoseMode,
+                   UserDefaults.standard.string(forKey: "ui.history") == nil,
+                   !sessionManager.savedSessions.isEmpty,
+                   mode == .nights {
+                    mode = .graph
+                }
                 // See `opensNewestNight`: the sessions are already in memory by the time
                 // this view appears, they are read in the manager's init.
                 if opensNewestNight, openNightID == nil {

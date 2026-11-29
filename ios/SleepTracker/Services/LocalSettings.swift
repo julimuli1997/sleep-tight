@@ -10,6 +10,9 @@ enum LocalSettings {
     /// re-typing either. The server kept this as a `provider_settings` row; there is
     /// no row now, only this dictionary.
     private static let savedKey = "provider.saved"
+    /// Opt-in automatic analysis. Absent means off: `UserDefaults.bool` returns
+    /// `false`, so an install that never touched the switch sends nothing on its own.
+    private static let autoAnalyzeKey = "analysis.auto"
 
     /// Defaults are the provider this project actually ran against, so a fresh
     /// install works as soon as the key is pasted. Nothing is hidden: the sheet shows
@@ -95,6 +98,16 @@ enum LocalSettings {
             return errSecSuccess
         }
         return KeychainHelper.saveProviderKey(trimmed)
+    }
+
+    /// Whether a saved night is analysed without a tap. Off by default, and off for
+    /// every install that never touched the switch.
+    static var autoAnalyze: Bool {
+        UserDefaults.standard.bool(forKey: autoAnalyzeKey)
+    }
+
+    static func setAutoAnalyze(_ isOn: Bool) {
+        UserDefaults.standard.set(isOn, forKey: autoAnalyzeKey)
     }
 
     /// Sharing switches. Defaults match the retired server's policy: everything on,

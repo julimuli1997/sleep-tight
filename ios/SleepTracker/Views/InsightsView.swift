@@ -31,6 +31,11 @@ struct InsightsContent: View {
 
     @State private var selfReport: NightSelfReport?
     @State private var stored: StoredAnalysis?
+    /// The night `stored` belongs to. `stored` is set in `load`, which runs before the
+    /// chart lands, so the row must not pair it with a chart from the previous night.
+    @State private var storedSessionID: UUID?
+    /// The graph's own way into AI settings: the no-key row leads here.
+    @State private var showsAISettings = false
     @State private var showsExplainer = false
     /// An event jump requested before its night's chart was ready.
     @State private var pendingEventID: UUID?
@@ -117,6 +122,10 @@ struct InsightsContent: View {
                         nightSwitcher
                         if let chart {
                             chartCard(chart)
+                            // The analysis line sits directly under the chart it belongs
+                            // to. It is its own sibling, so the chart keeps its height,
+                            // its identity and the night switcher above it.
+                            analysisStatusRow(chart)
                             // No whole-card crossfade: a fading card that leaves the stack
                             // at t=0 collapses the layout under the fade. The night change
                             // is carried by the numbers inside the fixed tiles (see
@@ -185,9 +194,41 @@ struct InsightsContent: View {
         }
         .onChange(of: router.request) { _, _ in applyRouterFocus() }
         .onChange(of: sessionManager.analyzingSessionID) { _, running in
-        if running == nil, let id = selected?.id { stored = AnalysisStore.load(for: id) }
+        if running == nil, let id = selected?.id {
+            stored = AnalysisStore.load(for: id)
+            storedSessionID = id
+        }
         }
         .onDisappear { playback.handleDisappear() }
+        // The no-key row asks for the screen that fixes it, without leaving the chart.
+        .sheet(isPresented: $showsAISettings) {
+            NavigationStack {
+                AISettingsView()
+            }
+        }
+    }
+
+    // MARK: - Analysis row
+
+    /// The night's analysis, in one line, under the chart. The lookup is by the chart's
+    /// own session id so a switch cannot pair the old chart with the new night's file.
+    @ViewBuilder
+    private func analysisStatusRow(_ data: NightChartData) -> some View {
+        if let session = nights.first(where: { $0.id == data.sessionID }) {
+            AnalysisStatusRow(
+                session: session,
+                stored: storedSessionID == session.id ? stored : nil,
+                presence: sessionManager.presence(for: session.id),
+                onFinished: {
+                    stored = AnalysisStore.load(for: session.id)
+                    storedSessionID = session.id
+                },
+                onOpenSettings: { showsAISettings = true }
+            )
+            // Fresh state per night: a failure on one night must not follow the switcher
+            // to the next, and each night gets its own reveal.
+            .id(session.id)
+        }
     }
 
     // MARK: - Empty / loading
@@ -997,6 +1038,7 @@ struct InsightsContent: View {
         loadError = nil
         selfReport = MorningNoteStore.note(for: session.id)
         stored = AnalysisStore.load(for: session.id)
+        storedSessionID = session.id
         healthSegments = []
         healthMessage = nil
         highlightedEventID = nil
