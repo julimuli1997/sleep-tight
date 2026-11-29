@@ -63,9 +63,16 @@ a clip you measured yourself, and it is deliberately not part of `scripts/check.
   citations filtered against what was sent, one retry with the validator's complaint
   fed back as data, raw reply capped at 4 kB for audit. Transcription sits behind a
   `Transcriber` protocol; WhisperKit is the chosen implementation and lands next.
-* `KeychainHelper` stores the provider key (`AfterFirstUnlock`); `project.yml` has
-  `NSSpeechRecognitionUsageDescription`, and `NSAllowsArbitraryLoads` is gone — the
-  only outbound call left is HTTPS (local networking stays for a LAN Ollama).
+* `KeychainHelper` stores **two** secrets under separate accounts: the model provider
+  key and the manual speech key (`AfterFirstUnlock` each, never migrated into one
+  another). `project.yml` has `NSSpeechRecognitionUsageDescription`, and
+  `NSAllowsArbitraryLoads` is gone — the only outbound calls left are HTTPS (local
+  networking stays for a LAN Ollama). There are two destinations: the provider address
+  for analysis, and the speech address for one tapped clip.
+* `Documents/SleepSessions/sessions.json` holds each event's transcript, so it is
+  third-party speech: excluded from iCloud/iTunes backup and written with
+  `completeFileProtectionUntilFirstUserAuthentication`, like the analysis files. An
+  install upgrading from a build without either attribute gets both on the next read.
 
 ## Verified on the device (7 Nov 2026)
 
@@ -142,9 +149,14 @@ The byte/age budget in `AudioClipStore` remains as a backstop for the current ni
 * No idempotency problem: nothing is retried against a server, because nothing is
   sent. `client_id`/`unique(user_id, client_id)` exist only in the archive.
 * Reinstalling the app loses the nights unless the container is restored; an export
-  (share sheet, zip of `sessions.json` + clips) is the natural next safeguard.
-* The provider key now lives on the device. It is the one secret the app holds, so
-  it belongs in the Keychain and nowhere else — not in UserDefaults, not in logs.
+  (share sheet, zip of `sessions.json` + clips) is the natural next safeguard. The
+  night list is now outside the backup on purpose — it carries transcripts — so the
+  export matters more, not less.
+* **Two** secrets live on the device, in two Keychain accounts: the model provider key
+  and the speech key. Both belong in the Keychain and nowhere else — not in
+  UserDefaults, not in logs, never merged into one item.
+* `sessions.json` is not the only local file with speech in it: `Analysis/<uuid>.json`
+  keeps the payload snapshot, and both are backup-excluded and protected at rest.
 * There is no `.env` and no environment variable to set. The app reads none, the
   scripts read none, and the backend's `.env.example` (secrets, database URL, CORS,
   Whisper and analysis-worker tuning) was deleted with the service; those values live

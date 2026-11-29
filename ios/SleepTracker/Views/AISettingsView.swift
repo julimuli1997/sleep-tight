@@ -22,6 +22,9 @@ struct AISettingsView: View {
     @State private var speechKey = ""
     @State private var hasStoredSpeechKey = LocalSettings.hasSpeechKey
     @State private var speechKeyHint = LocalSettings.speechKeyHint()
+    /// Mirrors the provider key's "Remove stored key": without a way out, a stored
+    /// speech key could only be replaced, never taken off the device.
+    @State private var removeSpeechKey = false
     @State private var privacy = LocalSettings.policy()
     /// Opt-in, persisted outside the saved config so flipping it is immediate and never
     /// waits for "Save". Off until the user confirms the consent sheet.
@@ -158,6 +161,9 @@ struct AISettingsView: View {
                                         .textInputAutocapitalization(.never)
                                         .autocorrectionDisabled()
                                 }
+                                Toggle("Remove stored speech key", isOn: $removeSpeechKey)
+                                    .frame(minHeight: 44)
+                                    .contentShape(Rectangle())
                             } else {
                                 field {
                                     SecureField("Speech API key", text: $speechKey)
@@ -168,10 +174,10 @@ struct AISettingsView: View {
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .card(padding: Space.xl)
-                        // The one sentence that separates the two destinations. The
-                        // model provider never receives the clip; this address does,
-                        // and only on a tap.
-                        caption("Clips go to this address, and only when you tap Transcribe. Your model provider never receives audio.")
+                        // The one sentence that separates the two destinations, plus the
+                        // price the estimate is derived from — labelled here, next to the
+                        // field it belongs to, instead of buried in the player.
+                        caption("Clips go to this address, and only when you tap Transcribe. Your model provider never receives audio. Cost estimates use this app's list price, \(SpeechTranscriptionService.priceLabel); your provider may bill differently.")
                     }
 
                     VStack(alignment: .leading, spacing: Space.s) {
@@ -619,6 +625,7 @@ struct AISettingsView: View {
         hasStoredSpeechKey = LocalSettings.hasSpeechKey
         speechKeyHint = LocalSettings.speechKeyHint()
         speechKey = ""
+        removeSpeechKey = false
         privacy = LocalSettings.policy()
         autoAnalyze = LocalSettings.autoAnalyze
         // Read-only: a cached list from earlier in this launch. Opening the screen never
@@ -694,7 +701,14 @@ struct AISettingsView: View {
         }
 
         LocalSettings.saveSpeechBaseURL(speechBaseURL)
-        if !speechKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+        if removeSpeechKey, hasStoredSpeechKey {
+            // An empty value deletes the item; `hasSpeechKey` and the Transcribe button
+            // follow from the notification `saveSpeechKey` posts.
+            if let failure = KeychainHelper.describe(LocalSettings.saveSpeechKey("")) {
+                errorMessage = failure
+                return
+            }
+        } else if !speechKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             if let failure = KeychainHelper.describe(LocalSettings.saveSpeechKey(speechKey)) {
                 errorMessage = failure
                 return
@@ -704,6 +718,7 @@ struct AISettingsView: View {
         hasStoredSpeechKey = LocalSettings.hasSpeechKey
         speechKeyHint = LocalSettings.speechKeyHint()
         speechKey = ""
+        removeSpeechKey = false
 
         let updated = LocalSettings.config()
         hasStoredKey = updated.hasKey

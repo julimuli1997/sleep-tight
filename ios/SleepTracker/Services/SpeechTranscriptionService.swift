@@ -17,9 +17,14 @@ import Foundation
 final class SpeechTranscriptionService: @unchecked Sendable {
     static let shared = SpeechTranscriptionService()
 
-    /// List price, in US dollars, for one audio hour.
+    /// List price, in US dollars, for one audio hour. Rendered by `priceLabel`, so the
+    /// settings screen and the estimate row can never quote different numbers.
     static let pricePerAudioHour = 0.116
-    /// Part length. A 40-second part is about $0.001 and well inside the 120-second limit.
+    /// "$0.116 per audio hour" — the one place the price is spelled out for the UI.
+    static var priceLabel: String {
+        String(format: "$%.3f per audio hour", pricePerAudioHour)
+    }
+    /// Part length. A 40-second part is well inside the 120-second limit.
     static let partSeconds: Double = 40
     /// The endpoint's stated maximum for one part.
     static let maximumPartBytes = 8 * 1024 * 1024
@@ -28,27 +33,57 @@ final class SpeechTranscriptionService: @unchecked Sendable {
 
     static let sampleRate: Double = 16_000
     static let bytesPerFrame = 2
-    static let bytesPerPart = 16_000 * 2 * 40
-    private static let wavHeaderBytes = 44
 
-    /// What the estimate row needs. The cost is based on whole parts, because that is
-    /// what the endpoint bills and what this run will upload.
+    /// How many whole parts a clip of this length makes.
+    static func partCount(forSeconds seconds: Double) -> Int {
+        let valid = seconds.isFinite && seconds > 0 ? seconds : partSeconds
+        return max(1, Int(ceil(valid / partSeconds)))
+    }
+
+    /// The estimate for a known duration — the single source of the number.
+    ///
+    /// The cost is billed per whole part; the sentence names the clip's *own* length, so
+    /// a 6-second clip never claims to be 40 seconds long. Both the row and the harness
+    /// call this, which is what stops a hardcoded "$0.001 for 40 seconds" coming back.
+    static func estimate(durationSeconds: Double) -> Estimate {
+        let duration = durationSeconds.isFinite && durationSeconds > 0
+            ? durationSeconds
+            : partSeconds
+        let parts = partCount(forSeconds: duration)
+        let billed = Double(parts) * partSeconds
+        return Estimate(
+            durationSeconds: duration,
+            parts: parts,
+            billedSeconds: billed,
+            costUSD: billed / 3_600 * pricePerAudioHour
+        )
+    }
+
+    /// What the estimate row needs.
     struct Estimate: Equatable, Sendable {
         let durationSeconds: Double
         let parts: Int
         let billedSeconds: Double
         let costUSD: Double
 
-        /// "About $0.001 for 40 seconds." for one part, "3 parts, about $0.004."
-        /// otherwise. Caption metadata only — the transcript itself carries no cost.
+        /// "About $0.0013 for 6 seconds." / "About $0.0052 for 121 seconds in 4 parts."
+        /// Caption metadata only — the transcript itself carries no cost.
         var summary: String {
-            if parts == 1 { return "About $0.001 for 40 seconds." }
-            return "\(parts) parts, about \(Self.dollars(costUSD))."
+            let seconds = max(1, Int(durationSeconds.rounded()))
+            let length = seconds == 1 ? "1 second" : "\(seconds) seconds"
+            let partsText = parts == 1 ? "" : " in \(parts) parts"
+            return "About \(Self.dollars(costUSD)) for \(length)\(partsText)."
         }
 
+        /// Rounded **up**, so the estimate never promises less than the list price at the
+        /// precision it prints: four decimals below a cent, two above.
         private static func dollars(_ value: Double) -> String {
-            if value < 0.01 { return String(format: "$%.3f", value) }
-            return String(format: "$%.2f", value)
+            if value < 0.01 {
+                let tenThousandths = (value * 10_000).rounded(.up)
+                return String(format: "$%.4f", tenThousandths / 10_000)
+            }
+            let cents = (value * 100).rounded(.up)
+            return String(format: "$%.2f", cents / 100)
         }
     }
 
@@ -75,6 +110,11 @@ final class SpeechTranscriptionService: @unchecked Sendable {
         case unexpectedStatus(Int)
         /// 2xx, but not `{ "text": "…", "duration_ms": n }`.
         case malformedResponse
+        /// A 3xx, or a redirect the session refused. Following it would resend this
+        /// clip's audio and the key to an origin the policy never judged.
+        case redirected
+        /// The reply crossed the size cap and was cut while arriving. Nothing was parsed.
+        case replyTooLarge
         case cancelled
 
         var errorDescription: String? {
@@ -101,6 +141,10 @@ final class SpeechTranscriptionService: @unchecked Sendable {
                 return "The speech service answered \(status). Nothing was changed."
             case .malformedResponse:
                 return "The speech service's answer could not be read."
+            case .redirected:
+                return "The speech address redirected somewhere else, so nothing was sent. Use the final address."
+            case .replyTooLarge:
+                return "The speech service's answer was larger than this app holds and was discarded."
             case .cancelled:
                 return "Stopped. Nothing else was sent."
             }
@@ -116,12 +160,15 @@ final class SpeechTranscriptionService: @unchecked Sendable {
 
     // MARK: - Endpoint
 
-    /// `{base}/v1/tools/asr`, tolerating a base the user already ended in `/v1`.
+    /// `{base}/v1/tools/asr`, tolerating a base the user already ended in `/v1` — or the
+    /// full path copied from the service's docs.
     static func endpoint(for baseURL: String) -> URL? {
         var base = baseURL.trimmingCharacters(in: .whitespacesAndNewlines)
         while base.hasSuffix("/") { base.removeLast() }
         guard !base.isEmpty else { return nil }
-        let suffix = base.lowercased().hasSuffix("/v1") ? "/tools/asr" : "/v1/tools/asr"
+        let lowered = base.lowercased()
+        if lowered.hasSuffix("/v1/tools/asr") { return URL(string: base) }
+        let suffix = lowered.hasSuffix("/v1") ? "/tools/asr" : "/v1/tools/asr"
         return URL(string: base + suffix)
     }
 
@@ -133,15 +180,7 @@ final class SpeechTranscriptionService: @unchecked Sendable {
         let asset = AVURLAsset(url: clipURL)
         let loaded = try? await asset.load(.duration)
         let raw = loaded.map { CMTimeGetSeconds($0) } ?? 0
-        let duration = raw.isFinite && raw > 0 ? raw : Self.partSeconds
-        let parts = max(1, Int(ceil(duration / Self.partSeconds)))
-        let billed = Double(parts) * Self.partSeconds
-        return Estimate(
-            durationSeconds: duration,
-            parts: parts,
-            billedSeconds: billed,
-            costUSD: billed / 3600 * Self.pricePerAudioHour
-        )
+        return Self.estimate(durationSeconds: raw)
     }
 
     // MARK: - Run
@@ -174,6 +213,7 @@ final class SpeechTranscriptionService: @unchecked Sendable {
         guard !prepared.parts.isEmpty else { throw SpeechTranscriptionError.noAudio }
 
         var texts: [String] = []
+        var remaining = PayloadBuilder.maximumTotalTranscriptChars
         var durationMs = 0
         for (index, partURL) in prepared.parts.enumerated() {
             try Task.checkCancellation()
@@ -185,8 +225,18 @@ final class SpeechTranscriptionService: @unchecked Sendable {
                 endpoint: endpoint,
                 key: key
             )
-            let cleaned = part.text.trimmingCharacters(in: .whitespacesAndNewlines)
-            if !cleaned.isEmpty { texts.append(cleaned) }
+            // Sanitised here, before it is joined, returned and stored — not only on
+            // egress. The transcript is untrusted text that outlives the run in
+            // `sessions.json`, so the control/bidi stripping and both budgets apply to
+            // what this service hands back, not just to what a payload later quotes.
+            let cleaned = PayloadBuilder.sanitize(
+                part.text,
+                limit: min(PayloadBuilder.maximumTranscriptChars, max(0, remaining))
+            )
+            if !cleaned.isEmpty {
+                texts.append(cleaned)
+                remaining = max(0, remaining - cleaned.count)
+            }
             durationMs += part.durationMs ?? 0
         }
 
@@ -194,8 +244,10 @@ final class SpeechTranscriptionService: @unchecked Sendable {
         // caller also checks, but keeping the guard here makes "cancelled writes
         // nothing" a property of the service as well.
         try Task.checkCancellation()
+        // The join adds a space per boundary; the total budget is the cap either way.
+        let joined = texts.joined(separator: " ")
         return Result(
-            text: texts.joined(separator: " "),
+            text: String(joined.prefix(PayloadBuilder.maximumTotalTranscriptChars)),
             durationMs: durationMs > 0 ? durationMs : nil,
             partCount: prepared.parts.count
         )
@@ -272,6 +324,7 @@ final class SpeechTranscriptionService: @unchecked Sendable {
         var urls: [URL] = []
         var payload = Data()
         var partNumber = 0
+        var planner = SpeechPartPlanner()
 
         func flushPart() throws {
             partNumber += 1
@@ -287,50 +340,73 @@ final class SpeechTranscriptionService: @unchecked Sendable {
             payload.removeAll(keepingCapacity: true)
         }
 
-        while reader.status == .reading, let sample = output.copyNextSampleBuffer() {
-            defer { CMSampleBufferInvalidate(sample) }
+        while true {
             if Task.isCancelled {
                 reader.cancelReading()
                 throw CancellationError()
             }
-            guard let block = CMSampleBufferGetDataBuffer(sample) else { continue }
-            let length = CMBlockBufferGetDataLength(block)
-            guard length > 0 else { continue }
+            switch reader.status {
+            case .reading:
+                // `copyNextSampleBuffer` returning nil while the reader is *still
+                // reading* means the decode stopped without saying why. Treating that as
+                // the end of the clip uploads half the audio and calls the short result
+                // complete; it is unreadable audio, not a finished clip.
+                guard let sample = output.copyNextSampleBuffer() else {
+                    reader.cancelReading()
+                    throw SpeechTranscriptionError.audioUnreadable
+                }
+                defer { CMSampleBufferInvalidate(sample) }
+                guard let block = CMSampleBufferGetDataBuffer(sample) else { continue }
+                let length = CMBlockBufferGetDataLength(block)
+                guard length > 0 else { continue }
 
-            var chunk = Data(count: length)
-            let copied: OSStatus = chunk.withUnsafeMutableBytes { raw in
-                guard let base = raw.baseAddress else { return OSStatus(-1) }
-                return CMBlockBufferCopyDataBytes(
-                    block,
-                    atOffset: 0,
-                    dataLength: length,
-                    destination: base
-                )
-            }
-            guard copied == noErr else { throw SpeechTranscriptionError.audioUnreadable }
+                var chunk = Data(count: length)
+                let copied: OSStatus = chunk.withUnsafeMutableBytes { raw in
+                    guard let base = raw.baseAddress else { return OSStatus(-1) }
+                    return CMBlockBufferCopyDataBytes(
+                        block,
+                        atOffset: 0,
+                        dataLength: length,
+                        destination: base
+                    )
+                }
+                guard copied == noErr else { throw SpeechTranscriptionError.audioUnreadable }
 
-            var offset = 0
-            while offset < chunk.count {
-                let room = Self.bytesPerPart - payload.count
-                let take = min(room, chunk.count - offset)
-                payload.append(contentsOf: chunk[(offset)..<(offset + take)])
-                offset += take
-                if payload.count >= Self.bytesPerPart { try flushPart() }
+                var offset = 0
+                while offset < chunk.count {
+                    let take = min(planner.room, chunk.count - offset)
+                    payload.append(contentsOf: chunk[(offset)..<(offset + take)])
+                    offset += take
+                    if planner.take(take) { try flushPart() }
+                }
+
+            case .completed:
+                if !payload.isEmpty { try flushPart() }
+                return urls
+
+            case .failed, .unknown:
+                // `.unknown` is not reached after a successful `startReading()`, but it
+                // carries no audio either way: nothing is reported as complete.
+                throw SpeechTranscriptionError.audioUnreadable
+
+            case .cancelled:
+                // The check above is the only place this service cancels the reader, so
+                // a `.cancelled` status here was caused by something else: the audio is
+                // incomplete and must not be reported as a finished transcript.
+                throw SpeechTranscriptionError.audioUnreadable
+
+            @unknown default:
+                throw SpeechTranscriptionError.audioUnreadable
             }
         }
-
-        if Task.isCancelled {
-            reader.cancelReading()
-            throw CancellationError()
-        }
-        if reader.status == .failed { throw SpeechTranscriptionError.audioUnreadable }
-        if !payload.isEmpty { try flushPart() }
-        return urls
     }
 
     /// Canonical 44-byte PCM WAVE header. Every part gets its own so each upload is a
     /// complete file the endpoint can decode without seeing the others.
-    private static func wavHeader(payloadByteCount: Int) -> Data {
+    ///
+    /// Internal rather than private: `scripts/verify-speech.swift` asserts every offset
+    /// and the size fields, because a header that is one byte off decodes as silence.
+    static func wavHeader(payloadByteCount: Int) -> Data {
         var header = Data()
         header.append(contentsOf: Array("RIFF".utf8))
         appendLittleEndian(UInt32(36 + payloadByteCount), to: &header)
@@ -357,6 +433,24 @@ final class SpeechTranscriptionService: @unchecked Sendable {
         try? FileManager.default.removeItem(at: directory)
     }
 
+    /// Deletes leftover `speech-*` directories from a launch that was killed mid-run.
+    ///
+    /// The service removes its own directory on success, throw and cancel; only a
+    /// process kill leaves one behind. `tmp` would purge it eventually, but the
+    /// converted parts are a night's speech, so they are swept at launch instead of
+    /// being left to the system's discretion.
+    static func sweepTemporaryDirectories() {
+        let fileManager = FileManager.default
+        guard let entries = try? fileManager.contentsOfDirectory(
+            at: fileManager.temporaryDirectory,
+            includingPropertiesForKeys: [.isDirectoryKey],
+            options: [.skipsHiddenFiles]
+        ) else { return }
+        for entry in entries where entry.lastPathComponent.hasPrefix("speech-") {
+            try? fileManager.removeItem(at: entry)
+        }
+    }
+
     // MARK: - Upload
 
     private struct ASRReply: Decodable {
@@ -372,6 +466,45 @@ final class SpeechTranscriptionService: @unchecked Sendable {
     private struct UploadReply {
         let text: String
         let durationMs: Int?
+    }
+
+    /// Watches one reply while it arrives: refuses every redirect and cuts the body at
+    /// `ProviderClient.maximumReplyBytes`.
+    ///
+    /// Refusing is the whole point. A 3xx would make `URLSession` re-send the same
+    /// multipart body — this clip's audio — and the same `Authorization` header to an
+    /// origin `TransportPolicy` never judged and the consent line never named; with
+    /// `NSAllowsLocalNetworking` a redirect into the LAN would even be cleartext.
+    /// Returning `nil` stops the hop and hands the 3xx back as the task's response,
+    /// which `upload` treats as a refusal. Refusing same-host redirects too: scheme,
+    /// host and port equality is not something this code can prove from a `URLRequest`.
+    private final class ReplyGuard: NSObject, URLSessionDataDelegate, @unchecked Sendable {
+        let limit: Int
+        private(set) var exceeded = false
+        private(set) var redirected = false
+        private var received = 0
+
+        init(limit: Int) {
+            self.limit = limit
+        }
+
+        func urlSession(
+            _ session: URLSession,
+            task: URLSessionTask,
+            willPerformHTTPRedirection response: HTTPURLResponse,
+            newRequest request: URLRequest,
+            completionHandler: @escaping (URLRequest?) -> Void
+        ) {
+            redirected = true
+            completionHandler(nil)
+        }
+
+        func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
+            received += data.count
+            guard received > limit, !exceeded else { return }
+            exceeded = true
+            dataTask.cancel()
+        }
     }
 
     private func upload(
@@ -417,9 +550,14 @@ final class SpeechTranscriptionService: @unchecked Sendable {
 
         let data: Data
         let response: URLResponse
+        // One cap for the reply. An ASR answer is a few kB, so the provider's 2 MB limit
+        // is generous; the point is that a hostile endpoint cannot allocate without bound.
+        let replyGuard = ReplyGuard(limit: ProviderClient.maximumReplyBytes)
         do {
-            (data, response) = try await session.data(for: request)
+            (data, response) = try await session.data(for: request, delegate: replyGuard)
         } catch {
+            if replyGuard.exceeded { throw SpeechTranscriptionError.replyTooLarge }
+            if replyGuard.redirected { throw SpeechTranscriptionError.redirected }
             if Task.isCancelled { throw SpeechTranscriptionError.cancelled }
             throw SpeechTranscriptionError.network
         }
@@ -427,10 +565,18 @@ final class SpeechTranscriptionService: @unchecked Sendable {
         guard let http = response as? HTTPURLResponse else {
             throw SpeechTranscriptionError.network
         }
+        // Belt and braces: a session that handed the redirect back instead of throwing
+        // still reports it, so a 3xx can never reach the decoder as if it were a reply.
+        if replyGuard.redirected { throw SpeechTranscriptionError.redirected }
+        if replyGuard.exceeded || data.count > ProviderClient.maximumReplyBytes {
+            throw SpeechTranscriptionError.replyTooLarge
+        }
 
         switch http.statusCode {
         case 200..<300:
             break
+        case 300..<400:
+            throw SpeechTranscriptionError.redirected
         case 401:
             throw SpeechTranscriptionError.unauthorized
         case 413:
@@ -451,20 +597,55 @@ final class SpeechTranscriptionService: @unchecked Sendable {
     }
 }
 
-/// Whether this launch already asked to send this night's audio to a given host.
+/// How a 16 kHz mono PCM stream becomes parts. Pure arithmetic on purpose:
+/// `scripts/verify-speech.swift` drives it without an `AVAsset`, and `writeParts` uses
+/// the same numbers, so the part count in the estimate and the bytes actually uploaded
+/// cannot drift apart.
+struct SpeechPartPlanner {
+    static let bytesPerPart = Int(SpeechTranscriptionService.sampleRate)
+        * SpeechTranscriptionService.bytesPerFrame
+        * Int(SpeechTranscriptionService.partSeconds)
+
+    private(set) var buffered = 0
+    private(set) var completedParts = 0
+
+    /// Free space in the current part.
+    var room: Int { Self.bytesPerPart - buffered }
+
+    /// Buffers up to `count` bytes, never more than one part. Returns true when that
+    /// filled a part, which the caller must flush.
+    mutating func take(_ count: Int) -> Bool {
+        buffered += min(count, room)
+        guard buffered >= Self.bytesPerPart else { return false }
+        completedParts += 1
+        buffered = 0
+        return true
+    }
+
+    /// The part count and the final part's payload size for a total byte count — the
+    /// property a "complete" transcript depends on.
+    static func split(totalBytes: Int) -> (parts: Int, lastPartBytes: Int) {
+        guard totalBytes > 0 else { return (0, 0) }
+        let parts = (totalBytes + bytesPerPart - 1) / bytesPerPart
+        return (parts, totalBytes - (parts - 1) * bytesPerPart)
+    }
+}
+
+/// Whether this launch already asked to send this night's audio to a given endpoint.
 ///
-/// Consent is per night and per host: later clips of the same night do not ask again,
-/// while a changed speech address asks once more. It is memory only; a new launch asks
-/// again because that is when the destination may have changed.
+/// Consent is per night and per endpoint identity (`host:port`, so two services on one
+/// host are two destinations): later clips of the same night do not ask again, while a
+/// changed speech address asks once more. It is memory only; a new launch asks again
+/// because that is when the destination may have changed.
 @MainActor
 enum SpeechTranscriptionConsent {
     private static var consented: [UUID: String] = [:]
 
-    static func hasConsented(sessionID: UUID, host: String) -> Bool {
-        consented[sessionID] == host
+    static func hasConsented(sessionID: UUID, hostIdentity: String) -> Bool {
+        consented[sessionID] == hostIdentity
     }
 
-    static func record(sessionID: UUID, host: String) {
-        consented[sessionID] = host
+    static func record(sessionID: UUID, hostIdentity: String) {
+        consented[sessionID] = hostIdentity
     }
 }

@@ -62,6 +62,10 @@ struct AnalysisStatusRow: View {
     private var newestEvidence: Date {
         var newest = session.events.map(\.occurredAt).max() ?? session.startedAt
         if let ended = session.endedAt { newest = max(newest, ended) }
+        // A transcript written after the analysis read the night makes it out of date
+        // too: the stored summary described a night whose transcript has since changed,
+        // and the payload the next run would send is different.
+        if let changed = session.transcriptChangedAt { newest = max(newest, changed) }
         return newest
     }
 
@@ -116,7 +120,7 @@ struct AnalysisStatusRow: View {
             // Neutral on purpose: an unattended run never shows the provider's own text.
             return "Automatic analysis failed. Night saved."
         case .stale:
-            return "New events since this analysis."
+            return "This night changed since this analysis."
         }
     }
 

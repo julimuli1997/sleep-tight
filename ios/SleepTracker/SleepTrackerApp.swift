@@ -9,6 +9,9 @@ struct SleepTrackerApp: App {
         // Move a provider key written by an older build out of the keychain group the
         // widget can read. Idempotent, app-only, and before any settings read below.
         KeychainHelper.migrateProviderKeysIfNeeded()
+        // A killed transcription run leaves its converted parts in `tmp`. They are a
+        // night's speech, so they are removed at launch instead of waiting for iOS.
+        SpeechTranscriptionService.sweepTemporaryDirectories()
         // Diagnostic only: `-alarm.probe YES` schedules a real alarm and writes the
         // outcome to Documents/alarm-probe.log. Does nothing without the flag.
         AlarmController.shared.runProbeIfRequested()

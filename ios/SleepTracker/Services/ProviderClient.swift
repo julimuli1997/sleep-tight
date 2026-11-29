@@ -602,7 +602,10 @@ final class ProviderClient {
 
     /// `host:port` (or just the host when the URL names no port). The model list belongs
     /// to the endpoint, and two services on one host differ by port.
-    private static func hostIdentity(_ url: URL) -> String {
+    ///
+    /// Internal on purpose: the speech endpoint's per-night consent uses the same
+    /// identity, so "same host, other port" is not treated as the same destination.
+    static func hostIdentity(_ url: URL) -> String {
         let host = url.host?.lowercased() ?? ""
         guard let port = url.port else { return host }
         return "\(host):\(port)"

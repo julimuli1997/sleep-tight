@@ -527,9 +527,14 @@ final class SleepSessionManager: ObservableObject {
             guard savedSessions[sessionIndex].events[eventIndex].transcript != value else { return true }
 
             let previous = savedSessions[sessionIndex].events[eventIndex].transcript
+            let previousChanged = savedSessions[sessionIndex].transcriptChangedAt
             savedSessions[sessionIndex].events[eventIndex].transcript = value
+            // The analysis describes the night as it was read. A transcript written now
+            // makes that description out of date, so the graph row offers "Analyze again".
+            savedSessions[sessionIndex].transcriptChangedAt = Date()
             guard saveSessions() else {
                 savedSessions[sessionIndex].events[eventIndex].transcript = previous
+                savedSessions[sessionIndex].transcriptChangedAt = previousChanged
                 return false
             }
             return true
@@ -541,6 +546,7 @@ final class SleepSessionManager: ObservableObject {
               let eventIndex = live.events.firstIndex(where: { $0.id == eventID })
         else { return false }
         live.events[eventIndex].transcript = value
+        live.transcriptChangedAt = Date()
         currentSession = live
         return true
     }
@@ -623,7 +629,10 @@ final class SleepSessionManager: ObservableObject {
             transcriber: transcriber
         )
         if let index = savedSessions.firstIndex(where: { $0.id == enriched.id }) {
-            savedSessions[index] = enriched
+            // Never replace the row with the pre-enrichment snapshot: the run only fills
+            // what was missing, so a transcript the user paid for (or metrics written
+            // since the snapshot) would be erased by it.
+            savedSessions[index] = savedSessions[index].merged(with: enriched)
             saveSessions()
         }
         // The enriched night is on disk: the payload is complete, so everything after
@@ -931,7 +940,15 @@ final class SleepSessionManager: ObservableObject {
     }
 
     private func loadSavedSessions() {
-        let fileURL = storageDir.appendingPathComponent("sessions.json")
+        // `storageDir` creates `Documents/SleepSessions/` when it is missing, so the
+        // hardening below has something to apply to on a fresh install.
+        let directory = storageDir
+        // Before anything is read. `sessions.json` holds third-party transcripts now, and
+        // an install that upgraded from a build without a protection class or a backup
+        // exclusion must get both on the file that is already there — not only on the
+        // next save.
+        AppPaths.hardenSessions(in: directory)
+        let fileURL = directory.appendingPathComponent("sessions.json")
         guard FileManager.default.fileExists(atPath: fileURL.path) else {
             // A fresh install: nothing to load, and writing an empty list is correct.
             sessionsLoaded = true
@@ -978,7 +995,17 @@ final class SleepSessionManager: ObservableObject {
             let data = try encoder.encode(savedSessions)
             // Atomic: a crash mid-write would otherwise leave truncated JSON, and
             // the next launch would silently drop every saved session.
-            try data.write(to: fileURL, options: .atomic)
+            //
+            // `completeUntilFirstUserAuthentication` matches `AnalysisStore`: the file
+            // holds third-party transcripts, so it is encrypted at rest and still
+            // readable after the first unlock of the session (the morning save).
+            try data.write(
+                to: fileURL,
+                options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication]
+            )
+            // The directory instruction covers new files; the explicit attribute keeps
+            // an upgraded file excluded even if the directory's was lost.
+            AppPaths.hardenSessions(in: storageDir)
             storageError = nil
             return true
         } catch {

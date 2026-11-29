@@ -15,6 +15,10 @@ struct ClipPlayerView: View {
     let eventID: UUID
     let title: String
     let subtitle: String
+    /// False once the host has dismissed the player. Only then — and on an `eventID`
+    /// change — is an in-flight transcription cancelled. Scrolling the row out of view
+    /// must not cancel a run the user already paid for.
+    var isPlayerVisible: Bool = true
 
     @State private var isScrubbing = false
     @State private var scrubPosition: Double = 0
@@ -31,6 +35,11 @@ struct ClipPlayerView: View {
     @State private var lastPartCount: Int?
     @State private var showsConsent = false
     @State private var showsSpeechSettings = false
+    /// Read on appear and when the speech settings change, never from `body`:
+    /// `LocalSettings.hasSpeechKey` decrypts a Keychain item, and this view redraws with
+    /// the scrubber during playback. Starts false so the initializer does not read it
+    /// either; `onAppear` fills it before the control can be used.
+    @State private var hasSpeechKey = false
 
     private var ringDiameter: CGFloat { min(max(ringBaseDiameter, 52), 72) }
 
@@ -43,11 +52,7 @@ struct ClipPlayerView: View {
             transcribeStatus
         }
         .padding(.vertical, 4)
-        .onDisappear {
-            // Closing the player cancels the run: the service's `defer` deletes every
-            // converted part, and a cancelled run writes no transcript.
-            stopTranscription(markCancelled: false)
-        }
+        .onAppear { hasSpeechKey = LocalSettings.hasSpeechKey }
         .onChange(of: eventID) { _, _ in
             // A different clip owns the status now. The old run is cancelled even if
             // its last reply is already on the way; nothing from it may be stored.
@@ -55,6 +60,26 @@ struct ClipPlayerView: View {
             transcription = .idle
             estimate = nil
             lastPartCount = nil
+        }
+        // Dismissing the player is the user ending the work; a run that is still going
+        // stops here. `isPlayerVisible` never changes on a scroll, only on dismissal.
+        .onChange(of: isPlayerVisible) { _, visible in
+            guard !visible else { return }
+            stopTranscription(markCancelled: false)
+            transcription = .idle
+            estimate = nil
+        }
+        // A removed key must disable Transcribe without waiting for a redraw or a
+        // relaunch; settings saves post this.
+        .onReceive(NotificationCenter.default.publisher(for: LocalSettings.speechConfigDidChange)) { _ in
+            hasSpeechKey = LocalSettings.hasSpeechKey
+        }
+        // One announcement per state change, not per redraw: the state is Equatable and
+        // only changes when the sentence would.
+        .onChange(of: transcription) { _, state in
+            if let spoken = state.announcement {
+                AccessibilityNotification.Announcement(spoken).post()
+            }
         }
         .navigationDestination(isPresented: $showsSpeechSettings) {
             AISettingsView()
@@ -205,6 +230,9 @@ struct ClipPlayerView: View {
         case idle
         case estimating
         case estimate
+        /// Conversion runs locally before the first part exists. "Sending part 1"
+        /// while the WAV is still being written claimed a request that was not made.
+        case preparing
         case sending(part: Int, of: Int)
         case complete
         case empty
@@ -213,10 +241,35 @@ struct ClipPlayerView: View {
 
         var isBusy: Bool {
             switch self {
-            case .estimating, .sending:
+            case .estimating, .preparing, .sending:
                 return true
             default:
                 return false
+            }
+        }
+
+        /// What VoiceOver hears when this state begins. `.idle` and `.estimate` are
+        /// silent: the estimate row carries its own composed label.
+        var announcement: String? {
+            switch self {
+            case .idle, .estimate:
+                return nil
+            case .estimating:
+                return "Estimating the cost."
+            case .preparing:
+                return "Preparing audio."
+            case .sending(let part, let total):
+                return "Sending part \(part) of \(total)."
+            case .complete:
+                return "Transcription complete."
+            case .empty:
+                return "No speech in this clip."
+            case .error(let detail):
+                return detail.isEmpty
+                    ? "Couldn't transcribe. Clip unchanged."
+                    : "Couldn't transcribe. Clip unchanged. \(detail)"
+            case .cancelled:
+                return "Stopped. Nothing else was sent."
             }
         }
     }
@@ -231,11 +284,18 @@ struct ClipPlayerView: View {
         return TransportPolicy.hostDescription(speechEndpoint)
     }
 
+    /// The consent key: `host:port`, because two services on one host are two
+    /// destinations. Same helper the provider's model cache uses.
+    private var speechIdentity: String {
+        guard let speechEndpoint else { return "" }
+        return ProviderClient.hostIdentity(speechEndpoint)
+    }
+
     /// Both halves of "may this run start": a stored speech key, and an address the
     /// transport policy accepts. A cleartext non-loopback address is refused here, so
     /// the key and the clip cannot leave in the clear.
     private var isSpeechConfigured: Bool {
-        guard LocalSettings.hasSpeechKey, let speechEndpoint else { return false }
+        guard hasSpeechKey, let speechEndpoint else { return false }
         return TransportPolicy.mayAttachCredentials(to: speechEndpoint)
     }
 
@@ -266,9 +326,13 @@ struct ClipPlayerView: View {
             beginEstimate()
         } label: {
             Label("Transcribe this clip", systemImage: "text.bubble")
+                // The 44 pt floor lives *inside* the label: `SoftButtonStyle` draws about
+                // 40 pt, and a frame applied outside it grows the layout box without
+                // growing the tap target.
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
         }
         .buttonStyle(SoftButtonStyle())
-        .frame(minHeight: 44)
         .disabled(!isSpeechConfigured || transcription.isBusy)
         .accessibilityHint("Estimates the cost, then sends this clip's audio to the speech address in AI settings.")
     }
@@ -295,17 +359,39 @@ struct ClipPlayerView: View {
                                 .font(TypeScale.caption.font)
                                 .foregroundStyle(.secondary)
                         }
+                        // One element, one composed label: the spinner carries nothing
+                        // for VoiceOver, and the words are the state.
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel("Estimating the cost.")
+                        .accessibilityAddTraits(.updatesFrequently)
                         stopButton
                     }
                     .transition(.opacity)
                 case .estimate:
                     estimateRow
                         .transition(.opacity)
+                case .preparing:
+                    VStack(alignment: .leading, spacing: Space.s) {
+                        HStack(spacing: Space.s) {
+                            ProgressView()
+                            Text("Preparing audio…")
+                                .font(TypeScale.caption.font)
+                                .foregroundStyle(.secondary)
+                        }
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel("Preparing audio.")
+                        .accessibilityAddTraits(.updatesFrequently)
+                        stopButton
+                    }
+                    .transition(.opacity)
                 case .sending(let part, let total):
                     VStack(alignment: .leading, spacing: Space.s) {
-                        Text("Sending clip part \(part) of \(total)…")
+                        Text("Sending part \(part) of \(total)…")
                             .font(TypeScale.caption.font)
                             .foregroundStyle(.secondary)
+                            .accessibilityElement(children: .ignore)
+                            .accessibilityLabel("Sending part \(part) of \(total).")
+                            .accessibilityAddTraits(.updatesFrequently)
                         stopButton
                     }
                     .transition(.opacity)
@@ -315,6 +401,8 @@ struct ClipPlayerView: View {
                     Text("No speech in this clip.")
                         .font(TypeScale.caption.font)
                         .foregroundStyle(.secondary)
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel("No speech in this clip.")
                         .transition(.opacity)
                 case .error(let detail):
                     errorRow(detail)
@@ -323,6 +411,8 @@ struct ClipPlayerView: View {
                     Text("Stopped. Nothing else was sent.")
                         .font(TypeScale.caption.font)
                         .foregroundStyle(.secondary)
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel("Stopped. Nothing else was sent.")
                         .transition(.opacity)
                 }
             }
@@ -354,20 +444,17 @@ struct ClipPlayerView: View {
 
     private var estimateRow: some View {
         VStack(alignment: .leading, spacing: Space.s) {
-            Text(estimate?.summary ?? Self.onePartEstimate)
+            Text(estimate?.summary ?? "The cost is estimated from this clip's length.")
                 .font(TypeScale.caption.font)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
+                .accessibilityLabel(estimate?.summary ?? "The cost is estimated from this clip's length.")
             HStack(spacing: Space.s) {
-                Button("Send") { requestSend() }
-                    .buttonStyle(SoftButtonStyle())
-                    .frame(minHeight: 44)
-                Button("Cancel") {
+                softAction("Send", disabled: transcription.isBusy) { requestSend() }
+                softAction("Cancel") {
                     estimate = nil
                     transcription = .idle
                 }
-                .buttonStyle(SoftButtonStyle())
-                .frame(minHeight: 44)
             }
         }
     }
@@ -379,18 +466,14 @@ struct ClipPlayerView: View {
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             HStack(spacing: Space.s) {
-                Button("Send") {
-                    SpeechTranscriptionConsent.record(sessionID: sessionID, host: speechHost)
+                softAction("Send", disabled: transcription.isBusy) {
+                    SpeechTranscriptionConsent.record(sessionID: sessionID, hostIdentity: speechIdentity)
                     startTranscription()
                 }
-                .buttonStyle(SoftButtonStyle())
-                .frame(minHeight: 44)
-                Button("Cancel") {
+                softAction("Cancel") {
                     showsConsent = false
                     transcription = .estimate
                 }
-                .buttonStyle(SoftButtonStyle())
-                .frame(minHeight: 44)
             }
         }
     }
@@ -413,32 +496,50 @@ struct ClipPlayerView: View {
 
     private func errorRow(_ detail: String) -> some View {
         VStack(alignment: .leading, spacing: Space.s) {
-            Text("Couldn't transcribe. Clip unchanged.")
-                .font(TypeScale.caption.font)
-                .foregroundStyle(Theme.ink(.coralText, scheme))
-                .fixedSize(horizontal: false, vertical: true)
-            if !detail.isEmpty {
-                Text(detail)
+            // The sentence is one element with a composed label; Retry stays its own
+            // control, so combining the row cannot swallow the way out.
+            VStack(alignment: .leading, spacing: Space.xs) {
+                Text("Couldn't transcribe. Clip unchanged.")
                     .font(TypeScale.caption.font)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Theme.ink(.coralText, scheme))
                     .fixedSize(horizontal: false, vertical: true)
+                if !detail.isEmpty {
+                    Text(detail)
+                        .font(TypeScale.caption.font)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
-            Button("Retry") {
-                beginEstimate()
-            }
-            .buttonStyle(SoftButtonStyle())
-            .frame(minHeight: 44)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(detail.isEmpty
+                                ? "Couldn't transcribe. Clip unchanged."
+                                : "Couldn't transcribe. Clip unchanged. \(detail)")
+            softAction("Retry") { beginEstimate() }
         }
     }
 
-    private static let onePartEstimate = "About $0.001 for 40 seconds."
-
     private var stopButton: some View {
-        Button("Stop") {
-            stopTranscription(markCancelled: true)
+        softAction("Stop") { stopTranscription(markCancelled: true) }
+    }
+
+    /// A secondary action with a 44 pt *tap target*, not just a 44 pt layout box.
+    ///
+    /// `SoftButtonStyle` draws a capsule about 40 pt tall. `.frame(minHeight:)` applied
+    /// outside the button grows the space around it and leaves the target at 40; putting
+    /// the minimum inside the label — and a rectangle content shape before the frame —
+    /// makes the target itself reach 44 pt.
+    private func softAction(
+        _ title: String,
+        disabled: Bool = false,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            Text(title)
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
         }
         .buttonStyle(SoftButtonStyle())
-        .frame(minHeight: 44)
+        .disabled(disabled)
     }
 
     private func beginEstimate() {
@@ -469,11 +570,15 @@ struct ClipPlayerView: View {
     }
 
     private func requestSend() {
+        // A double-tapped Send must not start a second run: the first part would be
+        // uploaded and billed twice. The state is set synchronously below, so the
+        // second tap in the same frame sees it.
+        guard !transcription.isBusy else { return }
         guard isSpeechConfigured else {
             showsSpeechSettings = true
             return
         }
-        if SpeechTranscriptionConsent.hasConsented(sessionID: sessionID, host: speechHost) {
+        if SpeechTranscriptionConsent.hasConsented(sessionID: sessionID, hostIdentity: speechIdentity) {
             startTranscription()
         } else {
             showsConsent = true
@@ -481,10 +586,11 @@ struct ClipPlayerView: View {
     }
 
     private func startTranscription() {
+        guard !transcription.isBusy else { return }
         guard let speechEndpoint,
               let key = LocalSettings.speechKey(),
               let audioURL,
-              let estimate
+              estimate != nil
         else {
             showsConsent = false
             transcription = .error(SpeechTranscriptionService.SpeechTranscriptionError.noKey.errorDescription ?? "")
@@ -492,7 +598,10 @@ struct ClipPlayerView: View {
         }
         stopTranscription(markCancelled: false)
         showsConsent = false
-        transcription = .sending(part: 1, of: estimate.parts)
+        // Conversion runs first and locally. Saying "Sending part 1 of 3" while the WAV
+        // is still being written claimed a request that had not been made; the first
+        // `progress` callback, which fires right before the upload, moves to sending.
+        transcription = .preparing
         let run = UUID()
         runID = run
 
@@ -529,6 +638,9 @@ struct ClipPlayerView: View {
                     transcription = text.isEmpty ? .empty : .complete
                 }
             } catch {
+                // First thing: a run that is no longer the current one must not write
+                // .cancelled or .error into another clip's state.
+                guard runID == run else { return }
                 let cancelled = (error as? SpeechTranscriptionService.SpeechTranscriptionError) == .cancelled
                 if Task.isCancelled || cancelled {
                     transcription = .cancelled

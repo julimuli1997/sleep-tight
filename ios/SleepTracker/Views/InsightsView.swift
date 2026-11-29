@@ -658,7 +658,8 @@ struct InsightsContent: View {
                     sessionID: session.id,
                     eventID: eventID,
                     title: playback.loadedTitle ?? "Clip",
-                    subtitle: playback.loadedSubtitle ?? ""
+                    subtitle: playback.loadedSubtitle ?? "",
+                    isPlayerVisible: playback.isPlayerVisible
                 )
                 if let message = playback.errorMessage {
                     Text(message)

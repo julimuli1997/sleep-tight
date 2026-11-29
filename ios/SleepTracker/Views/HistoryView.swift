@@ -795,7 +795,8 @@ struct SessionDetailView: View {
                     sessionID: liveSession.id,
                     eventID: eventID,
                     title: playback.loadedTitle ?? "Clip",
-                    subtitle: playback.loadedSubtitle ?? ""
+                    subtitle: playback.loadedSubtitle ?? "",
+                    isPlayerVisible: playback.isPlayerVisible
                 )
                 if let message = playback.errorMessage {
                     Text(message).font(.caption).foregroundStyle(Theme.ink(.coral, scheme))

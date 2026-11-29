@@ -54,6 +54,10 @@ struct SleepSession: Identifiable, Codable {
     /// When this night was analysed on the phone. Cheap enough for a list badge; the
     /// analysis itself lives in `AnalysisStore`, not in this file.
     var analyzedAt: Date?
+    /// When a transcript was last written by hand. An analysis older than this read a
+    /// night that no longer exists, the same way one older than the last event does —
+    /// so it belongs in the staleness check, not only in the event list.
+    var transcriptChangedAt: Date?
 
 
     init(
@@ -88,6 +92,38 @@ struct SleepSession: Identifiable, Codable {
         let minutes = Int(durationMinutes)
         if minutes < 1 { return "<1 min" }
         return minutes >= 60 ? "\(minutes / 60)h \(minutes % 60)m" : "\(minutes) min"
+    }
+}
+
+extension SleepSession {
+    /// Folds an enriched snapshot into this row without losing anything the row already
+    /// has.
+    ///
+    /// `AnalysisEngine.enrich` works from a snapshot and only fills what was missing, so
+    /// assigning its result straight over the live row erased evidence that arrived
+    /// while it ran — a manual transcript the user paid for. A live value wins; the
+    /// enriched one fills the blanks. An event the snapshot predates stays in the night.
+    func merged(with enriched: SleepSession) -> SleepSession {
+        var joined = enriched
+        joined.analyzedAt = [analyzedAt, enriched.analyzedAt].compactMap { $0 }.max()
+        joined.transcriptChangedAt = [transcriptChangedAt, enriched.transcriptChangedAt]
+            .compactMap { $0 }
+            .max()
+
+        let liveByID = Dictionary(
+            events.map { ($0.id, $0) },
+            uniquingKeysWith: { first, _ in first }
+        )
+        joined.events = joined.events.map { event in
+            guard let live = liveByID[event.id] else { return event }
+            var mergedEvent = event
+            if mergedEvent.transcript == nil { mergedEvent.transcript = live.transcript }
+            if mergedEvent.features == nil { mergedEvent.features = live.features }
+            return mergedEvent
+        }
+        let enrichedIDs = Set(joined.events.map(\.id))
+        joined.events.append(contentsOf: events.filter { !enrichedIDs.contains($0.id) })
+        return joined
     }
 }
 

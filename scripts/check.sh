@@ -88,6 +88,9 @@ run analysis-parse \
     ios/SleepTracker/Services/AudioFeatures.swift \
     ios/SleepTracker/Services/ClipLocator.swift \
     ios/SleepTracker/Services/AppPaths.swift \
+    ios/SleepTracker/Services/LocalSettings.swift \
+    ios/SleepTracker/Services/KeychainHelper.swift \
+    ios/SleepTracker/Services/StableHash.swift \
     ios/SleepTracker/Models/SleepSession.swift
 
 # The sleep score is a pure function over the chart summary, so it needs exactly the
@@ -177,6 +180,8 @@ run analysis-one-shot \
     ios/SleepTracker/Services/AudioFeatures.swift \
     ios/SleepTracker/Services/ClipLocator.swift \
     ios/SleepTracker/Services/AppPaths.swift \
+    ios/SleepTracker/Services/LocalSettings.swift \
+    ios/SleepTracker/Services/KeychainHelper.swift \
     ios/SleepTracker/Services/StableHash.swift \
     ios/SleepTracker/Models/SleepSession.swift
 
@@ -228,6 +233,27 @@ run widget-frame \
     ios/Shared/WidgetCopy.swift \
     ios/SleepTracker/Services/SleepScore.swift \
     ios/SleepTracker/Models/SleepStage.swift
+
+# A manual transcript is paid for twice: the audio leaves the phone and the user waits.
+# Three numbers behind that path are asserted here — the 40-second part boundaries, the
+# 44-byte WAV header, and the cost sentence derived from the clip's own length — plus
+# the merge that stops `enrich` from erasing a transcript that arrived while it ran.
+# The redirect refusal and the reply cap are delegate properties, so they are proved by
+# reading the code path (`ReplyGuard`) rather than by this harness.
+run speech \
+    scripts/verify-speech.swift \
+    ios/SleepTracker/Services/SpeechTranscriptionService.swift \
+    ios/SleepTracker/Services/TransportPolicy.swift \
+    ios/SleepTracker/Services/PayloadBuilder.swift \
+    ios/SleepTracker/Services/LLMSettings.swift \
+    ios/SleepTracker/Services/AudioFeatures.swift \
+    ios/SleepTracker/Models/SleepSession.swift \
+    ios/SleepTracker/Services/RequestBudget.swift \
+    ios/SleepTracker/Services/ProviderClient.swift \
+    ios/SleepTracker/Services/LocalSettings.swift \
+    ios/SleepTracker/Services/KeychainHelper.swift \
+    ios/SleepTracker/Services/StableHash.swift \
+    ios/SleepTracker/Services/AppPaths.swift
 
 # The stale-copy guard in `doctor` is shell, so it cannot have a swiftc harness: a
 # glob that misses "SleepTracker 2.xcodeproj" (or one that starts matching the real

@@ -252,11 +252,17 @@ docs/         local-first.md, sounds.md, insights.md, auto-start.md, versioning.
 * **Transkription braucht ein Offline-Modell** (Apple Speech, `de-DE`) für die Analyse.
   Fehlt es, wird übersprungen und gesagt — nie still über das Netz nachgeladen.
   **Transcribe** pro Clip ist der einzige Weg, der Audio überträgt: er geht an die
-  konfigurierte Speech-Adresse, nie an den Modell-Provider.
+  konfigurierte Speech-Adresse, nie an den Modell-Provider. Zwei Ziele also, und zwei
+  getrennte Keychain-Einträge: Modell-Key und Speech-Key werden nie vermischt.
+* **`sessions.json` enthält Transkripte** (fremde Sprache) und ist deshalb vom
+  iCloud-/iTunes-Backup ausgeschlossen und mit
+  `completeFileProtectionUntilFirstUserAuthentication` geschrieben — wie die
+  Analyse-Dateien.
 * **Phasen sind geschätzt**, kein EEG: Tiefschlaf/REM nie über 60 % Confidence.
 * **Free-Apple-ID-Builds laufen nach 7 Tagen ab.**
 * **Kein Export.** Ein Neuinstallieren verliert die Nächte, sofern der Container nicht
-  wiederhergestellt wird (Sounds sind im iCloud-Backup, Clips nicht).
+  wiederhergestellt wird (Sounds sind im iCloud-Backup, Clips nicht — und
+  `sessions.json` bewusst auch nicht, weil es Transkripte enthält).
 
 ---
 

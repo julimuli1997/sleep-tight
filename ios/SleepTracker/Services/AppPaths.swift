@@ -20,6 +20,36 @@ enum AppPaths {
         documents.appendingPathComponent("SleepSessions", isDirectory: true)
     }
 
+    /// Applies that treatment to the directory and to a file that already exists.
+    ///
+    /// The file case is the upgrade path: a `sessions.json` written by a build that knew
+    /// neither attribute gets both here, before the next read, so transcripts do not
+    /// wait for a re-save to stop being backed up.
+    ///
+    /// `completeUntilFirstUserAuthentication`, not `complete`: the morning save can run
+    /// right after the phone wakes, before that session's first unlock — the same class
+    /// `AnalysisStore` and `AudioClipStore` use.
+    ///
+    /// - Parameter directory: only for harnesses; the app uses `sessions`.
+    static func hardenSessions(in directory: URL? = nil) {
+        let folder = directory ?? sessions
+        var folderValues = URLResourceValues()
+        folderValues.isExcludedFromBackup = true
+        var mutableFolder = folder
+        try? mutableFolder.setResourceValues(folderValues)
+
+        let file = folder.appendingPathComponent("sessions.json")
+        guard FileManager.default.fileExists(atPath: file.path) else { return }
+        var fileValues = URLResourceValues()
+        fileValues.isExcludedFromBackup = true
+        var mutableFile = file
+        try? mutableFile.setResourceValues(fileValues)
+        try? FileManager.default.setAttributes(
+            [.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication],
+            ofItemAtPath: file.path
+        )
+    }
+
     /// `Application Support/SleepTracker/` — everything the app owns and nothing the
     /// user does.
     static var root: URL {

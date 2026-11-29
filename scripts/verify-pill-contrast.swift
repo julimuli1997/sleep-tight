@@ -597,6 +597,8 @@ enum PillContrastCheck {
          "the level's own gradient: the measurement itself; the dB text beside it is the accessible channel"),
         ("Theme.swift", ".ultraThinMaterial",
          "the tab bar's material backdrop: not a colour, and its labels are gated by BarSurface"),
+        ("HypnogramChart.swift", "Theme.surface(scheme)",
+         "the clustered-count badge's halo behind its label: a surface, not a pill"),
     ]
 
     static func capsuleAudit() {
