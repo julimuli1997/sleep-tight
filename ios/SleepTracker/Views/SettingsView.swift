@@ -5,6 +5,7 @@ import SwiftUI
 struct SettingsView: View {
     @EnvironmentObject var sessionManager: SleepSessionManager
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.colorScheme) private var scheme
     /// The pill bar's measured clearance. This tab owns its own `ScrollView`, so it
     /// pads its own end instead of relying on the `TabView`'s inset.
     @Environment(\.barClearance) private var barClearance
@@ -68,16 +69,18 @@ struct SettingsView: View {
                         // can cost a night.
                         VStack(alignment: .leading, spacing: Space.s) {
                             SectionLabel(text: "Appearance")
-                            Picker("Appearance", selection: AppAppearance.binding(from: $appearanceRaw)) {
+                            MenuPickerRow(
+                                "Appearance",
+                                selection: AppAppearance.binding(from: $appearanceRaw),
+                                accessibilityLabel: "Appearance",
+                                accessibilityHint: "Switches the whole app to that appearance immediately."
+                            ) {
                                 ForEach(AppAppearance.allCases, id: \.self) { Text($0.title).tag($0) }
                             }
-                            .pickerStyle(.menu)
-                            .labelsHidden()
-                            .accessibilityLabel("Appearance")
-                            .accessibilityHint("Switches the whole app to that appearance immediately.")
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .frame(minHeight: 44)
-                            .contentShape(Rectangle())
+                            // The value keeps the accent, resolved from the same scheme as
+                            // the card: the screen's `.tint` is the trait-backed indigo and
+                            // can lag a forced appearance by a frame.
+                            .tint(Theme.ink(.indigo, scheme))
                             .card(padding: Space.xl)
                             caption("System follows your iPhone. Light and Dark keep Sleep Tight in that appearance, whatever your iPhone is set to.")
                         }

@@ -73,7 +73,7 @@ struct AISettingsView: View {
                                     .textInputAutocapitalization(.never)
                             }
 
-                            if preset?.id == "custom" || preset?.id == "ollama" {
+                            if preset?.id == "ollama" {
                                 // "Base URL" is jargon only one audience uses, so the field is
                                 // named in plain words and shows the shape as its placeholder.
                                 // The caption is not decoration: a `TextField`'s own label is
@@ -190,7 +190,7 @@ struct AISettingsView: View {
                         // Beside the action it describes, not in a banner away from it.
                         Label(errorMessage, systemImage: "exclamationmark.circle")
                             .font(TypeScale.caption.font)
-                            .foregroundStyle(Theme.coralText)
+                            .foregroundStyle(Theme.ink(.coralText, scheme))
                             .fixedSize(horizontal: false, vertical: true)
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
@@ -234,23 +234,33 @@ struct AISettingsView: View {
     // MARK: - Rows
 
     private var providerRow: some View {
-        HStack(spacing: Space.m) {
-            Text("Provider")
-                .fixedSize(horizontal: false, vertical: true)
-                .accessibilityHidden(true)
-            Spacer(minLength: Space.s)
-            Picker("Provider", selection: $provider) {
-                ForEach(providers) { preset in
-                    Text(preset.label).tag(preset.id)
-                }
+        MenuPickerRow(
+            "Provider",
+            selection: $provider,
+            accessibilityLabel: "Provider",
+            accessibilityHint: "Chooses where analysis requests go."
+        ) {
+            if let legacyProviderLabel {
+                // A setup stored before the shipped list changed. It stays selected so
+                // the row can name it, but it is not offered again: choosing a known
+                // provider, then Save, is the way out.
+                Text(legacyProviderLabel)
+                    .tag(provider)
+                    .disabled(true)
             }
-            .pickerStyle(.menu)
-            .labelsHidden()
-            .accessibilityLabel("Provider")
-            .frame(minHeight: 44)
-            .contentShape(Rectangle())
-            .onChange(of: provider) { _, newValue in applyPreset(newValue) }
+            ForEach(providers) { preset in
+                Text(preset.label).tag(preset.id)
+            }
         }
+        // Plain label ink, not the screen's accent: a provider is a fact, not an action.
+        .tint(.primary)
+        .onChange(of: provider) { _, newValue in applyPreset(newValue) }
+    }
+
+    /// A stored configuration no shipped preset describes: the retired `custom` id (when
+    /// its address matches no known host), or an id from a build that no longer exists.
+    private var legacyProviderLabel: String? {
+        preset == nil ? "Saved setup" : nil
     }
 
     @ViewBuilder
@@ -356,17 +366,22 @@ struct AISettingsView: View {
     /// Host only: the footer says where the key goes without printing a full URL
     /// (and never the key) into something a screenshot could carry away.
     private var hostLabel: String {
-        let configured = baseURL.isEmpty ? ProviderPreset.preset(provider).baseURL : baseURL
-        guard let host = URL(string: configured)?.host else { return provider }
+        guard let host = URL(string: configuredBaseURL)?.host else { return provider }
         return host
     }
 
     /// The address the transport policy judges — the typed one if there is one, otherwise
     /// the preset's, judged by the same function `ProviderClient` uses. A footer that
     /// guessed would be a second opinion about what the request will do.
+    ///
+    /// A legacy setup has no preset, so an empty stored address stays empty instead of
+    /// borrowing another provider's host.
+    private var configuredBaseURL: String {
+        baseURL.isEmpty ? (preset?.baseURL ?? "") : baseURL
+    }
+
     private var configuredURL: URL? {
-        let configured = baseURL.isEmpty ? ProviderPreset.preset(provider).baseURL : baseURL
-        return URL(string: configured.trimmingCharacters(in: .whitespacesAndNewlines))
+        URL(string: configuredBaseURL.trimmingCharacters(in: .whitespacesAndNewlines))
     }
 
     private var isCleartextNonLoopback: Bool {
@@ -386,8 +401,8 @@ struct AISettingsView: View {
     /// is actually on screen.
     private var modelFooter: String {
         if isCleartextNonLoopback { return cleartextFooter }
-        let generic = "Any OpenAI-compatible endpoint works — OpenAI, OpenRouter, Groq, Together, vLLM, LM Studio or Ollama. Anthropic uses its own API shape."
-        let showsAddress = preset?.id == "custom" || preset?.id == "ollama"
+        let generic = "Pick the provider that serves your model. OpenAI, OpenCode Go and Ollama share the OpenAI-compatible shape; Anthropic uses its own API shape."
+        let showsAddress = preset?.id == "ollama"
         return showsAddress ? generic + " Also called a base URL." : generic
     }
 
@@ -406,9 +421,19 @@ struct AISettingsView: View {
         providers = ProviderPreset.catalog
         saved = LocalSettings.savedProviders()
         let config = LocalSettings.config()
-        provider = config.provider
-        model = config.model
-        baseURL = config.baseURL
+        if config.provider == "custom",
+           let matched = ProviderPreset.matchingLegacyHost(config.baseURL) {
+            // Resolve the retired id in memory, by the stored address's host. This writes
+            // nothing: the stored copy keeps its `custom` id and its exact base URL until
+            // the user saves, so no destination is repointed behind their back.
+            provider = matched.id
+            model = config.model.isEmpty ? matched.model : config.model
+            baseURL = config.baseURL
+        } else {
+            provider = config.provider
+            model = config.model
+            baseURL = config.baseURL
+        }
         hasStoredKey = config.hasKey
         keyHint = config.keyHint
         privacy = LocalSettings.policy()

@@ -24,6 +24,7 @@ struct AnalysisStatusRow: View {
     @EnvironmentObject private var sessionManager: SleepSessionManager
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.colorScheme) private var scheme
 
     /// A run's failure, kept local: the host's stored analysis is unchanged by it, and
     /// the message must not outlive the retry that replaces it.
@@ -129,7 +130,7 @@ struct AnalysisStatusRow: View {
     }
 
     private var textColor: Color {
-        if case .failed = state { return Theme.coralText }
+        if case .failed = state { return Theme.ink(.coralText, scheme) }
         return .secondary
     }
 

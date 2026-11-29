@@ -7,6 +7,7 @@ struct PrivacyView: View {
     @State private var policy: PrivacyPolicy
     @State private var saveState: SaveState = .idle
     @State private var isLoaded = false
+    @Environment(\.colorScheme) private var scheme
     private let onChange: (PrivacyPolicy) -> Void
 
     private enum SaveState: Equatable {
@@ -77,7 +78,7 @@ struct PrivacyView: View {
                             systemImage: "exclamationmark.triangle"
                         )
                         .font(TypeScale.body.font)
-                        .foregroundStyle(Theme.coralText)
+                        .foregroundStyle(Theme.ink(.coralText, scheme))
                         .fixedSize(horizontal: false, vertical: true)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .card(padding: Space.xl)
@@ -101,7 +102,7 @@ struct PrivacyView: View {
                             case .failed(let message):
                                 Label(message, systemImage: "xmark.circle")
                                     .font(TypeScale.caption.font)
-                                    .foregroundStyle(Theme.coralText)
+                                    .foregroundStyle(Theme.ink(.coralText, scheme))
                             }
                         }
                         .fixedSize(horizontal: false, vertical: true)

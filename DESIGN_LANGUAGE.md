@@ -58,6 +58,10 @@ Brand moments are the moon, the armed star, the live coral dot, and a sound cate
 
 Dark mode is the reference: translucent white surfaces, cream ink, violet and indigo blooms. Light mode must pass the same contrast floor against its own surfaces, not against the dark base. `Theme` already adapts ink accents one step per appearance; do not flatten an adaptive token to a single literal to make one screen look right. (HIG: Color, Accessibility.)
 
+### Ink resolves with its surface
+
+Surfaces read `@Environment(\.colorScheme)`; ink must read the same source. `Theme.ink(.goldInk, scheme)` resolves a text colour from that scheme, so a forced appearance cannot paint dark ink over a light card while `.preferredColorScheme` and the window's `overrideUserInterfaceStyle` are one step apart. The UIKit-backed constants (`Theme.indigo`, `.goldInk`, `.coral`, `.coralText`, `.mint`) stay for non-text pixels — tints, gradient stops, blooms, shadows — where the window trait is the authority. (HIG: Color.)
+
 ### Contrast floor
 
 | Content | Minimum | Measured against |
@@ -155,6 +159,12 @@ Only these three levels exist. A view may not invent a fourth shadow. Shadows co
 Screen edge padding is `Space.l` (16) on new screens; existing screens use 18 or 20 and migrate deliberately. Content that scrolls under the floating pill bar must consume `barClearance`; do not hard-code 64 or 120. Respect safe areas for the status bar, home indicator, and keyboard. A sheet's content starts at `Space.l`, not at the sheet's rounded edge.
 
 `Form` and `List` rows keep the system separator, row height, and swipe actions. A custom row background is allowed through `formSurface()`; a custom separator is not. (HIG: Lists and tables.)
+
+### Controls
+
+Label-and-control rows use `ControlRow`; menu pickers use `MenuPickerRow` on top of it. Both live in `Views/Theme.swift` and read only `Space`, `TypeScale`, and the 44 pt floor. One line by default: the label truncates at its tail and the control keeps its width. At accessibility sizes the label stacks above the control and wraps. Neither component tints anything; the screen's `.tint` stays the accent source. (HIG: Layout, Controls.)
+
+The provider menu is limited to the four known presets; a legacy saved setup stays selectable but is not offered again.
 
 ## 5. Iconography
 
@@ -296,3 +306,4 @@ Microcopy is part of the calm surface. Rules:
 | Date | Change |
 | --- | --- |
 | 2026-11-29 | Initial design language: feel, colour, type, layout, icons, motion, feedback, voice, accessibility, enforcement. |
+| 2026-11-29 | Added the shared control row (`ControlRow`, `MenuPickerRow`) and the rule that ink resolves from the same `colorScheme` as its surface. |

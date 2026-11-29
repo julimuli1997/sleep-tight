@@ -10,6 +10,7 @@ import UIKit
 struct HistoryView: View {
     @EnvironmentObject var sessionManager: SleepSessionManager
     @EnvironmentObject private var insights: InsightsRouter
+    @Environment(\.colorScheme) private var scheme
 
     private enum Mode: String, CaseIterable {
         case nights = "Nights"
@@ -78,7 +79,7 @@ struct HistoryView: View {
                         if let deleteNotice {
                             Label(deleteNotice, systemImage: "exclamationmark.triangle.fill")
                                 .font(.footnote)
-                                .foregroundStyle(Theme.coral)
+                                .foregroundStyle(Theme.ink(.coral, scheme))
                                 .multilineTextAlignment(.center)
                                 .frame(maxWidth: 320)
                                 .padding(.horizontal, 20)
@@ -211,7 +212,7 @@ struct HistoryView: View {
             if let storageError = sessionManager.storageError {
                 Label(storageError, systemImage: "exclamationmark.triangle.fill")
                     .font(.footnote)
-                    .foregroundStyle(Theme.coral)
+                    .foregroundStyle(Theme.ink(.coral, scheme))
                     .multilineTextAlignment(.center)
                     .frame(maxWidth: 280)
             }
@@ -492,6 +493,7 @@ struct SessionDetailView: View {
     let session: SleepSession
     @EnvironmentObject var sessionManager: SleepSessionManager
     @EnvironmentObject var insights: InsightsRouter
+    @Environment(\.colorScheme) private var scheme
 
     /// What was produced for this night, read from disk. The old version asked the
     /// server for the last agent run; there is no server and no run table any more,
@@ -653,7 +655,7 @@ struct SessionDetailView: View {
             }
 
             if let errorMessage {
-                Text(errorMessage).font(.caption).foregroundStyle(Theme.coral)
+                Text(errorMessage).font(.caption).foregroundStyle(Theme.ink(.coral, scheme))
             }
         } header: {
             SectionLabel(text: "AI Summary")
@@ -685,9 +687,9 @@ struct SessionDetailView: View {
     }
 
     private func qualityColor(_ score: Int) -> Color {
-        if score >= 7 { return Theme.mint }
-        if score >= 4 { return Theme.goldInk }
-        return Theme.coral
+        if score >= 7 { return Theme.ink(.mint, scheme) }
+        if score >= 4 { return Theme.ink(.goldInk, scheme) }
+        return Theme.ink(.coral, scheme)
     }
 
     /// Cited index → local event, paired so the chip can show "Event 3" while opening
@@ -749,7 +751,9 @@ struct SessionDetailView: View {
             Image(systemName: playback.isSelected(event)
                   ? "waveform.circle.fill"
                   : (playable ? eventIcon(event.eventType) : "waveform.slash"))
-                .foregroundStyle(playback.isSelected(event) ? Color.accentColor : Theme.indigo)
+                // One accent source: the selected clip is marked by the filled glyph,
+                // not by a second blue.
+                .foregroundStyle(Theme.ink(.indigo, scheme))
             VStack(alignment: .leading) {
                 Text(event.eventType.capitalized).font(.subheadline)
                 Text(event.occurredAt, format: .dateTime.hour().minute().second())
@@ -786,7 +790,7 @@ struct SessionDetailView: View {
                     subtitle: playback.loadedSubtitle ?? ""
                 )
                 if let message = playback.errorMessage {
-                    Text(message).font(.caption).foregroundStyle(Theme.coral)
+                    Text(message).font(.caption).foregroundStyle(Theme.ink(.coral, scheme))
                 }
             } header: {
                 SectionLabel(text: "Replay")

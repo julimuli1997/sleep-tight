@@ -293,7 +293,7 @@ struct RecordingView: View {
             if let notice = sessionManager.alarmNotice {
                 Label(notice, systemImage: "bell.slash")
                     .font(.caption)
-                    .foregroundStyle(Theme.coral)
+                    .foregroundStyle(Theme.ink(.coral, scheme))
                     .multilineTextAlignment(.center)
             }
 
@@ -319,7 +319,7 @@ struct RecordingView: View {
                 systemImage: sounds.isPlaying ? "speaker.wave.2.fill" : "speaker.slash"
             )
             .font(.caption2)
-            .foregroundStyle(sounds.isPlaying ? Theme.indigo : .secondary)
+            .foregroundStyle(sounds.isPlaying ? Theme.ink(.indigo, scheme) : .secondary)
             .multilineTextAlignment(.center)
         }
     }
@@ -375,7 +375,7 @@ struct RecordingView: View {
 
                 Label("\(sessionManager.detectedEventCount)", systemImage: "waveform")
                     .font(.subheadline.weight(.medium))
-                    .foregroundStyle(Theme.indigo)
+                    .foregroundStyle(Theme.ink(.indigo, scheme))
             }
 
             meterBar

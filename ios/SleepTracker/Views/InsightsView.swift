@@ -261,7 +261,7 @@ struct InsightsContent: View {
     private func errorCard(_ message: String) -> some View {
         Text(message)
             .font(.callout)
-            .foregroundStyle(Theme.coral)
+            .foregroundStyle(Theme.ink(.coral, scheme))
             .frame(maxWidth: .infinity, alignment: .leading)
             .card()
     }
@@ -659,7 +659,7 @@ struct InsightsContent: View {
             if let message = playback.errorMessage {
                 Text(message)
                     .font(.caption2)
-                    .foregroundStyle(Theme.coral)
+                    .foregroundStyle(Theme.ink(.coral, scheme))
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
@@ -1224,7 +1224,7 @@ private struct SwitcherChevron: View {
         Button(action: action) {
             Image(systemName: direction == .newer ? "chevron.left" : "chevron.right")
                 .font(.system(size: 15, weight: .semibold))
-                .foregroundStyle(Theme.indigo)
+                .foregroundStyle(Theme.ink(.indigo, scheme))
                 .frame(width: 36, height: 36)
                 .background {
                     Circle()

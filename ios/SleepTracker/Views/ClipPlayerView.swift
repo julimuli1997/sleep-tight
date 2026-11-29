@@ -7,6 +7,7 @@ import SwiftUI
 struct ClipPlayerView: View {
     @ObservedObject var player: ClipPlayer
     @ObservedObject var timer: SleepTimerController
+    @Environment(\.colorScheme) private var scheme
 
     let title: String
     let subtitle: String
@@ -46,17 +47,17 @@ struct ClipPlayerView: View {
 
     private var countdownRing: some View {
         ZStack {
-            Circle().stroke(Color.accentColor.opacity(0.15), lineWidth: 4)
+            Circle().stroke(Theme.ink(.indigo, scheme).opacity(0.15), lineWidth: 4)
             Circle()
                 .trim(from: 0, to: timer.progress)
-                .stroke(Color.accentColor, style: StrokeStyle(lineWidth: 4, lineCap: .round))
+                .stroke(Theme.ink(.indigo, scheme), style: StrokeStyle(lineWidth: 4, lineCap: .round))
                 .rotationEffect(.degrees(-90))
             Text(timer.format(timer.remaining))
                 // Capped at 15 pt so "120:00" still fits one line inside the 72 pt ring.
                 .font(.system(size: min(ringDiameter * 0.21, 15), weight: .semibold).monospacedDigit())
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
-                .foregroundStyle(timer.isFading ? Theme.coralText : .primary)
+                .foregroundStyle(timer.isFading ? Theme.ink(.coralText, scheme) : .primary)
         }
         .frame(width: ringDiameter, height: ringDiameter)
         .accessibilityLabel("Sleep timer, \(timer.format(timer.remaining)) remaining")
@@ -110,7 +111,7 @@ struct ClipPlayerView: View {
             } label: {
                 Image(systemName: player.isPlaying ? "pause.circle.fill" : "play.circle.fill")
                     .font(.system(size: 38))
-                    .foregroundStyle(Theme.indigo)
+                    .foregroundStyle(Theme.ink(.indigo, scheme))
             }
             .disabled(player.duration == 0)
 

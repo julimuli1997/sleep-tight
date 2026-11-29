@@ -258,7 +258,7 @@ Chart {
                     // there it collided with the card's own header line.
                     Text(event.type.capitalized)
                         .font(.caption2.weight(.semibold))
-                        .foregroundStyle(Theme.goldInk)
+                        .foregroundStyle(Theme.ink(.goldInk, scheme))
                 }
         }
     }

@@ -114,7 +114,7 @@ struct SoundsView: View {
             VStack(spacing: 10) {
                 Image(systemName: "plus.circle.fill")
                     .font(.system(size: 26, weight: .light))
-                    .foregroundStyle(Theme.indigo)
+                    .foregroundStyle(Theme.ink(.indigo, scheme))
                 Text("Add sound")
                     .font(.caption.weight(.medium))
                     .foregroundStyle(.secondary)
@@ -162,7 +162,7 @@ struct SoundsView: View {
                         .lineLimit(1)
                     Text(timerLine)
                         .font(.caption2.monospacedDigit())
-                        .foregroundStyle(player.isStopping ? Theme.coral : .secondary)
+                        .foregroundStyle(player.isStopping ? Theme.ink(.coral, scheme) : .secondary)
                 }
 
                 Spacer(minLength: 6)
@@ -274,7 +274,7 @@ private struct SoundCard: View {
                     if sound.favorite {
                         Image(systemName: "heart.fill")
                             .font(.system(size: 12))
-                            .foregroundStyle(Theme.coral)
+                            .foregroundStyle(Theme.ink(.coral, scheme))
                     }
                     Button(action: showDetail) {
                         Image(systemName: "info.circle")

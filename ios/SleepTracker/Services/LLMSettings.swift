@@ -26,10 +26,6 @@ struct ProviderPreset: Codable, Identifiable, Hashable {
 extension ProviderPreset {
     static let catalog: [ProviderPreset] = [
         ProviderPreset(
-            id: "custom", label: "Other (OpenAI-compatible)", kind: "openai",
-            baseURL: "", model: "", needsKey: true
-        ),
-        ProviderPreset(
             id: "openai", label: "OpenAI", kind: "openai",
             baseURL: "https://api.openai.com/v1", model: "gpt-4o-mini", needsKey: true
         ),
@@ -48,8 +44,30 @@ extension ProviderPreset {
         ),
     ]
 
+    /// The preset for an id, and OpenAI for an id no longer shipped.
+    ///
+    /// The retired `custom` preset is never returned: a stored `custom` configuration is
+    /// legacy, resolved by its address (or shown as "Saved setup"), not resurrected here.
     static func preset(_ id: String) -> ProviderPreset {
         catalog.first { $0.id == id } ?? catalog[0]
+    }
+
+    /// The shipped preset a retired `custom` setup points at, matched by the stored base
+    /// URL's host.
+    ///
+    /// Resolution only. The caller keeps the stored address and writes nothing until the
+    /// user saves; an unrecognised host returns `nil`, so the stored setup stays exactly
+    /// as it was and is shown as a legacy entry instead of being repointed.
+    static func matchingLegacyHost(_ baseURL: String) -> ProviderPreset? {
+        let trimmed = baseURL.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let host = URL(string: trimmed)?.host?.lowercased() else { return nil }
+        switch host {
+        case "api.openai.com", "openai.com": return preset("openai")
+        case "api.anthropic.com", "anthropic.com": return preset("anthropic")
+        case "opencode.ai": return preset("opencode-go")
+        case "localhost", "127.0.0.1": return preset("ollama")
+        default: return nil
+        }
     }
 }
 

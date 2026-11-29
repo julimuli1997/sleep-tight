@@ -26,18 +26,23 @@ enum LocalSettings {
     /// `hasKey` made the graph offer "No key yet" after a key had just been added.
     static let providerConfigDidChange = Notification.Name("provider.config.didChange")
 
-    /// Defaults are the provider this project actually ran against, so a fresh
-    /// install works as soon as the key is pasted. Nothing is hidden: the sheet shows
-    /// the base URL and the model.
+    /// Defaults are the provider this project actually runs against, so a fresh install
+    /// works as soon as the key is pasted. Nothing is hidden: the sheet shows the base
+    /// URL and the model.
+    ///
+    /// The retired `custom` preset is not seeded any more: a new install starts on a
+    /// shipped preset, never on a legacy configuration. This touches no stored value —
+    /// `config()` reads the stored copy first and only falls back here when none exists.
     ///
     /// Manual runs only. An unattended run reads `storedConfig()` and refuses when
     /// nothing was stored: a baked endpoint must never receive a night the user did
     /// not configure.
     static var defaultConfig: LLMConfig {
-        LLMConfig(
-            provider: "custom",
-            model: "deepseek-v4.1-flash",
-            baseURL: "https://ollama.com/v1",
+        let preset = ProviderPreset.preset("opencode-go")
+        return LLMConfig(
+            provider: preset.id,
+            model: preset.model,
+            baseURL: preset.baseURL,
             hasKey: KeychainHelper.loadProviderKey() != nil,
             keyHint: nil
         )

@@ -11,11 +11,21 @@ enum Theme {
     static let cream  = Color(red: 1.000, green: 0.980, blue: 0.925)
     static let gold   = Color(red: 0.949, green: 0.827, blue: 0.596)
 
+    /// One adaptive ink: the light half and the dark half, stored once so the
+    /// trait-backed constant and the scheme-aware resolver cannot drift apart.
+    private typealias InkPair = (light: (Double, Double, Double), dark: (Double, Double, Double))
+
     // Accents are used as ink, so they adapt: darker on white, lighter on night.
     // A single indigo fails one of the two — it disappears in dark mode.
-    static let indigo = adaptive(light: (0.353, 0.290, 0.882), dark: (0.627, 0.549, 1.000))
-    static let goldInk = adaptive(light: (0.760, 0.545, 0.176), dark: (0.949, 0.827, 0.596))
-    static let coral = adaptive(light: (0.839, 0.286, 0.243), dark: (0.949, 0.478, 0.427))
+    private static let indigoPair: InkPair = (light: (0.353, 0.290, 0.882), dark: (0.627, 0.549, 1.000))
+    private static let goldInkPair: InkPair = (light: (0.760, 0.545, 0.176), dark: (0.949, 0.827, 0.596))
+    private static let coralPair: InkPair = (light: (0.839, 0.286, 0.243), dark: (0.949, 0.478, 0.427))
+    private static let coralTextPair: InkPair = (light: (0.796, 0.271, 0.231), dark: (0.949, 0.478, 0.427))
+    private static let mintPair: InkPair = (light: (0.114, 0.549, 0.455), dark: (0.416, 0.847, 0.760))
+
+    static let indigo = adaptive(light: indigoPair.light, dark: indigoPair.dark)
+    static let goldInk = adaptive(light: goldInkPair.light, dark: goldInkPair.dark)
+    static let coral = adaptive(light: coralPair.light, dark: coralPair.dark)
     /// Coral as **text on a card** — the live timer's fading countdown.
     ///
     /// One step deeper than `coral` in light mode, on purpose: `coral`'s light half is
@@ -24,15 +34,73 @@ enum Theme {
     /// measured. #CB453B is 4.72:1 on white and #F27A6D is 5.60:1 on the dark card base
     /// (#242149). `coral` itself does not move: it is a fill and a phase hue, and the pill
     /// matrix in `scripts/verify-pill-contrast.swift` is gated on it.
-    static let coralText = adaptive(light: (0.796, 0.271, 0.231), dark: (0.949, 0.478, 0.427))
-    static let mint  = adaptive(light: (0.114, 0.549, 0.455), dark: (0.416, 0.847, 0.760))
+    static let coralText = adaptive(light: coralTextPair.light, dark: coralTextPair.dark)
+    static let mint  = adaptive(light: mintPair.light, dark: mintPair.dark)
 
+    /// The UIKit-backed half of an adaptive ink, kept for the pixels where the window is
+    /// the correct authority.
+    ///
+    /// The dynamic `UIColor` follows `trait.userInterfaceStyle`, i.e. the window's
+    /// `overrideUserInterfaceStyle`. That is right for a **non-text** pixel that the
+    /// system paints or that must match the system's own chrome: a tint the platform
+    /// resolves, a gradient stop, a bloom, a shadow. Those should follow the window the
+    /// system is drawing, not the environment one view happens to read.
+    ///
+    /// **Do not choose text ink with this.** Text must agree with the surface behind it,
+    /// and every surface resolves from `@Environment(\.colorScheme)` (`surface(_:)`,
+    /// `fieldFill(_:)`, `CardStyle`). `AppearanceScope` applies `.preferredColorScheme`
+    /// and `overrideUserInterfaceStyle` as separate steps, so the trait and the
+    /// environment can disagree for a frame — white text on a light card. Text resolves
+    /// through `ink(_:_:)` with the scheme read at the call site. These constants stay
+    /// byte-identical to that resolver once trait and environment agree, which is why
+    /// they can remain for the sites that have not migrated yet.
     private static func adaptive(light: (Double, Double, Double),
                                  dark: (Double, Double, Double)) -> Color {
         Color(UIColor { trait in
             let c = trait.userInterfaceStyle == .dark ? dark : light
             return UIColor(red: c.0, green: c.1, blue: c.2, alpha: 1)
         })
+    }
+
+    // MARK: - Ink resolution
+
+    /// The adaptive inks, named as roles so a call site asks for meaning and not a hex.
+    enum Ink {
+        case indigo
+        case goldInk
+        case coral
+        case coralText
+        case mint
+    }
+
+    /// Resolves ink from the **same** `ColorScheme` as the surface behind it.
+    ///
+    /// Surfaces (`surface(_:)`, `fieldFill(_:)`, `hairline(_:)`, `shadow(_:)`),
+    /// `AppBackground`, `CardStyle` and the resolver all read `@Environment(\.colorScheme)`.
+    /// The `adaptive(light:dark:)` constants read the window trait instead. Read the
+    /// scheme at the call site and pass it here, so ink and surface can never disagree
+    /// for the frame in which a forced appearance lands:
+    ///
+    /// ```swift
+    /// @Environment(\.colorScheme) private var scheme
+    /// Text("Night window").foregroundStyle(Theme.ink(.goldInk, scheme))
+    /// ```
+    ///
+    /// The halves are the same triples as the constants above. Once the trait and the
+    /// environment agree — every steady state — the two paths render the identical colour.
+    static func ink(_ ink: Ink, _ scheme: ColorScheme) -> Color {
+        switch ink {
+        case .indigo: return inkColor(indigoPair, scheme)
+        case .goldInk: return inkColor(goldInkPair, scheme)
+        case .coral: return inkColor(coralPair, scheme)
+        case .coralText: return inkColor(coralTextPair, scheme)
+        case .mint: return inkColor(mintPair, scheme)
+        }
+    }
+
+    private static func inkColor(_ pair: InkPair, _ scheme: ColorScheme) -> Color {
+        let c = scheme == .dark ? pair.dark : pair.light
+        return Color(red: c.0, green: c.1, blue: c.2)
     }
 
     // Radii, one per role. Before this the surfaces used nine hardcoded numbers (10, 11,
@@ -416,7 +484,7 @@ struct MoonButton: View {
             // leaving an offscreen animation running for the whole session.
             var transaction = Transaction()
             transaction.disablesAnimations = true
-            _ = withTransaction(transaction) { breathe = false }
+            withTransaction(transaction) { breathe = false }
         }
     }
 
@@ -434,7 +502,7 @@ struct MoonButton: View {
             // the repeat instead of letting it finish on its own time.
             var transaction = Transaction()
             transaction.disablesAnimations = true
-            _ = withTransaction(transaction) { breathe = false }
+            withTransaction(transaction) { breathe = false }
         }
     }
 }
@@ -493,11 +561,11 @@ struct NightWindowButton: View {
                 if reduceMotion {
                     Image(systemName: isArmed ? "star.fill" : "star")
                         .font(.system(size: 13.5, weight: .semibold))
-                        .foregroundStyle(isArmed ? Theme.onGold : Theme.goldInk)
+                        .foregroundStyle(isArmed ? Theme.onGold : Theme.ink(.goldInk, scheme))
                 } else {
                     Image(systemName: isArmed ? "star.fill" : "star")
                         .font(.system(size: 13.5, weight: .semibold))
-                        .foregroundStyle(isArmed ? Theme.onGold : Theme.goldInk)
+                        .foregroundStyle(isArmed ? Theme.onGold : Theme.ink(.goldInk, scheme))
                         .symbolEffect(.bounce, value: isArmed)
                 }
             }
@@ -712,5 +780,123 @@ struct MoonPillBar: View {
         .frame(width: 22, height: 22)
         .shadow(color: Theme.gold.opacity(0.5), radius: 8, y: 2)
         .offset(x: 5, y: -6)
+    }
+}
+
+// MARK: - Control rows
+
+/// One label on the leading side, one control on the trailing side.
+///
+/// The app has 70 control sites, 57 of them written inline, and they disagreed on where
+/// the control went, how tall the row was, and what happened to the label when the control
+/// grew. This is the one row. A hand-built `Text` + `Spacer` + variable-width `Picker`
+/// wraps onto two lines on a long vendor label; here the label yields instead.
+///
+/// ```swift
+/// ControlRow("Night window") {
+///     Toggle("", isOn: $isArmed).labelsHidden()
+/// }
+/// ```
+///
+/// Single line by default: the label is `lineLimit(1)` with tail truncation, the gap is
+/// `Space.s`, and the control keeps its ideal width through `layoutPriority`, so a long
+/// control value truncates inside the control rather than pushing the label down a line.
+/// At `.isAccessibilitySize` the label stacks above the control and is allowed to wrap:
+/// two columns leave a label a few characters wide at 310% type, and a truncated label is
+/// not a label. Every row is at least 44 pt tall (HIG: Layout, Accessibility).
+///
+/// The row paints nothing and sets no `.tint`: the screen's tint stays the accent source.
+struct ControlRow<Control: View>: View {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    private let label: Text
+    private let control: Control
+
+    init(_ title: String, @ViewBuilder control: () -> Control) {
+        self.init(label: Text(title), control: control)
+    }
+
+    init(label: Text, @ViewBuilder control: () -> Control) {
+        self.label = label
+        self.control = control()
+    }
+
+    var body: some View {
+        Group {
+            if dynamicTypeSize.isAccessibilitySize {
+                VStack(alignment: .leading, spacing: Space.xs) {
+                    label
+                        .font(TypeScale.body.font)
+                    control
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+            } else {
+                HStack(spacing: 0) {
+                    label
+                        .font(TypeScale.body.font)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                    Spacer(minLength: Space.s)
+                    control
+                        .layoutPriority(1)
+                }
+            }
+        }
+        .frame(minHeight: 44)
+    }
+}
+
+/// The canonical menu-picker row: appearance, provider, and any picker whose value is the
+/// thing worth reading.
+///
+/// A menu picker shows its current value as the control's own content, so it belongs on
+/// the trailing side of a `ControlRow` and never in a hand-built `HStack`. The width floor
+/// keeps the value stable between choices; a longer vendor label truncates inside the
+/// picker instead of wrapping the row.
+///
+/// ```swift
+/// MenuPickerRow("Appearance", selection: $appearance,
+///               accessibilityHint: "Sets the app's theme") {
+///     ForEach(AppAppearance.allCases) { Text($0.title).tag($0) }
+/// }
+/// ```
+///
+/// No `.tint` here: the screen sets the accent once.
+struct MenuPickerRow<SelectionValue: Hashable, Options: View>: View {
+    /// Wide enough for the shipped values ("System", "Dark", "Anthropic Claude") at the
+    /// default size. It is a floor, not a cap: a longer value truncates in the control.
+    private static var valueWidth: CGFloat { 132 }
+
+    private let title: String
+    @Binding private var selection: SelectionValue
+    private let options: Options
+    private let customAccessibilityLabel: String?
+    private let customAccessibilityHint: String?
+
+    init(_ title: String,
+         selection: Binding<SelectionValue>,
+         accessibilityLabel: String? = nil,
+         accessibilityHint: String? = nil,
+         @ViewBuilder options: () -> Options) {
+        self.title = title
+        self._selection = selection
+        self.options = options()
+        self.customAccessibilityLabel = accessibilityLabel
+        self.customAccessibilityHint = accessibilityHint
+    }
+
+    var body: some View {
+        ControlRow(title) {
+            Picker(title, selection: $selection) {
+                options
+            }
+            .pickerStyle(.menu)
+            .labelsHidden()
+            .frame(minWidth: Self.valueWidth, alignment: .trailing)
+            .contentShape(Rectangle())
+            .frame(minHeight: 44)
+            .accessibilityLabel(customAccessibilityLabel ?? title)
+            .accessibilityHint(customAccessibilityHint ?? "")
+        }
     }
 }
