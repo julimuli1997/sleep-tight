@@ -1,11 +1,13 @@
 # Sleep Tight
 
 Eine iPhone-App, die nachts Audio-Events erkennt (Schnarchen, Sprechen, Geräusche),
-sie auf dem Gerät misst und auf Knopfdruck von einem Modell erklären lässt.
+sie auf dem Gerät misst und von einem Modell erklären lässt — auf Knopfdruck oder,
+wenn du es einschaltest, einmal pro Morgen.
 
 **Es gibt keinen Server.** Aufnahme, Transkript, Akustik-Metriken und die Analyse
-liegen auf dem Telefon. Raus geht ausschließlich ein **Text-Payload** — und der nur,
-wenn du den Knopf drückst. Kein Konto, kein Abo, kein Backend.
+liegen auf dem Telefon. Raus geht ausschließlich ein **Text-Payload**: manuell nur,
+wenn du den Knopf drückst; automatisch nur nach ausdrücklicher Bestätigung und dann
+nur Aggregate (Bewegung, Pegel, Zeiten). Kein Konto, kein Abo, kein Backend.
 
 ```
 ┌────────────────────────────────────────┐         HTTPS, ein POST        ┌──────────────────────┐
@@ -110,7 +112,17 @@ Auf dem Tab **Sleep** den Mond antippen. Was dann passiert:
    und liegt unter `Application Support/SleepTracker/Clips` — aufgeräumt nach Größe und
    Alter (500 MB, 30 Tage).
 5. **Stoppen** → die Nacht steht als *Recorded* da. Transkript und Akustik entstehen sofort
-   lokal; erst **Analyze this night** schickt das Payload.
+   lokal; **Analyze this night** im Graph schickt das Payload.
+
+**Analyse: manuell oder automatisch.** Standard ist **aus**. Ein Tipp im Graph analysiert
+diese eine Nacht mit genau den Feldern, die unter *Settings → AI Model → What gets sent*
+eingeschaltet sind. Wer **Automatic analysis** einschaltet, bestätigt vorher einen
+Consent-Sheet: dann schickt die App nach jedem gespeicherten Morgen nur **Aggregate** —
+Bewegungs-Zusammenfassung, Pegel-Metriken der Nacht und die Zeiten — ohne Transkript,
+ohne Event-Liste und ohne Audio. Fehlt der Key, ist nichts gespeichert oder wurde
+Provider/Adresse/Key geändert, bleibt der Schalter aus bzw. verlangt eine neue Bestätigung.
+Schlägt ein automatischer Lauf fehl, steht im Graph eine neutrale Zeile („Automatic
+analysis failed. Night saved.") — der Provider-Fehlertext erscheint dort nie.
 
 **Automatisch starten:** der Stern oben rechts öffnet die Fenster pro Wochengruppe
 (*Settings → Scheduled nights*). Die App armt sich vorher, hält den Audiokanal, startet zur
@@ -138,7 +150,9 @@ schon beim Stoppen angereichert und nicht erst beim Öffnen von History.
 * **“What was sent”** — das exakte JSON, das rausgegangen ist.
 * **“Preview what would be sent”** zeigt dasselbe vor dem Senden, ohne etwas zu senden.
 
-Ein zweiter Lauf („Ask again") ersetzt die gespeicherte Analyse dieser Nacht.
+Ein zweiter Lauf ist nur bei einer **veralteten** Analyse nötig — die Nacht hat seit dem
+Lauf neue Events bekommen; dann ersetzt **Analyze again** die gespeicherte Analyse dieser
+Nacht. Ist sie aktuell, steht dort nur die Anzahl der Findings ohne Aktion.
 
 ### Clips anhören
 

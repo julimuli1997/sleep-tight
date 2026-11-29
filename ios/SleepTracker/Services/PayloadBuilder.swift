@@ -79,7 +79,51 @@ enum PayloadBuilder {
 
     // MARK: - Envelope
 
+    /// What a run may put into the request.
+    ///
+    /// Two runs exist, so there are two scopes. A tapped run keeps the user's
+    /// `PrivacyPolicy` field by field. The unattended morning run sends aggregates only:
+    /// motion, sound-level metrics and session times, never a transcript and never a
+    /// per-event row, whatever the manual switches happen to say.
+    enum Scope {
+        case manual(PrivacyPolicy)
+        case aggregateOnly
+
+        var policy: PrivacyPolicy {
+            switch self {
+            case .manual(let policy): return policy
+            case .aggregateOnly: return .aggregatesOnly
+            }
+        }
+
+        /// Automatic runs carry `sound`: one summary over the night, not per-event rows.
+        var carriesSoundSummary: Bool {
+            if case .aggregateOnly = self { return true }
+            return false
+        }
+
+        /// A name for the scope, for logs and the stored payload snapshot.
+        var name: String {
+            switch self {
+            case .manual: return "manual"
+            case .aggregateOnly: return "automatic-aggregates"
+            }
+        }
+    }
+
+    static func build(session: SleepSession, scope: Scope) -> Prepared {
+        build(session: session, policy: scope.policy, carriesSoundSummary: scope.carriesSoundSummary)
+    }
+
     static func build(session: SleepSession, policy: PrivacyPolicy) -> Prepared {
+        build(session: session, policy: policy, carriesSoundSummary: false)
+    }
+
+    private static func build(
+        session: SleepSession,
+        policy: PrivacyPolicy,
+        carriesSoundSummary: Bool
+    ) -> Prepared {
         var payload: [String: Any] = [:]
         let start = session.startedAt
         let end = session.endedAt
@@ -94,6 +138,11 @@ enum PayloadBuilder {
                 payload["started_at"] = iso(start)
                 payload["ended_at"] = end.map(iso)
             }
+        }
+
+        // The automatic scope's only sound evidence: four numbers about the night.
+        if carriesSoundSummary, let block = soundBlock(session) {
+            payload["sound"] = block
         }
 
         if policy.eventDetails || policy.transcripts || policy.acousticMetrics {
@@ -194,6 +243,60 @@ enum PayloadBuilder {
         guard !values.isEmpty else { return 0 }
         let index = min(values.count - 1, max(0, Int((pct / 100 * Double(values.count - 1)).rounded())))
         return values[index]
+    }
+
+    // MARK: - Sound summary (automatic scope)
+
+    /// Loudness about the night as a whole, never per event. The automatic scope has no
+    /// event rows, so the model gets the count, the measured seconds and the two levels
+    /// that summarise them.
+    private static func soundBlock(_ session: SleepSession) -> [String: Any]? {
+        guard !session.events.isEmpty else { return nil }
+        var block: [String: Any] = [
+            "events": session.events.count,
+            "event_seconds": session.events.reduce(0) { $0 + max($1.durationSeconds, 0) }
+        ]
+        let measured = session.events.compactMap(\.features)
+        guard !measured.isEmpty else { return block }
+        let peaks = measured.map(\.peakDbfs)
+        let rms = measured.map(\.rmsDbfs)
+        block["peak_dbfs"] = rounded(peaks.max() ?? 0, places: 1)
+        block["mean_rms_dbfs"] = rounded(rms.reduce(0, +) / Double(rms.count), places: 1)
+        return block
+    }
+
+    /// The envelope an unattended run would send, built from example numbers. The
+    /// consent sheet shows this before the switch can be turned on; nothing is read
+    /// from a real night and nothing is sent.
+    static func aggregatePreview() -> [String: Any] {
+        let start = Date(timeIntervalSince1970: 0)
+        var session = SleepSession(
+            startedAt: start,
+            endedAt: start.addingTimeInterval(7 * 3600)
+        )
+        session.motionSamples = (0..<8).map { hour in
+            MotionSampleData(
+                timestamp: start.addingTimeInterval(Double(hour) * 3000),
+                accX: 0.01, accY: 0.02, accZ: 1.0
+            )
+        }
+        session.events = [
+            AudioEvent(
+                occurredAt: start.addingTimeInterval(3 * 3600),
+                durationSeconds: 30,
+                eventType: "snoring",
+                features: AudioFeatures(
+                    durationSeconds: 30,
+                    sampleRate: 16_000,
+                    peakDbfs: -18,
+                    rmsDbfs: -34,
+                    zcrPerSecond: 120,
+                    spectralCentroidHz: 210,
+                    bandEnergyDb: ["low_60_300": -20, "speech_300_3400": -40]
+                )
+            )
+        ]
+        return build(session: session, scope: .aggregateOnly).json
     }
 
     // MARK: - Text hygiene

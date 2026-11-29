@@ -556,8 +556,8 @@ struct SessionDetailView: View {
         .tint(Theme.indigo)
         .task { loadStoredAnalysis() }
         .onChange(of: sessionManager.analyzingSessionID) { _, running in
-            // An analysis started from the Sleep tab finishes while this screen is
-            // open: refresh instead of showing the state from before it ran.
+            // An analysis started from the graph (or automatically) finishes while this
+            // screen is open: refresh instead of showing the state from before it ran.
             if running == nil { loadStoredAnalysis() }
         }
         .onDisappear { playback.handleDisappear() }

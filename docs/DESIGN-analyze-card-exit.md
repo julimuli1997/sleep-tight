@@ -1,5 +1,10 @@
 # Analyze card: the completion state, and where the page centres
 
+> **Superseded.** The Sleep-tab card this note describes no longer exists. Analysis is
+> offered by `AnalysisStatusRow` under the graph, and the row's states are the ones in
+> that file. This document is kept as the history of why the card's completion phase and
+> the page centring were built the way they were; do not read it as current behaviour.
+
 Lane `analyze-card-exit-t_470dc29b`, 2026-11-23. Touches
 `ios/SleepTracker/Views/RecordingView.swift` only.
 

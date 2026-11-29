@@ -17,13 +17,40 @@ enum AnalysisStore {
     /// The file for one night. `directory` defaults to the app's own; the harness passes
     /// a temporary tree so `AnalysisOneShot` can be exercised without the real container.
     static func url(for sessionID: UUID, in directory: URL = AppPaths.analysis) -> URL {
-        AppPaths.ensure(directory)
+        prepared(directory)
             .appendingPathComponent("\(sessionID.uuidString).json")
+    }
+
+    /// The directory in the state this store requires: present, excluded from backup,
+    /// and holding files with an explicit protection class. An analysis carries the
+    /// night's summary and the payload snapshot, so it gets the same treatment as a clip
+    /// — there is no reason for either to be mirrored off the phone.
+    private static func prepared(_ directory: URL) -> URL {
+        let url = AppPaths.ensure(directory)
+        var values = URLResourceValues()
+        values.isExcludedFromBackup = true
+        var mutable = url
+        try? mutable.setResourceValues(values)
+        return url
     }
 
     @discardableResult
     static func save(_ stored: StoredAnalysis, for sessionID: UUID, in directory: URL = AppPaths.analysis) -> Bool {
-        JSONFileStore.save(stored, to: url(for: sessionID, in: directory))
+        let fileURL = url(for: sessionID, in: directory)
+        guard JSONFileStore.save(stored, to: fileURL) else { return false }
+        protect(fileURL)
+        return true
+    }
+
+    /// `completeUntilFirstUserAuthentication`, not `complete`: the unattended run reads
+    /// and writes this file while the phone is locked, and `complete` would make it
+    /// unreadable until the next unlock. The class still keeps the file encrypted at
+    /// rest and out of a backup restored on another device.
+    private static func protect(_ fileURL: URL) {
+        try? FileManager.default.setAttributes(
+            [.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication],
+            ofItemAtPath: fileURL.path
+        )
     }
 
     static func load(for sessionID: UUID, in directory: URL = AppPaths.analysis) -> StoredAnalysis? {

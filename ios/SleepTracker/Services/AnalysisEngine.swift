@@ -93,14 +93,15 @@ enum AnalysisEngine {
     }
 
     /// One analysis run. `key` comes from the Keychain at the call site so it lives as
-    /// briefly as possible.
+    /// briefly as possible. `scope` decides what may leave the phone: a tapped run uses
+    /// the user's toggles, the unattended run aggregates only.
     static func run(
         session: SleepSession,
-        policy: PrivacyPolicy,
+        scope: PayloadBuilder.Scope,
         config: LLMConfig,
         key: String?
     ) async throws -> (analysis: SessionAnalysis, prepared: PayloadBuilder.Prepared) {
-        let prepared = PayloadBuilder.build(session: session, policy: policy)
+        let prepared = PayloadBuilder.build(session: session, scope: scope)
         guard !prepared.json.isEmpty else { throw AnalysisError.noEvidence }
         let messages = try PayloadBuilder.messages(for: prepared)
 

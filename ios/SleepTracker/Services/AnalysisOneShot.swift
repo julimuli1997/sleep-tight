@@ -2,8 +2,8 @@ import Foundation
 
 /// One analysis per night — the rule, in one place.
 ///
-/// Two answers used to live in two places. The Sleep screen offered its card to every
-/// finished night, so an analysed night came back after a relaunch with an
+/// Two answers used to live in two places. The *retired* Sleep-tab card offered itself
+/// to every finished night, so an analysed night came back after a relaunch with an
 /// "Analyze again" button; and `analyzeSession` only refused a second run while *any*
 /// run was in flight, which blocked a different night and left the same night free to
 /// run again a second later. Both are facts about one night, so both are decided here:
@@ -12,6 +12,10 @@ import Foundation
 ///     artefact History reads, durable across a re-render, a navigation and a relaunch;
 ///   * **in flight** is a per-night set, so a rapid second tap on the same night is
 ///     refused while a different night stays eligible.
+///
+/// The graph row has one legitimate repeat: a stored analysis older than the night's
+/// latest evidence. `runForced` replaces that file inside the same guard, so the delete
+/// and the write cannot interleave with another tap.
 ///
 /// A failed run writes nothing, so the night stays eligible and the existing retry
 /// keeps working. Nothing here talks to a provider: `runOnce` takes the run as a
@@ -74,5 +78,25 @@ final class AnalysisOneShot {
         // A thrown run must release the guard: a failure is not a completed analysis.
         defer { nightsInFlight.remove(sessionID) }
         return .ran(try await inference())
+    }
+
+    /// Replaces the stored analysis for a night, for the one case `runOnce` must not
+    /// answer from the file: an analysis older than the night's latest evidence.
+    ///
+    /// `replace` runs inside the in-flight guard, so a double tap cannot delete the file
+    /// the first run is about to write, and a second trigger is refused before anything
+    /// is removed.
+    func runForced(
+        sessionID: UUID,
+        replace: () -> Void,
+        inference: () async throws -> SessionAnalysis
+    ) async throws -> SessionAnalysis {
+        guard !nightsInFlight.contains(sessionID) else {
+            throw AnalysisError.provider("An analysis is already running for this night.")
+        }
+        nightsInFlight.insert(sessionID)
+        defer { nightsInFlight.remove(sessionID) }
+        replace()
+        return try await inference()
     }
 }

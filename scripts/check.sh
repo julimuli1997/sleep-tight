@@ -157,11 +157,12 @@ run request-budget \
     scripts/verify-request-budget.swift \
     ios/SleepTracker/Services/RequestBudget.swift
 
-# One analysis per night, and the file is the memory. The card's visibility and the
-# guarded entry point both read the stored analysis, so a repeat must come back with the
-# stored result before anything is enriched or sent — this drives the real gate and the
-# real store against a temporary tree with a spy in the provider's place. The Sleep
-# screen itself still needs a capture; this pins the rule behind it.
+# One analysis per night, and the file is the memory. The graph row and the guarded
+# entry point both read the stored analysis, so a repeat must come back with the stored
+# result before anything is enriched or sent — and a forced re-run must replace that
+# file behind the same in-flight guard. This drives the real gate and the real store
+# against a temporary tree with a spy in the provider's place. The row itself still
+# needs a capture; this pins the rule behind it.
 run analysis-one-shot \
     scripts/verify-analysis-one-shot.swift \
     ios/SleepTracker/Services/AnalysisOneShot.swift \

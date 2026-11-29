@@ -180,24 +180,25 @@ struct InsightsContent: View {
         
 
         .onAppear {
-        if chart == nil { load(sessionID: selected?.id, resetWindow: true) }
-        else if waitingForEnd { load(sessionID: selected?.id, resetWindow: false) }
-        applyRouterFocus()
+            if chart == nil { load(sessionID: selected?.id, resetWindow: true) }
+            else if waitingForEnd { load(sessionID: selected?.id, resetWindow: false) }
+            applyRouterFocus()
         }
         .onChange(of: sessionManager.savedSessions.count) { _, _ in
-        // A night that just finished becomes selectable without reopening the tab.
-        if chart == nil, let first = nights.first { load(sessionID: first.id, resetWindow: true) }
-        // Stopping happens on the Sleep tab, so the graph keeps the live night's chart
-        // until it is asked again — and a chart prepared from a running night can never
-        // carry a score. This is the ask.
-        else if waitingForEnd { load(sessionID: selected?.id, resetWindow: false) }
+            // A night that just finished becomes selectable without reopening the tab.
+            if chart == nil, let first = nights.first { load(sessionID: first.id, resetWindow: true) }
+            // Stopping happens on the Sleep tab, so the graph keeps the live night's chart
+            // until it is asked again — and a chart prepared from a running night can never
+            // carry a score. This is the ask.
+            else if waitingForEnd { load(sessionID: selected?.id, resetWindow: false) }
         }
         .onChange(of: router.request) { _, _ in applyRouterFocus() }
         .onChange(of: sessionManager.analyzingSessionID) { _, running in
-        if running == nil, let id = selected?.id {
+            // Only the night the chart is showing: a finished run for another row must
+            // not pair its analysis with this chart.
+            guard running == nil, let id = chart?.sessionID else { return }
             stored = AnalysisStore.load(for: id)
             storedSessionID = id
-        }
         }
         .onDisappear { playback.handleDisappear() }
         // The no-key row asks for the screen that fixes it, without leaving the chart.
@@ -1036,21 +1037,22 @@ struct InsightsContent: View {
         // rendered chart and its pill untouched rather than blank them on the way out.
         scoreState = .pending
         loadError = nil
-        selfReport = MorningNoteStore.note(for: session.id)
-        stored = AnalysisStore.load(for: session.id)
-        storedSessionID = session.id
         healthSegments = []
         healthMessage = nil
         highlightedEventID = nil
 
-        let report = selfReport
         // Captured before the hop: the score's consistency window needs the other
         // nights, and reading the manager from a detached task would make the input
         // depend on whichever thread got there first.
         let history = nights
         Task.detached(priority: .userInitiated) {
+            let report = MorningNoteStore.note(for: session.id)
             // 28 000 samples: bucketing is cheap but it is not a view update.
             let prepared = InsightsStore.chartData(for: session, selfReport: report)
+            // Read here, not before the hop: the note, the analysis and the chart are the
+            // same night's, and committing them separately let an analysis from the newly
+            // selected night sit under the previous night's chart for a frame.
+            let storedAnalysis = AnalysisStore.load(for: session.id)
             // Scored from the very summary the plot is drawn from, so identity with the
             // chart is structural rather than inferred through a cache read — and no path
             // on this screen can run the estimator a second time. A night with no end has
@@ -1061,7 +1063,13 @@ struct InsightsContent: View {
             )
             let resolved: ScoreState = session.endedAt == nil ? .running : .ready(score)
             await MainActor.run {
+                // One commit: the chart, its analysis and the id they belong to land
+                // together, so no render can pair one night's analysis with another's
+                // chart.
                 chart = prepared
+                selfReport = report
+                stored = storedAnalysis
+                storedSessionID = session.id
                 scoreState = resolved
                 isLoading = false
                 if resetWindow {

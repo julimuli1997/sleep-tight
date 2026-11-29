@@ -59,7 +59,7 @@ struct SettingsView: View {
                             }
                             .buttonStyle(.plain)
                             .card(padding: Space.xl)
-                            caption("A night is analysed on request from the Sleep tab. Only a text payload leaves this iPhone — never the audio.")
+                            caption("A night is analysed from its graph. Automatic analysis is off by default; when on, it sends aggregates only — never the audio.")
                         }
 
                         // Between "what the night records" and "what the app is": the

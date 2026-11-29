@@ -100,6 +100,17 @@ struct PrivacyPolicy: Codable, Equatable {
         redactTimes: true
     )
 
+    /// What an unattended run may send, whatever the manual toggles say: motion,
+    /// sound-level aggregates and session times. Transcripts and per-event detail off.
+    static let aggregatesOnly = PrivacyPolicy(
+        transcripts: false,
+        eventDetails: false,
+        acousticMetrics: false,
+        motion: true,
+        sessionTimes: true,
+        redactTimes: true
+    )
+
     /// Nothing that carries meaning is being shared.
     var sendsNothing: Bool {
         !(transcripts || eventDetails || acousticMetrics || motion || sessionTimes)

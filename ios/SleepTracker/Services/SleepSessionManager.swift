@@ -40,10 +40,10 @@ final class SleepSessionManager: ObservableObject {
     }
 
     /// The single durable answer to "has this night been analysed?" — the predicate the
-    /// Sleep screen's card uses for its own visibility, and the one the guarded entry
-    /// point (`analyzeSession`) decides on. Memoised through `analysisPresence` because
-    /// `AnalysisStore.presence` decodes the file and a card must not do that while it
-    /// draws; both are built from the same file, so they cannot drift for long.
+    /// graph row's sibling and the guarded entry point (`analyzeSession`) decide on.
+    /// Memoised through `analysisPresence` because `AnalysisStore.presence` decodes the
+    /// file and a row must not do that while it draws; both are built from the same
+    /// file, so they cannot drift for long.
     func isAnalyzed(_ sessionID: UUID) -> Bool {
         presence(for: sessionID) == .analyzed
     }
@@ -75,9 +75,19 @@ final class SleepSessionManager: ObservableObject {
 
     @Published private(set) var analysisStage: AnalysisStage?
 
-    /// Nights this process has already started an automatic run for, so one save cannot
-    /// queue a second run on the next `@Published` redraw.
-    private var autoAnalysisStarted: Set<UUID> = []
+    /// The one run slot. `AnalysisOneShot` refuses a second run *for the same night*;
+    /// this refuses a second run at all, so `analyzingSessionID`/`analysisStage` can
+    /// never be overwritten by another night's run.
+    private var analysisRun: UUID?
+    /// The unattended run in flight, so turning the switch off cancels it instead of
+    /// letting it spend the quota.
+    private var autoAnalysisTask: Task<Void, Never>?
+    /// Nights waiting for an unattended run. Persisted: a night saved while another
+    /// recording was live is not forgotten when the process ends.
+    private var pendingAutoSessions: Set<UUID> = LocalSettings.pendingAutoSessions
+    /// Nights whose unattended run failed. The graph row says one neutral line; the
+    /// provider's own text never reaches it.
+    @Published private(set) var automaticAnalysisFailures: Set<UUID> = []
     @Published var errorMessage: String?
     /// Why the alarm is not scheduled, when that is the case. Deliberately separate
     /// from `errorMessage`: a missing alarm does not invalidate the night, the hard
@@ -162,6 +172,30 @@ final class SleepSessionManager: ObservableObject {
         detector.$eventLimitReached.receive(on: DispatchQueue.main).assign(to: &$eventLimitReached)
         motionTracker.$sampleCount.receive(on: DispatchQueue.main).assign(to: &$motionSampleCount)
         missedNightNotice = Self.consumeMissedNightNotice()
+        // The switch can move while an unattended run is in flight, and a pending night
+        // must not wait forever for the next save. Both are one-line handlers on purpose:
+        // the queue and the cancellation already live in this object.
+        NotificationCenter.default.publisher(for: LocalSettings.autoAnalyzeDidChange)
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in
+                Task { @MainActor in
+                    guard let self else { return }
+                    if LocalSettings.autoAnalyze {
+                        self.drainPendingAutoAnalysis()
+                    } else {
+                        self.cancelAutomaticAnalysis(clearQueue: true)
+                    }
+                }
+            }
+            .store(in: &cancellables)
+        // The morning drain: the app coming forward is the one moment a night saved
+        // while recording was live can finally be sent.
+        NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in
+                Task { @MainActor in self?.drainPendingAutoAnalysis() }
+            }
+            .store(in: &cancellables)
         if UserDefaults.standard.bool(forKey: ArmingSettings.autoArmKey), policy.isEnabled {
             // Test/support affordance (launch argument) — see ArmingSettings.
             Task { await armSession() }
@@ -446,23 +480,28 @@ final class SleepSessionManager: ObservableObject {
     /// spending the quota twice; a different night is not blocked by that guard. A failed
     /// run stores nothing, so the retry that follows it still runs.
     ///
-    /// - Parameter transcriber: `nil` skips transcription and keeps metrics only. Used
-    ///   by the unattended probe, where a permission prompt would block a run nobody
-    ///   is there to tap.
+    /// - Parameters:
+    ///   - transcriber: `nil` skips transcription and keeps metrics only. Used by the
+    ///     unattended run, where a permission prompt would block a run nobody is there
+    ///     to tap.
+    ///   - automatic: `true` for the morning run. It sends aggregates only, refuses a
+    ///     provider it cannot prove was configured, and re-checks the switch right
+    ///     before the request.
     @discardableResult
     func analyzeSession(
         _ session: SleepSession,
-        transcriber: Transcriber? = SpeechTranscriber.shared
+        transcriber: Transcriber? = SpeechTranscriber.shared,
+        automatic: Bool = false
     ) async throws -> SessionAnalysis {
         let outcome = try await analysisOneShot.runOnce(sessionID: session.id) {
-            try await self.runAnalysis(session, transcriber: transcriber)
+            try await self.runAnalysis(session, transcriber: transcriber, automatic: automatic)
         }
         switch outcome {
         case .ran(let analysis):
             return analysis
         case .alreadyStored(let stored):
             // The file is the truth and the memo may not have caught up (an analysis
-            // written by an earlier launch of this process). Heal it so the card's
+            // written by an earlier launch of this process). Heal it so the row's
             // predicate agrees with the answer the caller just got.
             if analysisPresence[session.id] != .analyzed {
                 analysisPresence[session.id] = .analyzed
@@ -472,24 +511,73 @@ final class SleepSessionManager: ObservableObject {
         }
     }
 
-    /// The actual run — only reached through `analyzeSession`, i.e. only for a night that
-    /// passed the one-shot rule.
+    /// Replaces a stored analysis that is older than the night's latest evidence.
+    ///
+    /// This is the graph row's "Analyze again" and the only path that deletes a stored
+    /// result; `runOnce` would otherwise answer from the file and send nothing. The
+    /// delete and the write share `AnalysisOneShot`'s in-flight guard, so a rapid second
+    /// tap cannot remove the file the first run is about to write.
+    @discardableResult
+    func reanalyzeSession(
+        _ session: SleepSession,
+        transcriber: Transcriber? = SpeechTranscriber.shared
+    ) async throws -> SessionAnalysis {
+        // Checked before the file is removed: losing a stored analysis to a run that
+        // cannot start would be worse than refusing the tap.
+        guard analysisRun == nil else {
+            throw AnalysisError.provider("An analysis is already running.")
+        }
+        return try await analysisOneShot.runForced(
+            sessionID: session.id,
+            replace: { [weak self] in
+                AnalysisStore.delete(for: session.id)
+                self?.analysisPresence[session.id] = .notAnalyzed
+                self?.automaticAnalysisFailures.remove(session.id)
+            },
+            inference: { [weak self] in
+                guard let self else { throw AnalysisError.provider("The analysis was cancelled.") }
+                return try await self.runAnalysis(session, transcriber: transcriber, automatic: false)
+            }
+        )
+    }
+
+    /// The actual run — only reached through `analyzeSession`/`reanalyzeSession`, i.e. only
+    /// for a night that passed the one-shot (or forced) rule.
     private func runAnalysis(
         _ session: SleepSession,
-        transcriber: Transcriber?
+        transcriber: Transcriber?,
+        automatic: Bool
     ) async throws -> SessionAnalysis {
-        let config = LocalSettings.config()
-        let policy = LocalSettings.policy()
-        guard config.hasKey else {
-            throw ProviderClient.ProviderError.missingKey
+        let config: LLMConfig
+        if automatic {
+            // An unattended run may only use a configuration the user actually stored.
+            // `config()` would fall back to a baked endpoint; this does not.
+            guard let stored = LocalSettings.storedConfig(), stored.hasKey else {
+                throw AnalysisError.provider("Automatic analysis needs a saved provider and key.")
+            }
+            config = stored
+        } else {
+            config = LocalSettings.config()
+            guard config.hasKey else {
+                throw ProviderClient.ProviderError.missingKey
+            }
         }
-        // The single visible progress slot. The per-night guard is `AnalysisOneShot`;
-        // this only tells the graph which night is running and which checkpoint it has
-        // reached. Both are cleared on every exit path.
+        let policy = LocalSettings.policy()
+        // A tapped run keeps the user's toggles. The unattended run sends aggregates
+        // only, whatever those toggles say.
+        let scope: PayloadBuilder.Scope = automatic ? .aggregateOnly : .manual(policy)
+        // One run at a time, and it names one night from start to finish. Without this
+        // slot a second night could overwrite `analyzingSessionID` and the row would show
+        // another night's stage.
+        guard analysisRun == nil else {
+            throw AnalysisError.provider("An analysis is already running.")
+        }
+        analysisRun = session.id
         analyzingSessionID = session.id
         analysisStage = .sending
         defer {
-            if analyzingSessionID == session.id {
+            if analysisRun == session.id {
+                analysisRun = nil
                 analyzingSessionID = nil
                 analysisStage = nil
             }
@@ -497,7 +585,7 @@ final class SleepSessionManager: ObservableObject {
 
         let enriched = await AnalysisEngine.enrich(
             session: session,
-            policy: policy,
+            policy: scope.policy,
             transcriber: transcriber
         )
         if let index = savedSessions.firstIndex(where: { $0.id == enriched.id }) {
@@ -508,9 +596,20 @@ final class SleepSessionManager: ObservableObject {
         // this point is the provider reading it.
         analysisStage = .reading
 
+        if automatic {
+            // Last gate before the request: the switch may have moved, the configuration
+            // may have changed, or the task may have been cancelled while enriching.
+            guard LocalSettings.autoAnalyze,
+                  LocalSettings.autoAnalyzeIsConfirmed,
+                  !Task.isCancelled
+            else {
+                throw AnalysisError.provider("Automatic analysis was turned off before it was sent.")
+            }
+        }
+
         let (analysis, prepared) = try await AnalysisEngine.run(
             session: enriched,
-            policy: policy,
+            scope: scope,
             config: config,
             key: LocalSettings.apiKey()
         )
@@ -552,6 +651,7 @@ final class SleepSessionManager: ObservableObject {
             savedSessions[index].analyzedAt = analysis.createdAt
             saveSessions()
         }
+        automaticAnalysisFailures.remove(enriched.id)
         log.notice("analysed session \(enriched.id.uuidString.prefix(8), privacy: .public)")
         return analysis
     }
@@ -561,25 +661,104 @@ final class SleepSessionManager: ObservableObject {
         AnalysisStore.load(for: session.id)
     }
 
-    /// Automatic analysis, only when the user turned it on and a key exists.
+    /// Queues automatic analysis for a night that was just saved, and starts the queue
+    /// when the device is free. Off by default; a night is marked pending rather than
+    /// dropped, so a save that lands while another recording is live is not forgotten.
+    private func enqueueAutoAnalysis(_ session: SleepSession) {
+        guard LocalSettings.autoAnalyze else { return }
+        pendingAutoSessions.insert(session.id)
+        persistPendingAutoSessions()
+        drainPendingAutoAnalysis()
+    }
+
+    /// Starts the oldest pending night when nothing blocks it.
     ///
-    /// Called where the save actually completes (inside `stopSession`'s persistence
-    /// task), not from a view, so leaving the Sleep tab does not cancel it. Four
-    /// guards: the setting, a key, the night has not been analysed, and this process
-    /// has not already started a run for it. `AnalysisOneShot` still holds the durable
-    /// per-night rule underneath, so the two cannot spend the quota twice.
-    private func autoAnalyzeIfEnabled(_ session: SleepSession) {
-        guard LocalSettings.autoAnalyze, LocalSettings.config().hasKey else { return }
-        guard !isRecording, analyzingSessionID == nil else { return }
-        guard presence(for: session.id) != .analyzed else { return }
-        guard !autoAnalysisStarted.contains(session.id) else { return }
-        autoAnalysisStarted.insert(session.id)
-        log.notice("auto-analysis enabled — starting for \(session.id.uuidString.prefix(8), privacy: .public)")
-        Task { [weak self] in
-            // A failure is not a UI event here: the graph's own row offers the retry,
-            // and an unattended morning must not pop anything.
-            _ = try? await self?.analyzeSession(session)
+    /// Every condition that makes a run unsafe keeps the night pending: a live
+    /// recording and another run in flight both return without touching the marker, and
+    /// the next app-active notification (or the next stop) drains it. A night that can
+    /// never run — the switch is off, or no stored provider exists — is dropped instead,
+    /// because holding it would fire a stale night later.
+    func drainPendingAutoAnalysis() {
+        guard LocalSettings.autoAnalyze else {
+            pendingAutoSessions.removeAll()
+            persistPendingAutoSessions()
+            return
         }
+        guard LocalSettings.autoAnalyzeIsConfirmed,
+              let config = LocalSettings.storedConfig(),
+              config.hasKey
+        else {
+            pendingAutoSessions.removeAll()
+            persistPendingAutoSessions()
+            return
+        }
+        guard !isRecording, analysisRun == nil, autoAnalysisTask == nil else { return }
+        let queued = savedSessions
+            .filter { pendingAutoSessions.contains($0.id) && $0.endedAt != nil }
+            .sorted { $0.startedAt < $1.startedAt }
+        guard let session = queued.first else {
+            // Anything left is a night that is no longer on this device.
+            let live = Set(savedSessions.map(\.id))
+            let stale = pendingAutoSessions.subtracting(live)
+            if !stale.isEmpty {
+                pendingAutoSessions.subtract(stale)
+                persistPendingAutoSessions()
+            }
+            return
+        }
+        if presence(for: session.id) == .analyzed {
+            pendingAutoSessions.remove(session.id)
+            persistPendingAutoSessions()
+            drainPendingAutoAnalysis()
+            return
+        }
+        log.notice("automatic analysis starting for \(session.id.uuidString.prefix(8), privacy: .public)")
+        automaticAnalysisFailures.remove(session.id)
+        // `transcriber: nil` is not an optimisation: an unattended run must not raise a
+        // speech permission prompt. The aggregate scope sends no transcript anyway.
+        autoAnalysisTask = Task { [weak self] in
+            guard let self else { return }
+            var failed = false
+            do {
+                _ = try await self.analyzeSession(
+                    session,
+                    transcriber: nil,
+                    automatic: true
+                )
+            } catch {
+                // A cancellation is the user turning the switch off, not a failure.
+                failed = !Task.isCancelled
+                log.notice("automatic analysis did not finish for \(session.id.uuidString.prefix(8), privacy: .public)")
+            }
+            self.pendingAutoSessions.remove(session.id)
+            self.persistPendingAutoSessions()
+            if failed {
+                // One neutral line on the graph row; the provider's text is never shown.
+                self.automaticAnalysisFailures.insert(session.id)
+            }
+            self.autoAnalysisTask = nil
+            self.drainPendingAutoAnalysis()
+        }
+    }
+
+    /// The switch went off. An in-flight unattended run is cancelled; a tap-started run
+    /// is the user's own and keeps going.
+    private func cancelAutomaticAnalysis(clearQueue: Bool) {
+        autoAnalysisTask?.cancel()
+        autoAnalysisTask = nil
+        if clearQueue {
+            pendingAutoSessions.removeAll()
+            persistPendingAutoSessions()
+        }
+    }
+
+    private func persistPendingAutoSessions() {
+        LocalSettings.pendingAutoSessions = pendingAutoSessions
+    }
+
+    /// The graph row clears a stale failure when the user retries by hand.
+    func clearAutomaticAnalysisFailure(_ sessionID: UUID) {
+        automaticAnalysisFailures.remove(sessionID)
     }
 
     /// The one permission state the UI has to know before a tap: `denied` means
@@ -668,7 +847,6 @@ final class SleepSessionManager: ObservableObject {
             // `currentSession` — the next stop then wrote `endedAt` onto the wrong one.
             if currentSession?.id == stoppedID { currentSession = session }
             if let url = continuousURL { try? FileManager.default.removeItem(at: url) }
-            finishPersistenceTask()
 
             // Local enrichment now, while the audio still exists: acoustic metrics and
             // the on-device transcript are the only parts of the night that outlive the
@@ -682,11 +860,16 @@ final class SleepSessionManager: ObservableObject {
                 savedSessions[index] = enriched
             }
             if currentSession?.id == stoppedID { currentSession = enriched }
-            saveSessions()
-            // The night is saved and enriched: the one point an automatic run may start.
-            // Guarded on the setting, the key and this night, and skipped while another
-            // recording is live (`isRecording`).
-            autoAnalyzeIfEnabled(enriched)
+            let saved = saveSessions()
+            // Only a night that is actually on disk may be queued: a failed save leaves
+            // nothing durable to attach a result to, and the marker would outlive it.
+            if saved {
+                enqueueAutoAnalysis(enriched)
+            }
+            // The background task stays alive until the request is enqueued: iOS may
+            // suspend the process the moment audio stops, and a queue entry written
+            // after suspension is a queue entry that never happened.
+            finishPersistenceTask()
         }
     }
 

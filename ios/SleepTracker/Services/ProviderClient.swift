@@ -55,7 +55,11 @@ final class ProviderClient {
             case .badURL(let url):
                 return "The provider URL is not valid: \(url)"
             case let .http(status, detail):
-                return "The provider answered \(status). \(detail)"
+                // `detail` is the provider's own body. It can echo the request back —
+                // a key, a transcript — so it is never rendered: it goes to the log,
+                // and the screen gets fixed copy for the status.
+                providerLog.error("provider body for \(status, privacy: .public) (not shown): \(detail, privacy: .private)")
+                return Self.copy(forHTTPStatus: status)
             case .transport(let detail):
                 return "The provider could not be reached: \(detail)"
             case .emptyReply:
@@ -81,6 +85,31 @@ final class ProviderClient {
                 return "The analysis took longer than \(seconds) s and was stopped."
             case .cancelled:
                 return "The analysis was cancelled."
+            }
+        }
+
+        /// Fixed copy for an HTTP status. The provider's response body never reaches the
+        /// screen: it is untrusted text that can carry the request back out.
+        static func copy(forHTTPStatus status: Int) -> String {
+            switch status {
+            case 400:
+                return "The provider rejected the request (400). Check the model name."
+            case 401, 403:
+                return "The provider rejected the key (\(status)). Check it in Settings → AI Model."
+            case 404:
+                return "The provider did not find that model or address (404). Check both in Settings → AI Model."
+            case 408:
+                return "The provider timed out (408). Try again."
+            case 413:
+                return "The request was too large for this provider (413)."
+            case 422:
+                return "The provider could not read the request (422). Check the model name."
+            case 429:
+                return "The provider is rate limiting this app (429). Nothing was retried — try again later."
+            case 500...599:
+                return "The provider failed on its side (\(status)). Try again later."
+            default:
+                return "The provider answered \(status). Nothing was changed."
             }
         }
     }

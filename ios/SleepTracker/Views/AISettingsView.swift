@@ -18,8 +18,9 @@ struct AISettingsView: View {
     @State private var removeKey = false
     @State private var privacy = LocalSettings.policy()
     /// Opt-in, persisted outside the saved config so flipping it is immediate and never
-    /// waits for "Save". Off until the user taps it.
+    /// waits for "Save". Off until the user confirms the consent sheet.
     @State private var autoAnalyze = LocalSettings.autoAnalyze
+    @State private var showsAutoConsent = false
 
     @State private var isLoading = true
     @State private var isSaving = false
@@ -37,6 +38,23 @@ struct AISettingsView: View {
     /// What is actually in the Keychain, for the test button: the test uses what is
     /// saved, not what is currently typed into the field.
     private var storedKey: String? { LocalSettings.apiKey() }
+
+    /// The switch writes only through the consent sheet. Turning it on opens the sheet
+    /// and leaves both the control and the stored value off; only the sheet's confirm
+    /// enables it. Turning it off is immediate.
+    private var autoAnalyzeBinding: Binding<Bool> {
+        Binding(
+            get: { autoAnalyze },
+            set: { isOn in
+                if isOn, !autoAnalyze {
+                    showsAutoConsent = true
+                } else if !isOn {
+                    autoAnalyze = false
+                    LocalSettings.setAutoAnalyze(false)
+                }
+            }
+        )
+    }
 
     var body: some View {
         ZStack {
@@ -111,20 +129,17 @@ struct AISettingsView: View {
 
                     VStack(alignment: .leading, spacing: Space.s) {
                         SectionLabel(text: "Automatic analysis")
-                        Toggle("Analyze each night automatically", isOn: $autoAnalyze)
+                        Toggle("Analyze each night automatically", isOn: autoAnalyzeBinding)
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .frame(minHeight: 44)
                             .contentShape(Rectangle())
                             .card(padding: Space.xl)
                             .disabled(!hasStoredKey)
-                            .onChange(of: autoAnalyze) { _, isOn in
-                                LocalSettings.setAutoAnalyze(isOn)
-                            }
                         // The switch is only meaningful with a key, so it is not offered
                         // without one — and the caption says why, rather than leaving a
                         // dead control.
                         caption(hasStoredKey
-                                ? "Sends the night's movement and sound summary to your provider without a tap each morning. When off, analysis starts only when you ask. Default off; nothing leaves this iPhone until then."
+                                ? "Each morning, after a night is saved, this iPhone sends your provider a motion summary, sound-level metrics and the session times — no transcript, no event list and no audio. It runs without a tap. Transcripts and event detail stay manual, and nothing is sent while this is off."
                                 : "Add a key first.")
                     }
 
@@ -203,6 +218,12 @@ struct AISettingsView: View {
         .navigationBarTitleDisplayMode(.inline)
         .tint(Theme.indigo)
         .task { load() }
+        .sheet(isPresented: $showsAutoConsent) {
+            AutoAnalysisConsentSheet(
+                onConfirm: confirmAutoAnalyze,
+                onCancel: cancelAutoAnalyze
+            )
+        }
         .overlay {
             if isLoading {
                 ProgressView()
@@ -393,7 +414,6 @@ struct AISettingsView: View {
         privacy = LocalSettings.policy()
         autoAnalyze = LocalSettings.autoAnalyze
     }
-
     /// Switching providers restores whatever that provider already has stored,
     /// so hopping between them never means re-typing a model name or a base URL.
     private func applyPreset(_ id: String) {
@@ -451,7 +471,30 @@ struct AISettingsView: View {
         saved = LocalSettings.savedProviders()
         apiKey = ""
         removeKey = false
+        // A changed provider, address or key invalidates the consent; the switch is off
+        // now and has to be confirmed again.
+        autoAnalyze = LocalSettings.autoAnalyze
         testSummary = "Saved. Provider \(updated.provider), model \(updated.model)."
+    }
+
+    /// The consent sheet's confirm: record the consent first, then enable the switch.
+    /// Without a stored provider both fail and the toggle stays off.
+    private func confirmAutoAnalyze() {
+        defer { showsAutoConsent = false }
+        guard LocalSettings.confirmAutoAnalyze() else {
+            autoAnalyze = false
+            LocalSettings.setAutoAnalyze(false)
+            errorMessage = "Add a provider and a key first."
+            return
+        }
+        LocalSettings.setAutoAnalyze(true)
+        autoAnalyze = LocalSettings.autoAnalyze
+    }
+
+    private func cancelAutoAnalyze() {
+        showsAutoConsent = false
+        autoAnalyze = false
+        LocalSettings.setAutoAnalyze(false)
     }
 
     private func testConnection() async {
@@ -462,10 +505,137 @@ struct AISettingsView: View {
         let config = LocalSettings.config()
         do {
             let reply = try await ProviderClient.shared.test(config: config, key: storedKey)
+            // The provider's own words, capped and stripped: a test reply is untrusted
+            // text, and this screen is the one place it is quoted back.
+            let echo = PayloadBuilder.sanitize(reply.text, limit: 160)
             testSummary = "Reached \(config.provider) · \(config.model) · "
-                + "\(reply.latencyMs) ms · \"\(reply.text)\""
+                + "\(reply.latencyMs) ms · \"\(echo)\""
         } catch {
             errorMessage = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+        }
+    }
+}
+
+/// The consent an automatic run needs before the switch may be stored as on.
+///
+/// The field list is exact on purpose: "a summary" is not a description a person can
+/// agree to. The preview link leads to a payload built by the same builder the run uses.
+private struct AutoAnalysisConsentSheet: View {
+    let onConfirm: () -> Void
+    let onCancel: () -> Void
+
+    var body: some View {
+        NavigationStack {
+            ZStack {
+                AppBackground()
+
+                ScrollView {
+                    VStack(alignment: .leading, spacing: Space.l) {
+                        Text("Each morning, after a night is saved, this iPhone sends your provider a text payload without a tap. It contains only these fields:")
+                            .font(TypeScale.body.font)
+                            .fixedSize(horizontal: false, vertical: true)
+
+                        VStack(alignment: .leading, spacing: Space.m) {
+                            fieldRow(
+                                "Movement summary",
+                                "Sample count and the accelerometer's movement percentiles for the night."
+                            )
+                            fieldRow(
+                                "Sound-level metrics",
+                                "How many events were detected, how long they lasted, and their peak and mean levels. No clip and no words."
+                            )
+                            fieldRow(
+                                "Session times",
+                                "Night length and times as offsets from the start of the night."
+                            )
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .card(padding: Space.xl)
+
+                        Text("Never in an automatic run: transcripts, the per-event list and the audio itself. Those stay manual, and a manual run still follows your Privacy choices.")
+                            .font(TypeScale.caption.font)
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+
+                        NavigationLink {
+                            AutomaticPayloadPreview()
+                        } label: {
+                            LabeledContent {
+                                Image(systemName: "chevron.right")
+                                    .font(.system(.footnote, design: .rounded).weight(.semibold))
+                                    .foregroundStyle(.secondary)
+                                    .accessibilityHidden(true)
+                            } label: {
+                                Text("What gets sent")
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                            .frame(minHeight: 44)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .card(padding: Space.xl)
+
+                        VStack(spacing: Space.m) {
+                            Button("Turn on automatic analysis") {
+                                onConfirm()
+                            }
+                            .buttonStyle(PrimaryButtonStyle())
+                            .frame(minHeight: 44)
+
+                            Button("Cancel") {
+                                onCancel()
+                            }
+                            .buttonStyle(SoftButtonStyle())
+                            .frame(minHeight: 44)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .padding(.horizontal, Space.l)
+                    .padding(.top, Space.l)
+                    .padding(.bottom, Space.xl)
+                }
+            }
+            .navigationTitle("Automatic analysis")
+            .navigationBarTitleDisplayMode(.inline)
+        }
+    }
+
+    private func fieldRow(_ title: String, _ detail: String) -> some View {
+        VStack(alignment: .leading, spacing: Space.xs) {
+            Text(title)
+                .font(TypeScale.body.font)
+                .fixedSize(horizontal: false, vertical: true)
+            Text(detail)
+                .font(TypeScale.caption.font)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+/// The automatic run's payload shape, from example numbers. Built by `PayloadBuilder`,
+/// so the preview cannot drift from what a run would send.
+private struct AutomaticPayloadPreview: View {
+    private var preview: JSONValue? {
+        JSONValue.decode(object: PayloadBuilder.aggregatePreview())
+    }
+
+    var body: some View {
+        if let preview {
+            PayloadView(
+                payload: .object(["untrusted_session_data": preview]),
+                caption: "The shape an automatic run sends, with example numbers. Your night supplies the values. No transcript and no event row can appear here."
+            )
+        } else {
+            VStack(alignment: .leading, spacing: Space.m) {
+                Text("The preview could not be built.")
+                    .font(TypeScale.body.font)
+                    .foregroundStyle(.secondary)
+                Spacer()
+            }
+            .padding(Space.l)
+            .background(AppBackground())
         }
     }
 }

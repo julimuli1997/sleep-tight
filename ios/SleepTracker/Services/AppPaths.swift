@@ -29,7 +29,9 @@ enum AppPaths {
 
     /// Recorded clips. Excluded from backup: the audio is a one-night cache.
     static var clips: URL { root.appendingPathComponent("Clips", isDirectory: true) }
-    /// One analysis per night, next to the payload that produced it.
+    /// One analysis per night, next to the payload that produced it. `AnalysisStore`
+    /// excludes this directory from backup and writes its files with an explicit
+    /// protection class, like `Clips`.
     static var analysis: URL { root.appendingPathComponent("Analysis", isDirectory: true) }
     /// Prepared chart data per night.
     static var insights: URL { root.appendingPathComponent("Insights", isDirectory: true) }
