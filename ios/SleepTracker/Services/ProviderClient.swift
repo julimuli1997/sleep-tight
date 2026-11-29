@@ -46,6 +46,10 @@ final class ProviderClient {
         case attemptsExhausted(limit: Int)
         case deadlineExceeded(seconds: Int)
         case cancelled
+        /// The provider answered with a redirect, and the session refused to follow it.
+        /// Following it would re-send the request body and the credential to an origin
+        /// `TransportPolicy` never judged and the user never configured.
+        case redirected
 
         var errorDescription: String? {
             switch self {
@@ -86,6 +90,8 @@ final class ProviderClient {
                 return "The analysis took longer than \(seconds) s and was stopped."
             case .cancelled:
                 return "The analysis was cancelled."
+            case .redirected:
+                return "The provider redirected this request. Check the address in AI Settings."
             }
         }
 
@@ -133,6 +139,9 @@ final class ProviderClient {
         /// Any other status, or a reply shape this app does not read.
         case unexpected
         case invalidAddress
+        /// A 3xx, or a redirect the session refused. Following it would re-send the
+        /// credential to an origin the policy never judged.
+        case redirected
         /// A second fetch started while one was running. Not an error the screen shows.
         case busy
         /// The stored key changed under the request, so the answer describes a
@@ -155,6 +164,8 @@ final class ProviderClient {
                 return "The provider answered unexpectedly when asked for models."
             case .invalidAddress:
                 return "The provider address is not valid. Check it in AI Settings."
+            case .redirected:
+                return "The provider redirected this request. Check the address in AI Settings."
             case .busy, .discarded:
                 return nil
             }
@@ -296,17 +307,38 @@ final class ProviderClient {
         }
     }
 
-    /// Counts bytes as they arrive and cuts the transfer when they cross the limit.
+    /// Counts bytes as they arrive, cuts the transfer when they cross the limit, and
+    /// refuses every redirect.
     ///
     /// `session.data(for:)` buffers the whole body before anybody can look at it, so the
     /// only way to make the limit real is to watch the chunks and cancel the task.
+    ///
+    /// Refusing the redirect is the second half: a 3xx would make `URLSession` re-send the
+    /// same body — a night's data, possibly a transcript — and the same `Authorization` /
+    /// `x-api-key` header to an origin `TransportPolicy` never judged and the user never
+    /// configured. Returning `nil` stops the hop and hands the 3xx back as the task's
+    /// response, which `send` turns into `ProviderError.redirected`. Refused for same-host
+    /// redirects too: scheme, host and port equality is not something this code can prove
+    /// from a `URLRequest`, and no preset or test depends on one.
     private final class ReplySizeLimiter: NSObject, URLSessionDataDelegate, @unchecked Sendable {
         let limit: Int
         private(set) var exceeded = false
+        private(set) var redirected = false
         private var received = 0
 
         init(limit: Int) {
             self.limit = limit
+        }
+
+        func urlSession(
+            _ session: URLSession,
+            task: URLSessionTask,
+            willPerformHTTPRedirection response: HTTPURLResponse,
+            newRequest request: URLRequest,
+            completionHandler: @escaping (URLRequest?) -> Void
+        ) {
+            redirected = true
+            completionHandler(nil)
         }
 
         func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
@@ -350,6 +382,9 @@ final class ProviderClient {
                 // Deliberately no URL or header in the message: the Authorization header
                 // must never reach a log, and a thrown error ends up in UI text.
                 if limiter.exceeded { throw ProviderError.responseTooLarge(limitBytes: Self.maximumReplyBytes) }
+                // A refused hop surfaces here on some sessions; the response check below
+                // catches a 3xx handed back instead. Both end at the same fixed sentence.
+                if limiter.redirected { throw ProviderError.redirected }
                 if Task.isCancelled { throw ProviderError.cancelled }
                 providerLog.error("provider request failed: \(error.localizedDescription, privacy: .public)")
                 throw ProviderError.transport(error.localizedDescription)
@@ -357,7 +392,13 @@ final class ProviderClient {
             if limiter.exceeded || data.count > Self.maximumReplyBytes {
                 throw ProviderError.responseTooLarge(limitBytes: Self.maximumReplyBytes)
             }
+            // Belt and braces: a session that handed the redirect back instead of throwing
+            // still reports it, so a 3xx can never be read as an answer.
+            if limiter.redirected { throw ProviderError.redirected }
             guard let http = response as? HTTPURLResponse else { throw ProviderError.emptyReply }
+            // No `Location` is read, logged or rendered: the configured address stays the
+            // only one this app knows, and the copy names it.
+            if (300..<400).contains(http.statusCode) { throw ProviderError.redirected }
             if (200..<300).contains(http.statusCode) { return (data, http) }
 
             let detail = String(data: data.prefix(300), encoding: .utf8) ?? ""
@@ -518,6 +559,9 @@ final class ProviderClient {
             throw ModelListError.network
         } catch ProviderError.rateLimited(_) {
             throw ModelListError.rateLimited
+        } catch ProviderError.redirected {
+            // Same refusal as chat: no hop, no second credential delivery.
+            throw ModelListError.redirected
         } catch ProviderError.cancelled {
             throw ModelListError.discarded
         } catch {
