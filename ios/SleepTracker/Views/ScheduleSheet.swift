@@ -8,6 +8,7 @@ import SwiftUI
 struct ScheduleSheet: View {
     @EnvironmentObject var sessionManager: SleepSessionManager
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     private var policy: ArmingPolicy { sessionManager.policy }
     private var isArmed: Bool { sessionManager.armedPlan != nil }
@@ -54,78 +55,90 @@ struct ScheduleSheet: View {
 
     var body: some View {
         NavigationStack {
-            Form {
-                Section {
-                    Text(tonightText)
-                        .font(.system(.subheadline, design: .rounded).weight(.medium))
-                } header: {
-                    SectionLabel(text: "Tonight")
-                } footer: {
-                    Text("Until is the hard stop: recording ends there even if the alarm was missed or snoozed. Start after end means the window runs past midnight.")
-                }
-                .formSurface()
+            ZStack {
+                AppBackground()
 
-                Section {
-                    DatePicker("From", selection: windowStartBinding(.weekday), displayedComponents: .hourAndMinute)
-                    DatePicker("Until", selection: windowEndBinding(.weekday), displayedComponents: .hourAndMinute)
-                } header: {
-                    SectionLabel(text: governsTonight(.weekday) ? "Mon–Fri · tonight" : "Mon–Fri")
-                } footer: {
-                    Text(groupFooter(.weekday))
-                }
-                .formSurface()
-
-                Section {
-                    DatePicker("From", selection: windowStartBinding(.weekend), displayedComponents: .hourAndMinute)
-                    DatePicker("Until", selection: windowEndBinding(.weekend), displayedComponents: .hourAndMinute)
-                } header: {
-                    SectionLabel(text: governsTonight(.weekend) ? "Weekend · tonight" : "Weekend")
-                } footer: {
-                    Text(groupFooter(.weekend))
-                }
-                .formSurface()
-
-                Section {
-                    Toggle("Alarm", isOn: alarmEnabledBinding)
-                    if policy.alarmEnabled {
-                        DatePicker("Rings at", selection: alarmBinding, displayedComponents: .hourAndMinute)
-                    }
-                } header: {
-                    SectionLabel(text: "Wake-up")
-                } footer: {
-                    Text(alarmFooter)
-                }
-                .formSurface()
-
-                Section {
-                    Button {
-                        if isArmed {
-                            sessionManager.disarm()
-                        } else {
-                            var updated = policy
-                            updated.mode = .scheduled
-                            sessionManager.applyPolicy(updated)
-                            Task { await sessionManager.armSession() }
+                ScrollView {
+                    VStack(alignment: .leading, spacing: Space.xl) {
+                        VStack(alignment: .leading, spacing: Space.s) {
+                            SectionLabel(text: "Tonight")
+                            Text(tonightText)
+                                .font(TypeScale.body.font(tabularDigits: true))
+                                .fixedSize(horizontal: false, vertical: true)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .card(padding: Space.xl)
+                            caption("Until is the hard stop: recording ends there even if the alarm was missed or snoozed. Start after end means the window runs past midnight.")
                         }
-                        dismiss()
-                    } label: {
-                        Label(isArmed ? "Disarm tonight" : "Arm for tonight",
-                              systemImage: isArmed ? "star.slash" : "star.fill")
-                            .fontWeight(.semibold)
+
+                        VStack(alignment: .leading, spacing: Space.s) {
+                            SectionLabel(text: governsTonight(.weekday) ? "Mon–Fri · tonight" : "Mon–Fri")
+                            VStack(alignment: .leading, spacing: Space.m) {
+                                DatePicker("From", selection: windowStartBinding(.weekday), displayedComponents: .hourAndMinute)
+                                    .frame(minHeight: 44)
+                                DatePicker("Until", selection: windowEndBinding(.weekday), displayedComponents: .hourAndMinute)
+                                    .frame(minHeight: 44)
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .card(padding: Space.xl)
+                            caption(groupFooter(.weekday))
+                        }
+
+                        VStack(alignment: .leading, spacing: Space.s) {
+                            SectionLabel(text: governsTonight(.weekend) ? "Weekend · tonight" : "Weekend")
+                            VStack(alignment: .leading, spacing: Space.m) {
+                                DatePicker("From", selection: windowStartBinding(.weekend), displayedComponents: .hourAndMinute)
+                                    .frame(minHeight: 44)
+                                DatePicker("Until", selection: windowEndBinding(.weekend), displayedComponents: .hourAndMinute)
+                                    .frame(minHeight: 44)
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .card(padding: Space.xl)
+                            caption(groupFooter(.weekend))
+                        }
+
+                        VStack(alignment: .leading, spacing: Space.s) {
+                            SectionLabel(text: "Wake-up")
+                            VStack(alignment: .leading, spacing: Space.m) {
+                                Toggle("Alarm", isOn: alarmEnabledBinding)
+                                    .frame(minHeight: 44)
+                                    .contentShape(Rectangle())
+                                if policy.alarmEnabled {
+                                    alarmPicker
+                                }
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .card(padding: Space.xl)
+                            caption(alarmFooter)
+                        }
+
+                        VStack(alignment: .leading, spacing: Space.s) {
+                            VStack(alignment: .leading, spacing: Space.m) {
+                                if isArmed {
+                                    Button(action: armOrDisarm) {
+                                        Label("Disarm tonight", systemImage: "star.slash")
+                                    }
+                                    .buttonStyle(SoftButtonStyle())
+                                } else {
+                                    Button(action: armOrDisarm) {
+                                        Label("Arm for tonight", systemImage: "star.fill")
+                                    }
+                                    .buttonStyle(PrimaryButtonStyle())
+                                }
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .card(padding: Space.xl)
+                            if let plan = sessionManager.armedPlan {
+                                caption(preview(plan))
+                            } else {
+                                caption("Tapping the moon still records immediately — this only schedules tonight.")
+                            }
+                        }
                     }
-                    .frame(maxWidth: .infinity)
-                    .foregroundStyle(isArmed ? Theme.coral : Theme.indigo)
-                } footer: {
-                    if let plan = sessionManager.armedPlan {
-                        Text(preview(plan))
-                    } else {
-                        Text("Tapping the moon still records immediately — this only schedules tonight.")
-                    }
+                    .padding(.horizontal, Space.l)
+                    .padding(.top, Space.l)
+                    .padding(.bottom, Space.xl)
                 }
-                .formSurface()
             }
-            .scrollContentBackground(.hidden)
-            .background(AppBackground())
             .tint(Theme.indigo)
             .navigationTitle("Night window")
             .navigationBarTitleDisplayMode(.inline)
@@ -135,6 +148,47 @@ struct ScheduleSheet: View {
                 }
             }
         }
+    }
+
+    /// "Rings at" truncates at AX3+ inside the 240-pt sheet, so the label moves above
+    /// the control there. Below AX the system's own row layout stays.
+    @ViewBuilder
+    private var alarmPicker: some View {
+        if dynamicTypeSize.isAccessibilitySize {
+            VStack(alignment: .leading, spacing: Space.xs) {
+                Text("Rings at")
+                    .fixedSize(horizontal: false, vertical: true)
+                DatePicker("Rings at", selection: alarmBinding, displayedComponents: .hourAndMinute)
+                    .labelsHidden()
+                    .frame(minHeight: 44)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        } else {
+            DatePicker("Rings at", selection: alarmBinding, displayedComponents: .hourAndMinute)
+                .frame(minHeight: 44)
+        }
+    }
+
+    /// A card's footer prose: a caption under the card, never inside it.
+    private func caption(_ text: String) -> some View {
+        Text(text)
+            .font(TypeScale.caption.font)
+            .foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// Arm the resolved window, or disarm the live plan — then the sheet closes.
+    private func armOrDisarm() {
+        if isArmed {
+            sessionManager.disarm()
+        } else {
+            var updated = policy
+            updated.mode = .scheduled
+            sessionManager.applyPolicy(updated)
+            Task { await sessionManager.armSession() }
+        }
+        dismiss()
     }
 
     private func preview(_ plan: NightPlan) -> String {

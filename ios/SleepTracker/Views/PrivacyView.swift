@@ -19,72 +19,102 @@ struct PrivacyView: View {
     }
 
     var body: some View {
-        Form {
-            Section {
-                Toggle("Transcripts", isOn: $policy.transcripts)
-                Toggle("Event list", isOn: $policy.eventDetails)
-                Toggle("Acoustic metrics", isOn: $policy.acousticMetrics)
-                Toggle("Movement data", isOn: $policy.motion)
-                Toggle("Session times", isOn: $policy.sessionTimes)
-            } header: {
-                SectionLabel(text: "Included in the request")
-            } footer: {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text("Transcripts — words recognised in clips. Off, the model only learns that an event happened.")
-                    Text("Event list — one line per event: type, time, length.")
-                    Text("Acoustic metrics — loudness, spectral centroid and band balance per event.")
-                    Text("Movement data — sample count and movement index from the accelerometer.")
-                    Text("Session times — when you slept, including night length.")
-                }
-            }
-            .formSurface()
+        ZStack {
+            AppBackground()
 
-            Section {
-                Toggle("Relative times only", isOn: $policy.redactTimes)
-                    .disabled(!(policy.sessionTimes || policy.eventDetails))
-            } footer: {
-                Text("Times become offsets like +2h13m from the start of the night instead of clock times, so the model can still reason about ordering without knowing when you sleep.")
-            }
-            .formSurface()
+            ScrollView {
+                VStack(alignment: .leading, spacing: Space.xl) {
+                    VStack(alignment: .leading, spacing: Space.s) {
+                        SectionLabel(text: "Included in the request")
+                        VStack(alignment: .leading, spacing: Space.m) {
+                            Toggle("Transcripts", isOn: $policy.transcripts)
+                                .frame(minHeight: 44)
+                                .contentShape(Rectangle())
+                                .accessibilityHint("Words recognised in clips. Off, the model only learns that an event happened.")
+                            Toggle("Event list", isOn: $policy.eventDetails)
+                                .frame(minHeight: 44)
+                                .contentShape(Rectangle())
+                                .accessibilityHint("One line per event: type, time, length.")
+                            Toggle("Acoustic metrics", isOn: $policy.acousticMetrics)
+                                .frame(minHeight: 44)
+                                .contentShape(Rectangle())
+                                .accessibilityHint("Loudness, spectral centroid and band balance per event.")
+                            Toggle("Movement data", isOn: $policy.motion)
+                                .frame(minHeight: 44)
+                                .contentShape(Rectangle())
+                                .accessibilityHint("Sample count and movement index from the accelerometer.")
+                            Toggle("Session times", isOn: $policy.sessionTimes)
+                                .frame(minHeight: 44)
+                                .contentShape(Rectangle())
+                                .accessibilityHint("When you slept, including night length.")
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .card(padding: Space.xl)
 
-            if policy.sendsNothing {
-                Section {
-                    Label(
-                        "Every category is off. Asking the model will be refused rather than sending an empty request.",
-                        systemImage: "exclamationmark.triangle"
-                    )
-                    .font(.callout)
-                    .foregroundStyle(Theme.goldInk)
-                }
-                .formSurface()
-            }
+                        // The legend is prose, not a row: it belongs under the card.
+                        VStack(alignment: .leading, spacing: Space.xs) {
+                            caption("Transcripts — words recognised in clips. Off, the model only learns that an event happened.")
+                            caption("Event list — one line per event: type, time, length.")
+                            caption("Acoustic metrics — loudness, spectral centroid and band balance per event.")
+                            caption("Movement data — sample count and movement index from the accelerometer.")
+                            caption("Session times — when you slept, including night length.")
+                        }
+                    }
 
-            Section {
-                switch saveState {
-                case .idle:
-                    Text("Changes save automatically.")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                case .saving:
-                    Label("Saving…", systemImage: "arrow.triangle.2.circlepath")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                case .saved:
-                    Label("Saved", systemImage: "checkmark.circle")
-                        .font(.footnote)
-                        .foregroundStyle(Theme.mint)
-                case .failed(let message):
-                    Label(message, systemImage: "xmark.circle")
-                        .font(.footnote)
-                        .foregroundStyle(Theme.coral)
+                    VStack(alignment: .leading, spacing: Space.s) {
+                        Toggle("Relative times only", isOn: $policy.redactTimes)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .frame(minHeight: 44)
+                            .contentShape(Rectangle())
+                            .disabled(!(policy.sessionTimes || policy.eventDetails))
+                            .card(padding: Space.xl)
+                        caption("Times become offsets like +2h13m from the start of the night instead of clock times, so the model can still reason about ordering without knowing when you sleep.")
+                    }
+
+                    if policy.sendsNothing {
+                        Label(
+                            "Every category is off. Asking the model will be refused rather than sending an empty request.",
+                            systemImage: "exclamationmark.triangle"
+                        )
+                        .font(TypeScale.body.font)
+                        .foregroundStyle(Theme.coralText)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .card(padding: Space.xl)
+                    }
+
+                    VStack(alignment: .leading, spacing: Space.s) {
+                        Group {
+                            switch saveState {
+                            case .idle:
+                                Text("Changes save automatically.")
+                                    .font(TypeScale.caption.font)
+                                    .foregroundStyle(.secondary)
+                            case .saving:
+                                Label("Saving…", systemImage: "arrow.triangle.2.circlepath")
+                                    .font(TypeScale.caption.font)
+                                    .foregroundStyle(.secondary)
+                            case .saved:
+                                Label("Saved", systemImage: "checkmark.circle")
+                                    .font(TypeScale.caption.font)
+                                    .foregroundStyle(.secondary)
+                            case .failed(let message):
+                                Label(message, systemImage: "xmark.circle")
+                                    .font(TypeScale.caption.font)
+                                    .foregroundStyle(Theme.coralText)
+                            }
+                        }
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .card(padding: Space.xl)
+                        caption("History → a session → \u{201C}What was sent\u{201D} shows the exact JSON that left the machine.")
+                    }
                 }
-            } footer: {
-                Text("History → a session → \u{201C}What was sent\u{201D} shows the exact JSON that left the machine.")
+                .padding(.horizontal, Space.l)
+                .padding(.top, Space.l)
+                .padding(.bottom, Space.xl)
             }
-            .formSurface()
         }
-        .scrollContentBackground(.hidden)
-        .background(AppBackground())
         .navigationTitle("What gets sent")
         .navigationBarTitleDisplayMode(.inline)
         .task { refresh() }
@@ -94,6 +124,15 @@ struct PrivacyView: View {
             onChange(newValue)
             save(newValue)
         }
+    }
+
+    /// A card's footer prose: a caption under the card, never inside it.
+    private func caption(_ text: String) -> some View {
+        Text(text)
+            .font(TypeScale.caption.font)
+            .foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private func refresh() {
@@ -120,28 +159,30 @@ struct PayloadView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
+        let text = prettyJSON
         ScrollView {
-            VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: Space.m) {
                 Text(caption)
-                    .font(.footnote)
+                    .font(TypeScale.caption.font)
                     .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
 
-                Text(prettyJSON)
+                Text(text)
                     .font(.system(.caption, design: .monospaced))
                     .textSelection(.enabled)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(12)
+                    .padding(Space.m)
                     // A payload that changes in place fades; the block keeps its slot and
                     // its leading alignment, so no line travels.
                     .contentTransition(.opacity)
-                    .animation(Motion.animation(.swap, reduceMotion: reduceMotion), value: prettyJSON)
+                    .animation(Motion.animation(.swap, reduceMotion: reduceMotion), value: text)
                     // The brand's field fill, not `secondarySystemBackground`: this view
                     // is pushed from a sheet that now sits on the gradient, and an opaque
                     // system grey was the last block of another palette on it.
                     .background(Theme.fieldFill(scheme))
-                    .clipShape(RoundedRectangle(cornerRadius: Theme.tileRadius, style: .continuous))
+                    .clipShape(RoundedRectangle(cornerRadius: Radius.small, style: .continuous))
             }
-            .padding()
+            .padding(Space.l)
         }
         .background(AppBackground())
         .navigationTitle("Payload")

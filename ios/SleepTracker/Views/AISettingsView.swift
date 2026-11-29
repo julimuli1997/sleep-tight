@@ -24,6 +24,9 @@ struct AISettingsView: View {
     @State private var testSummary: String?
     @State private var errorMessage: String?
 
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
     private var preset: ProviderPreset? {
         providers.first { $0.id == provider }
     }
@@ -33,130 +36,147 @@ struct AISettingsView: View {
     private var storedKey: String? { LocalSettings.apiKey() }
 
     var body: some View {
-        Form {
-            Section {
-                Picker("Provider", selection: $provider) {
-                    ForEach(providers) { preset in
-                        Text(preset.label).tag(preset.id)
+        ZStack {
+            AppBackground()
+
+            ScrollView {
+                VStack(alignment: .leading, spacing: Space.xl) {
+                    VStack(alignment: .leading, spacing: Space.s) {
+                        SectionLabel(text: "Model")
+                        VStack(alignment: .leading, spacing: Space.m) {
+                            providerRow
+
+                            field {
+                                TextField("Model", text: $model)
+                                    .autocorrectionDisabled()
+                                    .textInputAutocapitalization(.never)
+                            }
+
+                            if preset?.id == "custom" || preset?.id == "ollama" {
+                                // "Base URL" is jargon only one audience uses, so the field is
+                                // named in plain words and shows the shape as its placeholder.
+                                // The caption is not decoration: a `TextField`'s own label is
+                                // only a placeholder here, so without it the row is an
+                                // anonymous URL once something is typed.
+                                VStack(alignment: .leading, spacing: Space.xs) {
+                                    Text("Server address")
+                                        .font(TypeScale.caption.font)
+                                        .foregroundStyle(.secondary)
+                                    field {
+                                        TextField("https://api.openai.com/v1", text: $baseURL)
+                                            .keyboardType(.URL)
+                                            .autocorrectionDisabled()
+                                            .textInputAutocapitalization(.never)
+                                    }
+                                }
+                            }
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .card(padding: Space.xl)
+                        // Replaces the generic hint, because at an unencrypted address the
+                        // generic one is the only thing on this screen that would still be
+                        // cheerful.
+                        caption(modelFooter)
+                    }
+
+                    VStack(alignment: .leading, spacing: Space.s) {
+                        SectionLabel(text: "API key")
+                        VStack(alignment: .leading, spacing: Space.m) {
+                            if hasStoredKey {
+                                storedKeyRow
+                                field {
+                                    SecureField("Replace with a new key", text: $apiKey)
+                                }
+                                Toggle("Remove stored key", isOn: $removeKey)
+                                    .frame(minHeight: 44)
+                                    .contentShape(Rectangle())
+                            } else {
+                                field {
+                                    SecureField("API key", text: $apiKey)
+                                        .textInputAutocapitalization(.never)
+                                        .autocorrectionDisabled()
+                                }
+                            }
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .card(padding: Space.xl)
+                        // The key footer switches, it does not append: the old sentence
+                        // promised the key is "sent only to \(hostLabel)", and under the
+                        // transport policy it is not sent there at all.
+                        caption(keyFooter)
+                    }
+
+                    VStack(alignment: .leading, spacing: Space.s) {
+                        VStack(spacing: Space.m) {
+                            Button {
+                                save()
+                            } label: {
+                                actionLabel(isSaving ? "Saving…" : "Save", busy: isSaving)
+                            }
+                            .buttonStyle(PrimaryButtonStyle())
+                            .disabled(isSaving || model.trimmingCharacters(in: .whitespaces).isEmpty)
+
+                            Button {
+                                Task { await testConnection() }
+                            } label: {
+                                actionLabel(isTesting ? "Testing…" : "Test connection", busy: isTesting)
+                            }
+                            .buttonStyle(SoftButtonStyle())
+                            .disabled(isTesting || isSaving || (preset?.needsKey == true && !hasStoredKey && apiKey.isEmpty))
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .card(padding: Space.xl)
+                        // State-dependent, like the two captions above: at an unencrypted
+                        // address the key is not sent, so "uses the stored key" is false
+                        // there, and a 401 is the expected answer rather than a broken
+                        // button.
+                        caption(isCleartextNonLoopback
+                                ? "Checks reachability only — no key, no night's data. A 401 here means the server wants a key this address can't carry."
+                                : (hasStoredKey
+                                   ? "Testing uses the saved settings and the stored key."
+                                   : "Testing uses the saved settings. Save a key first if the provider needs one."))
+                    }
+
+                    if let testSummary {
+                        VStack(alignment: .leading, spacing: Space.s) {
+                            SectionLabel(text: "Last test")
+                            Text(testSummary)
+                                .font(TypeScale.caption.font)
+                                .foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .card(padding: Space.xl)
+                        }
+                    }
+
+                    if let errorMessage {
+                        // Beside the action it describes, not in a banner away from it.
+                        Label(errorMessage, systemImage: "exclamationmark.circle")
+                            .font(TypeScale.caption.font)
+                            .foregroundStyle(Theme.coralText)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+
+                    VStack(alignment: .leading, spacing: Space.s) {
+                        NavigationLink {
+                            PrivacyView(policy: privacy) { updated in
+                                privacy = updated
+                            }
+                        } label: {
+                            sendsRow
+                        }
+                        .buttonStyle(.plain)
+                        .card(padding: Space.xl)
+                        caption("Choose field by field what leaves this iPhone when a session is analysed.")
                     }
                 }
-                .onChange(of: provider) { _, newValue in applyPreset(newValue) }
-
-                TextField("Model", text: $model)
-                    .autocorrectionDisabled()
-                    .textInputAutocapitalization(.never)
-
-                if preset?.id == "custom" || preset?.id == "ollama" {
-                    // "Base URL" is jargon only one audience uses, so the field is named in
-                    // plain words and shows the shape as its placeholder. The caption is not
-                    // decoration: a `TextField`'s own label is only a placeholder here, so
-                    // without it the row is an anonymous URL once something is typed.
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("Server address")
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
-                        TextField("https://api.openai.com/v1", text: $baseURL)
-                            .keyboardType(.URL)
-                            .autocorrectionDisabled()
-                            .textInputAutocapitalization(.never)
-                    }
-                }
-            } header: {
-                SectionLabel(text: "Model")
-            } footer: {
-                // Replaces the generic hint, because at an unencrypted address the generic
-                // one is the only thing on this screen that would still be cheerful.
-                Text(modelFooter)
+                .padding(.horizontal, Space.l)
+                .padding(.top, Space.l)
+                .padding(.bottom, Space.xl)
             }
-            .formSurface()
-
-            Section {
-                if hasStoredKey {
-                    LabeledContent("Stored key", value: keyHint ?? "••••")
-                    SecureField("Replace with a new key", text: $apiKey)
-                    Toggle("Remove stored key", isOn: $removeKey)
-                } else {
-                    SecureField("API key", text: $apiKey)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                }
-            } header: {
-                SectionLabel(text: "API key")
-            } footer: {
-                // The key footer switches, it does not append: the old sentence promised
-                // the key is "sent only to \(hostLabel)", and under the transport policy it
-                // is not sent there at all.
-                Text(keyFooter)
-            }
-            .formSurface()
-
-            Section {
-                Button {
-                    save()
-                } label: {
-                    HStack {
-                        Text(isSaving ? "Saving…" : "Save")
-                        if isSaving { Spacer(); ProgressView() }
-                    }
-                }
-                .disabled(isSaving || model.trimmingCharacters(in: .whitespaces).isEmpty)
-
-                Button {
-                    Task { await testConnection() }
-                } label: {
-                    HStack {
-                        Text(isTesting ? "Testing…" : "Test connection")
-                        if isTesting { Spacer(); ProgressView() }
-                    }
-                }
-                .disabled(isTesting || isSaving || (preset?.needsKey == true && !hasStoredKey && apiKey.isEmpty))
-            } footer: {
-                // State-dependent, like the two footers above: at an unencrypted address the
-                // key is not sent, so "uses the stored key" is false there, and a 401 is the
-                // expected answer rather than a broken button.
-                Text(isCleartextNonLoopback
-                     ? "Checks reachability only — no key, no night's data. A 401 here means the server wants a key this address can't carry."
-                     : (hasStoredKey
-                        ? "Testing uses the saved settings and the stored key."
-                        : "Testing uses the saved settings. Save a key first if the provider needs one."))
-            }
-            .formSurface()
-
-            if let testSummary {
-                Section {
-                    Text(testSummary)
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
-                } header: {
-                    SectionLabel(text: "Last test")
-                }
-                .formSurface()
-            }
-
-            if let errorMessage {
-                Section {
-                    Text(errorMessage)
-                        .font(.callout)
-                        .foregroundStyle(Theme.coral)
-                }
-                .formSurface()
-            }
-
-            Section {
-                NavigationLink {
-                    PrivacyView(policy: privacy) { updated in
-                        privacy = updated
-                    }
-                } label: {
-                    LabeledContent("What gets sent", value: privacy.sendsNothing ? "Nothing" : "Custom")
-                }
-            } footer: {
-                Text("Choose field by field what leaves this iPhone when a session is analysed.")
-            }
-            .formSurface()
+            .scrollDismissesKeyboard(.interactively)
         }
-        .scrollContentBackground(.hidden)
-        .background(AppBackground())
         .navigationTitle("AI Model")
         .navigationBarTitleDisplayMode(.inline)
         .tint(Theme.indigo)
@@ -166,6 +186,128 @@ struct AISettingsView: View {
                 ProgressView()
             }
         }
+    }
+
+    // MARK: - Rows
+
+    private var providerRow: some View {
+        HStack(spacing: Space.m) {
+            Text("Provider")
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityHidden(true)
+            Spacer(minLength: Space.s)
+            Picker("Provider", selection: $provider) {
+                ForEach(providers) { preset in
+                    Text(preset.label).tag(preset.id)
+                }
+            }
+            .pickerStyle(.menu)
+            .labelsHidden()
+            .accessibilityLabel("Provider")
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
+            .onChange(of: provider) { _, newValue in applyPreset(newValue) }
+        }
+    }
+
+    @ViewBuilder
+    private var storedKeyRow: some View {
+        if dynamicTypeSize.isAccessibilitySize {
+            VStack(alignment: .leading, spacing: Space.xs) {
+                Text("Stored key")
+                    .fixedSize(horizontal: false, vertical: true)
+                Text(keyHint ?? "••••")
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        } else {
+            LabeledContent("Stored key", value: keyHint ?? "••••")
+                .frame(minHeight: 44)
+        }
+    }
+
+    @ViewBuilder
+    private var sendsRow: some View {
+        let value = privacy.sendsNothing ? "Nothing would be sent with these settings." : "Custom"
+        Group {
+            if dynamicTypeSize.isAccessibilitySize {
+                VStack(alignment: .leading, spacing: Space.xs) {
+                    Text("What gets sent")
+                        .fixedSize(horizontal: false, vertical: true)
+                    HStack(spacing: Space.s) {
+                        Text(value)
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                        chevronGlyph
+                    }
+                }
+            } else {
+                LabeledContent {
+                    HStack(spacing: Space.s) {
+                        Text(value)
+                            .foregroundStyle(.secondary)
+                            .multilineTextAlignment(.trailing)
+                            .fixedSize(horizontal: false, vertical: true)
+                        chevronGlyph
+                    }
+                } label: {
+                    Text("What gets sent")
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .frame(minHeight: 44)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .contentShape(Rectangle())
+    }
+
+    private var chevronGlyph: some View {
+        Image(systemName: "chevron.right")
+            .font(.system(.footnote, design: .rounded).weight(.semibold))
+            .foregroundStyle(.secondary)
+            .accessibilityHidden(true)
+    }
+
+    /// A button label: the busy indicator sits beside the words, or under them at
+    /// accessibility sizes where a shared line would squeeze both.
+    @ViewBuilder
+    private func actionLabel(_ title: String, busy: Bool) -> some View {
+        if dynamicTypeSize.isAccessibilitySize {
+            VStack(spacing: Space.s) {
+                Text(title)
+                if busy { ProgressView() }
+            }
+        } else {
+            HStack(spacing: Space.m) {
+                Text(title)
+                if busy {
+                    Spacer(minLength: Space.s)
+                    ProgressView()
+                }
+            }
+        }
+    }
+
+    /// A text field on the card's own field fill.
+    private func field<Content: View>(@ViewBuilder content: () -> Content) -> some View {
+        content()
+            .padding(.horizontal, Space.m)
+            .padding(.vertical, Space.m)
+            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            .background {
+                RoundedRectangle(cornerRadius: Radius.small, style: .continuous)
+                    .fill(Theme.fieldFill(scheme))
+            }
+    }
+
+    /// A card's footer prose: a caption under the card, never inside it.
+    private func caption(_ text: String) -> some View {
+        Text(text)
+            .font(TypeScale.caption.font)
+            .foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     /// Host only: the footer says where the key goes without printing a full URL

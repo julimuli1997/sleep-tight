@@ -5,6 +5,9 @@ import SwiftUI
 struct SettingsView: View {
     @EnvironmentObject var sessionManager: SleepSessionManager
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    /// The pill bar's measured clearance. This tab owns its own `ScrollView`, so it
+    /// pads its own end instead of relying on the `TabView`'s inset.
+    @Environment(\.barClearance) private var barClearance
 
     /// The appearance row's storage. `AppAppearance.storageKey` is the only spelling of
     /// the key; `AppearanceScope` at the app root reads the same one, so the pick and the
@@ -29,67 +32,72 @@ struct SettingsView: View {
             ZStack {
                 AppBackground()
 
-                Form {
-                    Section {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: Space.xl) {
                         identity
-                            .listRowBackground(Color.clear)
-                            .listRowInsets(EdgeInsets(top: 4, leading: 20, bottom: 10, trailing: 20))
-                    }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .card(padding: Space.xl)
 
-                    Section {
-                        Toggle("Scheduled nights", isOn: armingToggle)
-                    } header: {
-                        SectionLabel(text: "Recording")
-                    } footer: {
-                        Text(sessionManager.armingEnabled
-                             ? "Pick the window with the star on the Sleep tab. Off: tapping the moon records immediately."
-                             : "Off: tapping the moon starts recording immediately, exactly as before.")
-                    }
-                    .formSurface()
-
-                    Section {
-                        NavigationLink {
-                            AISettingsView()
-                        } label: {
-                            LabeledContent("AI Model", value: providerSummary)
+                        VStack(alignment: .leading, spacing: Space.s) {
+                            SectionLabel(text: "Recording")
+                            Toggle("Scheduled nights", isOn: armingToggle)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .frame(minHeight: 44)
+                                .contentShape(Rectangle())
+                                .card(padding: Space.xl)
+                            caption(sessionManager.armingEnabled
+                                    ? "Pick the window with the star on the Sleep tab. Off: tapping the moon records immediately."
+                                    : "Off: tapping the moon starts recording immediately, exactly as before.")
                         }
-                    } header: {
-                        SectionLabel(text: "Analysis")
-                    } footer: {
-                        Text("A night is analysed on request from the Sleep tab. Only a text payload leaves this iPhone — never the audio.")
-                    }
-                    .formSurface()
 
-                    // Between "what the night records" and "what the app is": the two
-                    // sections above change the recording, this one changes only the
-                    // drawing, so it sits next to About rather than above the switch that
-                    // can cost a night.
-                    Section {
-                        Picker("Appearance", selection: AppAppearance.binding(from: $appearanceRaw)) {
-                            ForEach(AppAppearance.allCases, id: \.self) { Text($0.title).tag($0) }
+                        VStack(alignment: .leading, spacing: Space.s) {
+                            SectionLabel(text: "Analysis")
+                            NavigationLink {
+                                AISettingsView()
+                            } label: {
+                                infoRow("AI Model", providerSummary, chevron: true)
+                            }
+                            .buttonStyle(.plain)
+                            .card(padding: Space.xl)
+                            caption("A night is analysed on request from the Sleep tab. Only a text payload leaves this iPhone — never the audio.")
                         }
-                        .pickerStyle(.menu)
-                        .labelsHidden()
-                        .accessibilityLabel("Appearance")
-                        .accessibilityHint("Switches the whole app to that appearance immediately.")
-                    } header: {
-                        SectionLabel(text: "Appearance")
-                    } footer: {
-                        Text("System follows your iPhone. Light and Dark keep Sleep Tight in that appearance, whatever your iPhone is set to.")
-                    }
-                    .formSurface()
 
-                    Section {
-                        LabeledContent("Audio detection", value: "Event-based")
-                        LabeledContent("Sample rate", value: "16 kHz mono")
-                        LabeledContent("Clip duration", value: "30s per event")
-                        LabeledContent("Where it stays", value: "This iPhone")
-                    } header: {
-                        SectionLabel(text: "About")
+                        // Between "what the night records" and "what the app is": the
+                        // sections above change the recording, this one changes only the
+                        // drawing, so it sits next to About rather than above the switch that
+                        // can cost a night.
+                        VStack(alignment: .leading, spacing: Space.s) {
+                            SectionLabel(text: "Appearance")
+                            Picker("Appearance", selection: AppAppearance.binding(from: $appearanceRaw)) {
+                                ForEach(AppAppearance.allCases, id: \.self) { Text($0.title).tag($0) }
+                            }
+                            .pickerStyle(.menu)
+                            .labelsHidden()
+                            .accessibilityLabel("Appearance")
+                            .accessibilityHint("Switches the whole app to that appearance immediately.")
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .frame(minHeight: 44)
+                            .contentShape(Rectangle())
+                            .card(padding: Space.xl)
+                            caption("System follows your iPhone. Light and Dark keep Sleep Tight in that appearance, whatever your iPhone is set to.")
+                        }
+
+                        VStack(alignment: .leading, spacing: Space.s) {
+                            SectionLabel(text: "About")
+                            VStack(alignment: .leading, spacing: Space.m) {
+                                infoRow("Audio detection", "Event-based")
+                                infoRow("Sample rate", "16 kHz mono")
+                                infoRow("Clip duration", "30s per event")
+                                infoRow("Where it stays", "This iPhone")
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .card(padding: Space.xl)
+                        }
                     }
-                    .formSurface()
+                    .padding(.horizontal, Space.l)
+                    .padding(.top, Space.l)
+                    .padding(.bottom, barClearance + Space.s)
                 }
-                .scrollContentBackground(.hidden)
             }
             .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.inline)
@@ -101,8 +109,60 @@ struct SettingsView: View {
     /// with the same message, and the reason belongs one tap away from where it is set.
     private var providerSummary: String {
         let config = LocalSettings.config()
-        guard config.hasKey else { return "Not configured" }
+        guard config.hasKey else { return "No key saved. Add one to analyze a night." }
         return "\(config.provider) · \(config.model)"
+    }
+
+    /// The row every card uses: label leading, value trailing, and a stack at
+    /// accessibility sizes so neither half is squeezed to a sliver.
+    @ViewBuilder
+    private func infoRow(_ title: String, _ value: String, chevron: Bool = false) -> some View {
+        Group {
+            if dynamicTypeSize.isAccessibilitySize {
+                VStack(alignment: .leading, spacing: Space.xs) {
+                    Text(title)
+                        .fixedSize(horizontal: false, vertical: true)
+                    HStack(spacing: Space.s) {
+                        Text(value)
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                        if chevron { chevronGlyph }
+                    }
+                }
+            } else {
+                LabeledContent {
+                    HStack(spacing: Space.s) {
+                        Text(value)
+                            .foregroundStyle(.secondary)
+                            .multilineTextAlignment(.trailing)
+                            .fixedSize(horizontal: false, vertical: true)
+                        if chevron { chevronGlyph }
+                    }
+                } label: {
+                    Text(title)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .frame(minHeight: 44)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .contentShape(Rectangle())
+    }
+
+    private var chevronGlyph: some View {
+        Image(systemName: "chevron.right")
+            .font(.system(.footnote, design: .rounded).weight(.semibold))
+            .foregroundStyle(.secondary)
+            .accessibilityHidden(true)
+    }
+
+    /// A card's footer prose: a caption under the card, never inside it.
+    private func caption(_ text: String) -> some View {
+        Text(text)
+            .font(TypeScale.caption.font)
+            .foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     /// The identity row, stacked at accessibility sizes.
@@ -119,17 +179,17 @@ struct SettingsView: View {
                 // 52-pt mark plus its spacing leaves ~214 pt for the wordmark, and
                 // "On-device sleep analysis" then truncates mid-word at three lines.
                 // Above it, the text has the full 280 pt.
-                VStack(alignment: .leading, spacing: 10) {
+                VStack(alignment: .leading, spacing: Space.m) {
                     identityMark
                     identityWordmark(wraps: true)
                     version
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             } else {
-                HStack(spacing: 14) {
+                HStack(spacing: Space.m) {
                     identityMark
                     identityWordmark(wraps: false)
-                    Spacer(minLength: 8)
+                    Spacer(minLength: Space.s)
                     version
                 }
             }
@@ -153,22 +213,23 @@ struct SettingsView: View {
     /// Two runs that may wrap as text, never one character per line: `fixedSize` on the
     /// vertical axis is what gives them the full width instead of the leftover sliver.
     private func identityWordmark(wraps: Bool) -> some View {
-        VStack(alignment: .leading, spacing: 3) {
+        VStack(alignment: .leading, spacing: Space.xs) {
             Text("Sleep Tight")
                 .font(.system(.headline, design: .rounded))
-                .lineLimit(wraps ? 2 : 1)
+                .lineLimit(wraps ? 2 : nil)
                 .fixedSize(horizontal: false, vertical: true)
             Text("On-device sleep analysis")
-                .font(.caption)
+                .font(TypeScale.caption.font)
                 .foregroundStyle(.secondary)
-                .lineLimit(wraps ? 3 : 1)
+                .lineLimit(wraps ? 3 : nil)
                 .fixedSize(horizontal: false, vertical: true)
         }
     }
 
     private var version: some View {
         Text(AppVersion.display)
-            .font(.caption.monospacedDigit())
+            .font(TypeScale.caption.font(tabularDigits: true))
             .foregroundStyle(.tertiary)
+            .lineLimit(1)
     }
 }
