@@ -1,5 +1,6 @@
 import Foundation
 import OSLog
+import os
 
 private let providerLog = Logger(subsystem: "com.julimuli1997.SleepTracker", category: "provider")
 
@@ -114,6 +115,68 @@ final class ProviderClient {
         }
     }
 
+    /// Why a model list could not be read, in the settings screen's own words.
+    ///
+    /// Deliberately separate from `ProviderError`: that type's copy is written for a
+    /// paid analysis and names the model, the token budget and the retry policy. A model
+    /// list is a free, single, non-retried request, and its failures are answered with
+    /// these fixed sentences. The provider's body is never part of any of them.
+    enum ModelListError: LocalizedError, Equatable {
+        case network
+        /// 401/403: the endpoint would not take the stored key.
+        case keyRefused
+        /// 404: nothing is served at `{base}/models`.
+        case noModelList
+        case rateLimited
+        /// 5xx: the provider failed on its side.
+        case server
+        /// Any other status, or a reply shape this app does not read.
+        case unexpected
+        case invalidAddress
+        /// A second fetch started while one was running. Not an error the screen shows.
+        case busy
+        /// The stored key changed under the request, so the answer describes a
+        /// configuration that no longer exists. Discarded rather than cached.
+        case discarded
+
+        var errorDescription: String? {
+            switch self {
+            case .network:
+                return "Could not reach the provider. Check the address and the network."
+            case .keyRefused:
+                return "The provider refused the key."
+            case .noModelList:
+                return "This provider has no model list."
+            case .rateLimited:
+                return "The provider is rate limiting requests. Try again later."
+            case .server:
+                return "The provider failed while listing models. Try again later."
+            case .unexpected:
+                return "The provider answered unexpectedly when asked for models."
+            case .invalidAddress:
+                return "The provider address is not valid. Check it in AI Settings."
+            case .busy, .discarded:
+                return nil
+            }
+        }
+
+        /// The provider's HTTP status, in this screen's words.
+        static func copy(forHTTPStatus status: Int) -> ModelListError {
+            switch status {
+            case 401, 403:
+                return .keyRefused
+            case 404:
+                return .noModelList
+            case 429:
+                return .rateLimited
+            case 500...599:
+                return .server
+            default:
+                return .unexpected
+            }
+        }
+    }
+
     /// The largest reply this app will hold in memory.
     ///
     /// A provider answer is a few kB. The limit exists so a broken or hostile endpoint
@@ -140,6 +203,34 @@ final class ProviderClient {
     /// reasoning model is not a hard failure while a non-reasoning one costs nothing.
     static let analysisTokenBudget = 4_096
     static let maximumTokenBudget = 8_192
+
+    /// A model list is one GET. Fifteen seconds is enough for an index and short enough
+    /// that the settings screen is never left spinning; the budget below is the second
+    /// bound, and no request is retried.
+    private static let modelListTimeout: TimeInterval = 15
+    private static let modelListBudgetSeconds: TimeInterval = 20
+    /// A list changes when a provider ships a model, not between two taps. A day keeps
+    /// the menu useful without asking every time the screen opens.
+    private static let modelCacheLifetime: TimeInterval = 24 * 60 * 60
+
+    private struct ModelListCacheEntry {
+        let host: String
+        let ids: [String]
+        let fetchedAt: Date
+    }
+
+    /// Model ids per endpoint identity. Memory only: nothing here is written to disk, and
+    /// the key itself never enters the dictionary — see `modelCacheKey`.
+    ///
+    /// `OSAllocatedUnfairLock` rather than `NSLock`: the cache is written from an async
+    /// context, where `lock()`/`unlock()` are unavailable (an error, not a warning, in
+    /// Swift 6). One state for the entries and the single-flight flag, so a cache write
+    /// and a fetch claim cannot be read half-updated.
+    private struct ModelCacheState {
+        var entries: [String: ModelListCacheEntry] = [:]
+        var isFetching = false
+    }
+    private let modelCacheState = OSAllocatedUnfairLock(initialState: ModelCacheState())
 
     /// True for providers that speak the OpenAI wire format. Mirrors the backend's
     /// mapping: only Anthropic differs.
@@ -172,6 +263,39 @@ final class ProviderClient {
         return "SleepTracker/\(version)"
     }
 
+    /// The one place credential and identity headers are attached.
+    ///
+    /// Chat, the connection test and the model list all come through here, so a change to
+    /// the auth shape cannot reach two of the three. The credential rule is
+    /// `TransportPolicy`'s: an unencrypted non-loopback address gets the request without
+    /// the key, never the key in the clear.
+    private func applyAuthHeaders(
+        to request: inout URLRequest,
+        at url: URL,
+        provider: String,
+        key: String?,
+        sessionID: String?
+    ) {
+        // OpenCode Go routes text requests by session and asks clients to identify
+        // themselves. Without the session header it answers 400 MissingSessionID.
+        if Self.isOpenCodeGo(url) {
+            request.setValue(sessionID ?? Self.installedSessionID, forHTTPHeaderField: "x-opencode-session")
+            request.setValue(Self.userAgent, forHTTPHeaderField: "User-Agent")
+        }
+        let mayUseKey = TransportPolicy.mayAttachCredentials(to: url)
+        if isAnthropic(provider) {
+            // Withheld, not refused: the request still goes, so a keyless local box keeps
+            // working and an endpoint that *needs* the key answers 401 — which the caller
+            // turns into the sentence that explains why.
+            if let key = key?.nilIfBlank, mayUseKey {
+                request.setValue(key, forHTTPHeaderField: "x-api-key")
+            }
+            request.setValue("2023-06-01", forHTTPHeaderField: "anthropic-version")
+        } else if let key = key?.nilIfBlank, mayUseKey {
+            request.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization")
+        }
+    }
+
     /// Counts bytes as they arrive and cuts the transfer when they cross the limit.
     ///
     /// `session.data(for:)` buffers the whole body before anybody can look at it, so the
@@ -201,7 +325,11 @@ final class ProviderClient {
     /// wait and not a suggestion. A 5xx is never retried — after a server error the app
     /// cannot know whether the provider already counted (and billed) the request, so
     /// spending a second one is a guess with the user's money. Everything else is terminal.
-    private func send(_ request: URLRequest, budget: RequestBudget) async throws -> (Data, HTTPURLResponse) {
+    private func send(
+        _ request: URLRequest,
+        budget: RequestBudget,
+        retries: Bool = true
+    ) async throws -> (Data, HTTPURLResponse) {
         while true {
             switch budget.takeRequest() {
             case .allowed:
@@ -233,7 +361,7 @@ final class ProviderClient {
             if (200..<300).contains(http.statusCode) { return (data, http) }
 
             let detail = String(data: data.prefix(300), encoding: .utf8) ?? ""
-            if http.statusCode == 429 {
+            if http.statusCode == 429, retries {
                 let wait = RetryAfter.parse(http.value(forHTTPHeaderField: "Retry-After"))
                 guard let wait, budget.canWait(wait) else {
                     providerLog.notice("rate limited, not retrying (wait \(wait.map { Int($0) } ?? -1, privacy: .public) s)")
@@ -276,7 +404,6 @@ final class ProviderClient {
         guard !carriesSessionData || TransportPolicy.mayTransmitSessionData(to: url) else {
             throw ProviderError.cleartextSessionData(TransportPolicy.hostDescription(url))
         }
-        let mayUseKey = TransportPolicy.mayAttachCredentials(to: url)
         guard let model = config.model.nilIfBlank else {
             throw ProviderError.missingModel
         }
@@ -285,21 +412,15 @@ final class ProviderClient {
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
 
-        // OpenCode Go routes text requests by session and asks clients to identify
-        // themselves. Without the session header it answers 400 MissingSessionID.
-        if Self.isOpenCodeGo(url) {
-            request.setValue(sessionID ?? Self.installedSessionID, forHTTPHeaderField: "x-opencode-session")
-            request.setValue(Self.userAgent, forHTTPHeaderField: "User-Agent")
+        // Anthropic has no keyless form, so chat refuses without one. The model list
+        // does not: a local Anthropic-shaped box may serve `/models` without a key.
+        if isAnthropic(config.provider) {
+            guard key?.nilIfBlank != nil else { throw ProviderError.missingKey }
         }
+        applyAuthHeaders(to: &request, at: url, provider: config.provider, key: key, sessionID: sessionID)
 
         var body: [String: Any]
         if isAnthropic(config.provider) {
-            guard let key = key?.nilIfBlank else { throw ProviderError.missingKey }
-            // Withheld, not refused: the request still goes, so a keyless local box keeps
-            // working and an endpoint that *needs* the key answers 401 — which the caller
-            // turns into the sentence that explains why.
-            if mayUseKey { request.setValue(key, forHTTPHeaderField: "x-api-key") }
-            request.setValue("2023-06-01", forHTTPHeaderField: "anthropic-version")
             body = [
                 "model": model,
                 "max_tokens": maxTokens,
@@ -308,9 +429,6 @@ final class ProviderClient {
                 "messages": [["role": "user", "content": user]]
             ]
         } else {
-            if let key = key?.nilIfBlank, mayUseKey {
-                request.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization")
-            }
             body = [
                 "model": model,
                 "max_tokens": maxTokens,
@@ -359,6 +477,172 @@ final class ProviderClient {
             }
             throw ProviderError.keyRequiredOnCleartext(TransportPolicy.hostDescription(url))
         }
+    }
+
+    // MARK: - Model discovery
+
+    /// Reads `GET {base}/models` once, with the same credential headers and transport rule
+    /// as chat.
+    ///
+    /// `baseURL` already ends in `/v1`, so nothing is appended but `/models`. The reply is
+    /// read for `data[].id` only; every other field and any other shape is ignored. A
+    /// body that is not that shape yields an empty list, not an error — the screen offers
+    /// the field and says so.
+    ///
+    /// Nothing is retried: a model list is an index, not a paid answer, and a slow or
+    /// refusing provider is worth one cheap attempt.
+    private func fetchModelIDs(
+        url: URL,
+        provider: String,
+        key: String?,
+        sessionID: String?,
+        cacheKey: String,
+        host: String
+    ) async throws -> [String] {
+        var request = URLRequest(url: url)
+        request.httpMethod = "GET"
+        // Scoped to this request; the shared session keeps its long analysis timeouts.
+        request.timeoutInterval = Self.modelListTimeout
+        applyAuthHeaders(to: &request, at: url, provider: provider, key: key, sessionID: sessionID)
+
+        let data: Data
+        do {
+            data = try await send(
+                request,
+                budget: RequestBudget(maximumRequests: 1, seconds: Self.modelListBudgetSeconds),
+                retries: false
+            ).0
+        } catch let ProviderError.http(status, _) {
+            throw ModelListError.copy(forHTTPStatus: status)
+        } catch ProviderError.transport(_) {
+            throw ModelListError.network
+        } catch ProviderError.rateLimited(_) {
+            throw ModelListError.rateLimited
+        } catch ProviderError.cancelled {
+            throw ModelListError.discarded
+        } catch {
+            // Size limit, no requests left, deadline: all one sentence on this screen.
+            throw ModelListError.unexpected
+        }
+
+        // The key may have been removed (or replaced) while the request was out. The
+        // answer then describes an endpoint this device no longer has, so it is dropped
+        // instead of being cached under an identity that no longer matches.
+        guard Self.keyFingerprint(LocalSettings.apiKey()) == Self.keyFingerprint(key) else {
+            throw ModelListError.discarded
+        }
+
+        let ids = Self.decodeModelIDs(data)
+        providerLog.notice("provider listed \(ids.count, privacy: .public) models")
+        modelCacheState.withLock { state in
+            state.entries[cacheKey] = ModelListCacheEntry(host: host, ids: ids, fetchedAt: Date())
+        }
+        return ids
+    }
+
+    /// The cached ids for this endpoint and key, or `nil` when there are none or they are
+    /// older than a day. Never a network call; safe to read while the screen lays out.
+    func cachedModelIDs(config: LLMConfig, key: String?) -> [String]? {
+        guard let url = Self.modelsURL(for: config) else { return nil }
+        let cacheKey = Self.modelCacheKey(host: Self.hostIdentity(url), key: key)
+        return modelCacheState.withLock { state in
+            guard let entry = state.entries[cacheKey] else { return nil }
+            guard Date().timeIntervalSince(entry.fetchedAt) < Self.modelCacheLifetime else {
+                state.entries[cacheKey] = nil
+                return nil
+            }
+            return entry.ids
+        }
+    }
+
+    /// Fetches the list, or returns the cached one while it is fresh.
+    ///
+    /// One fetch at a time: a second tap while the first is running is answered with
+    /// `.busy` and is not a second request.
+    func modelIDs(config: LLMConfig, key: String?, sessionID: String? = nil) async throws -> [String] {
+        guard let url = Self.modelsURL(for: config) else { throw ModelListError.invalidAddress }
+        let host = Self.hostIdentity(url)
+        let cacheKey = Self.modelCacheKey(host: host, key: key)
+        if let cached = cachedModelIDs(config: config, key: key) { return cached }
+
+        let claimed = modelCacheState.withLock { state -> Bool in
+            guard !state.isFetching else { return false }
+            state.isFetching = true
+            return true
+        }
+        guard claimed else { throw ModelListError.busy }
+        defer { modelCacheState.withLock { $0.isFetching = false } }
+
+        return try await fetchModelIDs(
+            url: url,
+            provider: config.provider,
+            key: key,
+            sessionID: sessionID,
+            cacheKey: cacheKey,
+            host: host
+        )
+    }
+
+    /// Drops every cached list for an endpoint. Called when the screen moves to another
+    /// provider: the old host's list must not appear under the new one.
+    func forgetCachedModelIDs(baseURL: String) {
+        let trimmed = baseURL.trimmingCharacters(in: .whitespacesAndNewlines).trimmedSlash
+        guard let url = URL(string: trimmed) else { return }
+        let host = Self.hostIdentity(url)
+        modelCacheState.withLock { state in
+            state.entries = state.entries.filter { $0.value.host != host }
+        }
+    }
+
+    private static func modelsURL(for config: LLMConfig) -> URL? {
+        let base = config.baseURL.trimmingCharacters(in: .whitespacesAndNewlines).trimmedSlash
+        guard !base.isEmpty else { return nil }
+        return URL(string: "\(base)/models")
+    }
+
+    /// `host:port` (or just the host when the URL names no port). The model list belongs
+    /// to the endpoint, and two services on one host differ by port.
+    private static func hostIdentity(_ url: URL) -> String {
+        let host = url.host?.lowercased() ?? ""
+        guard let port = url.port else { return host }
+        return "\(host):\(port)"
+    }
+
+    /// Host + last four characters of the key + a one-way fingerprint, separated by a
+    /// unit separator so no part can be mistaken for another.
+    ///
+    /// The key itself is never a component and the entry it addresses never holds it. The
+    /// fingerprint exists so a replaced key cannot read the previous key's list: FNV-1a
+    /// over the key, hex-encoded by `StableHash`. The hint makes the entry readable while
+    /// debugging without carrying a secret.
+    private static func modelCacheKey(host: String, key: String?) -> String {
+        let hint = key.map { $0.count <= 4 ? "••••" : String($0.suffix(4)) } ?? ""
+        let fingerprint = keyFingerprint(key)
+        return [host, hint, fingerprint].joined(separator: "\u{1F}")
+    }
+
+    private static func keyFingerprint(_ key: String?) -> String {
+        guard let key = key?.nilIfBlank else { return "" }
+        return StableHash.fnv1a(key)
+    }
+
+    /// `{ "data": [{ "id": "..." }] }`, and the Anthropic-style list that has the same
+    /// shape. Unknown fields are ignored, a malformed element is skipped, and a body that
+    /// is not JSON at all is an empty list.
+    private static func decodeModelIDs(_ data: Data) -> [String] {
+        guard let raw = try? JSONSerialization.jsonObject(with: data),
+              let object = raw as? [String: Any],
+              let entries = object["data"] as? [[String: Any]]
+        else { return [] }
+        var ids: Set<String> = []
+        for entry in entries {
+            guard let id = (entry["id"] as? String)?
+                .trimmingCharacters(in: .whitespacesAndNewlines),
+                !id.isEmpty
+            else { continue }
+            ids.insert(id)
+        }
+        return ids.sorted()
     }
 
     // MARK: - Wire formats

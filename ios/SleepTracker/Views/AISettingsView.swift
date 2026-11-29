@@ -27,6 +27,12 @@ struct AISettingsView: View {
     @State private var isTesting = false
     @State private var testSummary: String?
     @State private var errorMessage: String?
+    /// Model ids discovered from the provider. Empty means "use the field": no list was
+    /// fetched, or the provider returned none.
+    @State private var modelOptions: [String] = []
+    @State private var isFetchingModels = false
+    /// One caption line under the model row. Fixed copy only — never a provider body.
+    @State private var modelListNotice: String?
 
     @Environment(\.colorScheme) private var scheme
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -67,11 +73,8 @@ struct AISettingsView: View {
                         VStack(alignment: .leading, spacing: Space.m) {
                             providerRow
 
-                            field {
-                                TextField("Model", text: $model)
-                                    .autocorrectionDisabled()
-                                    .textInputAutocapitalization(.never)
-                            }
+                            modelRow
+                            modelRefreshRow
 
                             if preset?.id == "ollama" {
                                 // "Base URL" is jargon only one audience uses, so the field is
@@ -254,7 +257,85 @@ struct AISettingsView: View {
         }
         // Plain label ink, not the screen's accent: a provider is a fact, not an action.
         .tint(.primary)
-        .onChange(of: provider) { _, newValue in applyPreset(newValue) }
+        .onChange(of: provider) { oldValue, newValue in
+            applyPreset(newValue, from: oldValue, previousAddress: baseURL)
+        }
+    }
+
+    /// A discovered list becomes a plain menu; without one the field stays, so a private
+    /// id or a provider that serves no list is never locked out.
+    @ViewBuilder
+    private var modelRow: some View {
+        if modelOptions.isEmpty {
+            field {
+                TextField("Model", text: $model)
+                    .autocorrectionDisabled()
+                    .textInputAutocapitalization(.never)
+            }
+        } else {
+            MenuPickerRow(
+                "Model",
+                selection: $model,
+                accessibilityLabel: "Model",
+                accessibilityHint: "Chooses one of the models this provider lists."
+            ) {
+                ForEach(modelMenuOptions, id: \.self) { id in
+                    Text(id).tag(id)
+                }
+            }
+            // A model is a value to read, like the provider row above.
+            .tint(.primary)
+        }
+    }
+
+    /// Sorted, with the current selection first when it is one of them. A model that is
+    /// not in the list still appears (and stays selected) — a menu that cannot show the
+    /// stored value would silently repaint a working configuration.
+    private var modelMenuOptions: [String] {
+        let current = model.trimmingCharacters(in: .whitespacesAndNewlines)
+        let sorted = modelOptions.sorted()
+        guard !current.isEmpty else { return sorted }
+        return [current] + sorted.filter { $0 != current }
+    }
+
+    /// The explicit refresh. 44 pt, one line while idle, spinner + words while running,
+    /// and a caption when it failed.
+    @ViewBuilder
+    private var modelRefreshRow: some View {
+        VStack(alignment: .leading, spacing: Space.xs) {
+            Button {
+                guard mayDiscoverModels else {
+                    modelListNotice = "Add a key first."
+                    return
+                }
+                Task { await refreshModels(force: true) }
+            } label: {
+                HStack(spacing: Space.s) {
+                    if isFetchingModels {
+                        ProgressView()
+                        Text("Loading models…")
+                    } else {
+                        Text("Refresh models")
+                    }
+                }
+                .font(TypeScale.caption.font)
+                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .disabled(isFetchingModels)
+            .accessibilityLabel(isFetchingModels ? "Loading models" : "Refresh models")
+            .accessibilityHint("Asks the provider which models it serves.")
+
+            if let modelListNotice {
+                // Icon and words, so the failure is not carried by colour alone.
+                Label(modelListNotice, systemImage: "exclamationmark.circle")
+                    .font(TypeScale.caption.font)
+                    .foregroundStyle(Theme.ink(.coralText, scheme))
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }
     }
 
     /// A stored configuration no shipped preset describes: the retired `custom` id (when
@@ -415,6 +496,60 @@ struct AISettingsView: View {
 
     // MARK: - Actions
 
+    /// What is on screen right now, not what was last saved: an explicit refresh and a
+    /// provider switch both judge the address the user is looking at.
+    private var draftConfig: LLMConfig {
+        LLMConfig(
+            provider: provider,
+            model: model,
+            baseURL: baseURL,
+            hasKey: hasStoredKey,
+            keyHint: keyHint
+        )
+    }
+
+    /// The endpoint may be asked for its list. A stored key always qualifies; without
+    /// one, only a provider that serves without a key (the local Ollama preset, or a
+    /// loopback address typed by hand) does.
+    private var mayDiscoverModels: Bool {
+        if hasStoredKey { return true }
+        if preset?.needsKey == false { return true }
+        guard let url = configuredURL else { return false }
+        return TransportPolicy.isLoopback(url.host)
+    }
+
+    /// Reads the provider's list, or a fresh cache. One request at a time; a second tap
+    /// while a fetch is running changes nothing.
+    ///
+    /// A failure only ever writes one fixed caption. The selected model is never touched:
+    /// a list that could not be read is not permission to rename the configuration.
+    private func refreshModels(for explicitConfig: LLMConfig? = nil, force: Bool = false) async {
+        guard !isFetchingModels, mayDiscoverModels else { return }
+        let config = explicitConfig ?? draftConfig
+        let key = storedKey
+        if !force, let cached = ProviderClient.shared.cachedModelIDs(config: config, key: key) {
+            modelOptions = cached
+            modelListNotice = cached.isEmpty ? "No models were returned." : nil
+            return
+        }
+        isFetchingModels = true
+        modelListNotice = nil
+        // Announced once per fetch; the row then stays quiet until the result lands.
+        AccessibilityNotification.Announcement("Loading models").post()
+        defer { isFetchingModels = false }
+        do {
+            let ids = try await ProviderClient.shared.modelIDs(config: config, key: key)
+            modelOptions = ids
+            modelListNotice = ids.isEmpty ? "No models were returned." : nil
+        } catch let error as ProviderClient.ModelListError {
+            // A second tap, and a key removed mid-flight, are not failures to report.
+            guard error != .busy, error != .discarded else { return }
+            modelListNotice = error.errorDescription
+        } catch {
+            modelListNotice = ProviderClient.ModelListError.network.errorDescription
+        }
+    }
+
     private func load() {
         isLoading = true
         defer { isLoading = false }
@@ -438,10 +573,14 @@ struct AISettingsView: View {
         keyHint = config.keyHint
         privacy = LocalSettings.policy()
         autoAnalyze = LocalSettings.autoAnalyze
+        // Read-only: a cached list from earlier in this launch. Opening the screen never
+        // makes a request, so this is the only way the menu can already be there.
+        modelOptions = ProviderClient.shared.cachedModelIDs(config: draftConfig, key: storedKey) ?? []
+        modelListNotice = nil
     }
     /// Switching providers restores whatever that provider already has stored,
     /// so hopping between them never means re-typing a model name or a base URL.
-    private func applyPreset(_ id: String) {
+    private func applyPreset(_ id: String, from previousID: String, previousAddress: String) {
         let preset = ProviderPreset.preset(id)
         if let stored = saved[id] {
             model = stored.model.isEmpty ? preset.model : stored.model
@@ -459,6 +598,22 @@ struct AISettingsView: View {
         removeKey = false
         testSummary = nil
         errorMessage = nil
+
+        // The list belongs to the old endpoint: drop it instead of letting the previous
+        // provider's models appear under the new one. The address the user was looking
+        // at wins over the stored one, because that is what was just on screen.
+        let trimmedPrevious = previousAddress.trimmingCharacters(in: .whitespacesAndNewlines)
+        let oldAddress = trimmedPrevious.isEmpty
+            ? (saved[previousID]?.baseURL ?? ProviderPreset.preset(previousID).baseURL)
+            : previousAddress
+        ProviderClient.shared.forgetCachedModelIDs(baseURL: oldAddress)
+        modelOptions = ProviderClient.shared.cachedModelIDs(config: draftConfig, key: storedKey) ?? []
+        modelListNotice = nil
+        // Refetch only when this screen can actually ask: a stored key, or a keyless
+        // endpoint such as the local Ollama box.
+        if mayDiscoverModels, modelOptions.isEmpty {
+            Task { await refreshModels() }
+        }
     }
 
     private func save() {
@@ -500,6 +655,14 @@ struct AISettingsView: View {
         // now and has to be confirmed again.
         autoAnalyze = LocalSettings.autoAnalyze
         testSummary = "Saved. Provider \(updated.provider), model \(updated.model)."
+        // Discovery is a side effect of a save, never a step inside it: everything above
+        // has been written and reported before a request is even started. A removed key
+        // leaves no endpoint to ask, so the list goes back to the field.
+        modelOptions = ProviderClient.shared.cachedModelIDs(config: draftConfig, key: storedKey) ?? []
+        modelListNotice = nil
+        if mayDiscoverModels {
+            Task { await refreshModels() }
+        }
     }
 
     /// The consent sheet's confirm: record the consent first, then enable the switch.
@@ -535,6 +698,10 @@ struct AISettingsView: View {
             let echo = PayloadBuilder.sanitize(reply.text, limit: 160)
             testSummary = "Reached \(config.provider) · \(config.model) · "
                 + "\(reply.latencyMs) ms · \"\(echo)\""
+            // A provider that just answered is a good moment to learn its list. The
+            // fetch is separate from the test's own state: it never delays this result.
+            // It asks with the configuration the test just proved, not a draft.
+            Task { await refreshModels(for: config) }
         } catch {
             errorMessage = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
         }
