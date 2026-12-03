@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// Local settings only. The backend's URL field and the account section are gone
-/// with the backend: the app has no server to point at and no account to hold.
+/// Local settings plus the account entry point. All account state is held by the
+/// injected `AuthStore`; nothing here talks to the network directly.
 struct SettingsView: View {
     @EnvironmentObject var sessionManager: SleepSessionManager
     @EnvironmentObject private var auth: AuthStore
@@ -16,6 +16,14 @@ struct SettingsView: View {
     /// window can never disagree. The raw `String` (not a `Codable` blob) is what makes
     /// `-app.appearance dark` work as a launch argument.
     @AppStorage(AppAppearance.storageKey) private var appearanceRaw = AppAppearance.system.rawValue
+
+    private enum AuthSheet: String, Identifiable {
+        case signIn
+        case signUp
+        var id: String { rawValue }
+    }
+
+    @State private var authSheet: AuthSheet?
 
     /// The whole settings surface of the feature: one switch.
     private var armingToggle: Binding<Bool> {
@@ -49,9 +57,23 @@ struct SettingsView: View {
                             }
                             .buttonStyle(.plain)
                             .card(padding: Space.xl)
+
+                            if auth.user == nil {
+                                HStack(spacing: Space.s) {
+                                    Button("Sign In") { authSheet = .signIn }
+                                        .buttonStyle(SoftButtonStyle())
+                                    Button("Create Account") { authSheet = .signUp }
+                                        .buttonStyle(SoftButtonStyle())
+                                }
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .card(padding: Space.xl)
+                            }
+
                             caption(auth.isAuthenticated
-                                    ? "Server, Apple ID linking and sign-out."
-                                    : "No account is signed in. Recording stays on this iPhone.")
+                                    ? "Server, Apple Account linking and sign-out."
+                                    : (auth.isOffline
+                                       ? "Offline mode. Sign in or create an account to use account features."
+                                       : "Recording, analysis and history stay on this iPhone."))
                         }
 
                         VStack(alignment: .leading, spacing: Space.s) {
@@ -120,6 +142,10 @@ struct SettingsView: View {
             .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.inline)
             .tint(Theme.indigo)
+            .fullScreenCover(item: $authSheet) { sheet in
+                LoginView(opensSignup: sheet == .signUp, isPresentedAsSheet: true)
+                    .environmentObject(auth)
+            }
         }
     }
 
@@ -133,6 +159,9 @@ struct SettingsView: View {
 
     private var accountSummary: String {
         if let email = auth.user?.email { return email }
+        if auth.isOffline, let email = auth.lastKnownEmail {
+            return "Offline — signed in as \(email)"
+        }
         return auth.isOffline ? "Offline / Not signed in" : "Not signed in"
     }
 

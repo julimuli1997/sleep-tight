@@ -58,7 +58,12 @@ struct AuthAPI {
 
     private struct AppleBody: Encodable {
         let identityToken: String
+        let nonce: String
         let deviceId: String?
+    }
+
+    private struct ForgotPasswordBody: Encodable {
+        let email: String
     }
 
     private struct RefreshBody: Encodable {
@@ -94,11 +99,11 @@ struct AuthAPI {
         )
     }
 
-    func apple(identityToken: String, deviceId: String?) async throws -> AuthResponse {
+    func apple(identityToken: String, nonce: String, deviceId: String?) async throws -> AuthResponse {
         try await send(
             "auth/apple",
             method: "POST",
-            body: AppleBody(identityToken: identityToken, deviceId: deviceId)
+            body: AppleBody(identityToken: identityToken, nonce: nonce, deviceId: deviceId)
         )
     }
 
@@ -124,13 +129,31 @@ struct AuthAPI {
         _ = try await perform(request)
     }
 
-    func linkApple(accessToken: String, identityToken: String) async throws -> MeResponse {
+    func linkApple(
+        accessToken: String,
+        identityToken: String,
+        nonce: String
+    ) async throws -> MeResponse {
         try await send(
             "auth/link-apple",
             method: "PUT",
-            body: AppleBody(identityToken: identityToken, deviceId: nil),
+            body: AppleBody(identityToken: identityToken, nonce: nonce, deviceId: nil),
             accessToken: accessToken
         )
+    }
+
+    func deleteAccount(accessToken: String) async throws {
+        let request = try makeRequest("auth/me", method: "DELETE", accessToken: accessToken)
+        _ = try await perform(request)
+    }
+
+    func forgotPassword(email: String) async throws {
+        let request = try makeRequest(
+            "auth/forgot-password",
+            method: "POST",
+            body: ForgotPasswordBody(email: email)
+        )
+        _ = try await perform(request)
     }
 
     private func send<T: Decodable>(

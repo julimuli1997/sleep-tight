@@ -158,6 +158,11 @@ enum KeychainHelper {
         }
         let generated = UUID().uuidString
         let status = save(key: deviceIdAccount, value: generated, group: privateAccessGroup)
+        if status == errSecDuplicateItem,
+           let stored = read(key: deviceIdAccount, group: privateAccessGroup),
+           !stored.isEmpty {
+            return stored
+        }
         if status != errSecSuccess && status != errSecDuplicateItem {
             log.warning("auth device id: could not persist, OSStatus \(Int(status))")
         }

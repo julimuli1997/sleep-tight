@@ -36,6 +36,9 @@ enum Theme {
     /// matrix in `scripts/verify-pill-contrast.swift` is gated on it.
     static let coralText = adaptive(light: coralTextPair.light, dark: coralTextPair.dark)
     static let mint  = adaptive(light: mintPair.light, dark: mintPair.dark)
+    /// Success text. The light half is #007861: 4.9:1 on the white card and
+    /// distinct from `mint`, which is tuned for fills rather than small text.
+    static let mintText = adaptive(light: (0.000, 0.471, 0.380), dark: mintPair.dark)
 
     /// The UIKit-backed half of an adaptive ink, kept for the pixels where the window is
     /// the correct authority.
@@ -171,6 +174,12 @@ enum Theme {
 
     static func hairline(_ scheme: ColorScheme) -> Color {
         scheme == .dark ? Color.white.opacity(0.10) : Color.black.opacity(0.06)
+    }
+
+    /// Editable-field outline. Kept at ≥3:1 against `fieldFill` in both schemes:
+    /// the hairline alone is a surface separator, not a control boundary.
+    static func fieldBorder(_ scheme: ColorScheme) -> Color {
+        scheme == .dark ? Color.white.opacity(0.42) : Color.black.opacity(0.45)
     }
 
     static func shadow(_ scheme: ColorScheme) -> Color {
@@ -352,6 +361,8 @@ struct SoftButtonStyle: ButtonStyle {
             .foregroundStyle(paint.ink)
             .padding(.horizontal, 16)
             .padding(.vertical, 10)
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
             .background { Capsule().fill(paint.fill) }
             .overlay {
                 if let border = paint.border {
@@ -527,6 +538,7 @@ struct SectionLabel: View {
             .font(.caption2.weight(.semibold))
             .tracking(0.8)
             .foregroundStyle(.secondary)
+            .accessibilityAddTraits(.isHeader)
     }
 }
 

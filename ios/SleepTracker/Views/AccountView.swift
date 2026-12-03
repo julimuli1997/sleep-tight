@@ -1,17 +1,28 @@
 import AuthenticationServices
 import SwiftUI
+import UIKit
 
 struct AccountView: View {
     @EnvironmentObject private var auth: AuthStore
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.barClearance) private var barClearance
 
-    @State private var serverURL = ServerConfig.baseURLString
-    @State private var serverMessage: String?
-    @State private var serverMessageIsError = false
     @State private var appleError: String?
+    @State private var appleNonce: String?
+    @State private var linkSuccess = false
+    @State private var showLogoutConfirm = false
+    @State private var showDeleteConfirm = false
 
     private var accountTitle: String {
-        auth.user?.email ?? (auth.isOffline ? "Offline / Not signed in" : "Not signed in")
+        if let email = auth.user?.email { return email }
+        if auth.isOffline, let email = auth.lastKnownEmail {
+            return "Offline — signed in as \(email)"
+        }
+        return auth.isOffline ? "Offline / Not signed in" : "Not signed in"
+    }
+
+    private var showsLinkCard: Bool {
+        auth.user != nil && auth.user?.appleLinked == false
     }
 
     var body: some View {
@@ -22,24 +33,44 @@ struct AccountView: View {
                 VStack(alignment: .leading, spacing: Space.xl) {
                     profileCard
                     serverCard
-                    if auth.user != nil && auth.user?.appleLinked == false {
-                        linkAppleCard
-                    }
+                    if showsLinkCard { linkAppleCard }
                     sessionCard
-                    Text("Recording works offline and stays on this iPhone. Signing in enables sync and history across devices.")
+                    Text("Recording, analysis and history stay on this iPhone. Night sync is not enabled yet.")
                         .font(TypeScale.caption.font)
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 .padding(.horizontal, Space.l)
                 .padding(.top, Space.l)
-                .padding(.bottom, Space.xl)
+                .padding(.bottom, barClearance + Space.s)
             }
             .scrollDismissesKeyboard(.interactively)
         }
         .navigationTitle("Account")
         .navigationBarTitleDisplayMode(.inline)
         .tint(Theme.indigo)
+        .confirmationDialog(
+            "Log out on this iPhone?",
+            isPresented: $showLogoutConfirm,
+            titleVisibility: .visible
+        ) {
+            Button("Log Out", role: .destructive) {
+                Task { await auth.logout() }
+            }
+            Button("Cancel", role: .cancel) {}
+        }
+        .confirmationDialog(
+            "Delete your account?",
+            isPresented: $showDeleteConfirm,
+            titleVisibility: .visible
+        ) {
+            Button("Delete Account", role: .destructive) {
+                Task { await auth.deleteAccount() }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("This deletes your account and synced data. Recordings on this iPhone stay.")
+        }
     }
 
     private var profileCard: some View {
@@ -48,7 +79,9 @@ struct AccountView: View {
             Text(accountTitle)
                 .font(TypeScale.section.font)
                 .fixedSize(horizontal: false, vertical: true)
-            Text(auth.user == nil ? "No account" : (auth.user?.appleLinked == true ? "Apple ID linked" : "Apple ID not linked"))
+            Text(auth.user == nil
+                 ? "No account"
+                 : (auth.user?.appleLinked == true ? "Apple Account linked" : "Apple Account not linked"))
                 .font(TypeScale.caption.font)
                 .foregroundStyle(.secondary)
             if auth.user != nil && auth.user?.hasPassword == false {
@@ -64,46 +97,11 @@ struct AccountView: View {
     private var serverCard: some View {
         VStack(alignment: .leading, spacing: Space.s) {
             SectionLabel(text: "Server")
-            TextField("https://api.example.com", text: $serverURL)
-                .font(TypeScale.body.font)
-                .keyboardType(.URL)
-                .textContentType(.URL)
-                .textInputAutocapitalization(.never)
-                .autocorrectionDisabled()
-                .padding(.horizontal, Space.m)
-                .padding(.vertical, Space.s)
-                .frame(minHeight: 44)
-                .background {
-                    RoundedRectangle(cornerRadius: Theme.tileRadius, style: .continuous)
-                        .fill(Theme.fieldFill(scheme))
+            ServerSettingsView(onSaved: {
+                if KeychainHelper.loadAuthSession() != nil {
+                    Task { await auth.logout() }
                 }
-                .overlay {
-                    RoundedRectangle(cornerRadius: Theme.tileRadius, style: .continuous)
-                        .strokeBorder(Theme.hairline(scheme), lineWidth: 1)
-                }
-                .accessibilityLabel("Server address")
-
-            Button {
-                saveServer()
-            } label: {
-                Text("Save Server Address")
-            }
-            .buttonStyle(SoftButtonStyle())
-            .frame(minHeight: 44)
-
-            if let serverMessage {
-                Text(serverMessage)
-                    .font(TypeScale.caption.font)
-                    .foregroundStyle(serverMessageIsError
-                                     ? Theme.ink(.coralText, scheme)
-                                     : Theme.ink(.mint, scheme))
-                    .fixedSize(horizontal: false, vertical: true)
-            } else {
-                Text("https anywhere. http is limited to localhost and 127.0.0.1.")
-                    .font(TypeScale.caption.font)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
+            })
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .card(padding: Space.xl)
@@ -112,69 +110,103 @@ struct AccountView: View {
     private var linkAppleCard: some View {
         VStack(alignment: .leading, spacing: Space.s) {
             SectionLabel(text: "Linked Accounts")
-            if let appleError {
-                Text(appleError)
-                    .font(TypeScale.caption.font)
-                    .foregroundStyle(Theme.ink(.coralText, scheme))
-                    .fixedSize(horizontal: false, vertical: true)
-            }
             SignInWithAppleButton(.continue) { request in
+                let raw = AppleNonce.make()
+                appleNonce = raw
+                request.nonce = AppleNonce.hashed(raw)
                 request.requestedScopes = [.email, .fullName]
             } onCompletion: { result in
                 handleApple(result)
             }
-            .signInWithAppleButtonStyle(.black)
+            .signInWithAppleButtonStyle(scheme == .dark ? .white : .black)
             .frame(height: 50)
             .clipShape(RoundedRectangle(cornerRadius: Theme.innerRadius, style: .continuous))
-            .accessibilityLabel("Link Apple ID")
             .disabled(auth.isWorking)
+
+            if let message = appleError ?? auth.errorMessage {
+                Text(message)
+                    .font(TypeScale.caption.font)
+                    .foregroundStyle(Theme.ink(.coralText, scheme))
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityLabel("Error: \(message)")
+            }
+            if linkSuccess {
+                Text("Apple Account linked.")
+                    .font(TypeScale.caption.font)
+                    .foregroundStyle(Theme.mintText)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         }
         .card(padding: Space.xl)
+        .onChange(of: auth.user?.appleLinked) { _, linked in
+            if linked == true {
+                linkSuccess = true
+                UIAccessibility.post(notification: .announcement, argument: "Apple Account linked.")
+            }
+        }
     }
 
     private var sessionCard: some View {
         VStack(alignment: .leading, spacing: Space.s) {
             SectionLabel(text: "Session")
-            Button(role: .destructive) {
-                Task { await auth.logout() }
-            } label: {
-                Text(auth.user == nil && auth.isOffline ? "Leave Offline Mode" : "Log Out")
-                    .frame(maxWidth: .infinity, alignment: .leading)
+            if auth.user != nil {
+                Button(role: .destructive) {
+                    showLogoutConfirm = true
+                } label: {
+                    Text("Log Out")
+                        .foregroundStyle(Theme.ink(.coralText, scheme))
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .frame(minHeight: 44)
+                .accessibilityHint("Signs out on this iPhone")
+
+                Button(role: .destructive) {
+                    showDeleteConfirm = true
+                } label: {
+                    Text("Delete Account")
+                        .foregroundStyle(Theme.ink(.coralText, scheme))
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .frame(minHeight: 44)
+                .accessibilityHint("Deletes the account and synced data")
+            } else {
+                Button {
+                    auth.leaveOffline()
+                } label: {
+                    Text("Return to Sign In")
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .frame(minHeight: 44)
+                .accessibilityHint("Returns to the sign-in screen")
             }
-            .frame(minHeight: 44)
-            .accessibilityHint(auth.user == nil && auth.isOffline
-                               ? "Returns to the sign-in screen"
-                               : "Signs out on this iPhone")
+
+            if !showsLinkCard, let message = auth.errorMessage {
+                Text(message)
+                    .font(TypeScale.caption.font)
+                    .foregroundStyle(Theme.ink(.coralText, scheme))
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .card(padding: Space.xl)
     }
 
-    private func saveServer() {
-        do {
-            try ServerConfig.save(serverURL)
-            serverURL = ServerConfig.baseURLString
-            serverMessage = "Saved. New requests use this address."
-            serverMessageIsError = false
-        } catch {
-            serverMessage = error.localizedDescription
-            serverMessageIsError = true
-        }
-    }
-
     private func handleApple(_ result: Result<ASAuthorization, Error>) {
         switch result {
         case .success(let authorization):
+            defer { appleNonce = nil }
             guard let credential = authorization.credential as? ASAuthorizationAppleIDCredential,
                   let data = credential.identityToken,
-                  let token = String(data: data, encoding: .utf8)
+                  let token = String(data: data, encoding: .utf8),
+                  let rawNonce = appleNonce
             else {
-                appleError = "Apple did not return an identity token. Try again."
+                appleError = "Apple did not return a usable token. Try again."
                 return
             }
             appleError = nil
-            Task { await auth.linkApple(identityToken: token) }
+            Task { await auth.linkApple(identityToken: token, nonce: rawNonce) }
         case .failure(let error):
+            appleNonce = nil
             if (error as? ASAuthorizationError)?.code == .canceled { return }
             appleError = "Apple linking did not finish. Try again."
         }

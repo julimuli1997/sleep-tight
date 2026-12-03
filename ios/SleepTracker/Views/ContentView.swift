@@ -11,7 +11,14 @@ struct ContentView: View {
 
     var body: some View {
         Group {
-            if auth.isAuthenticated || auth.isOffline {
+            if auth.isBootstrapping {
+                ZStack {
+                    AppBackground()
+                    ProgressView()
+                        .tint(Theme.indigo)
+                        .accessibilityLabel("Starting Sleep Tight")
+                }
+            } else if auth.isAuthenticated || auth.isOffline {
                 MainTabView(sleepRoute: sleepRoute)
                     .tint(Theme.indigo)
                     .environmentObject(insightsRouter)

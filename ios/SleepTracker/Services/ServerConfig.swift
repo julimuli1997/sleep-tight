@@ -18,7 +18,7 @@ enum ServerConfig {
             case .unsupportedScheme:
                 return "The address must start with https://, or http:// for localhost."
             case .insecureHost:
-                return "Plain http is only allowed for localhost, 127.0.0.1 or ::1. Use https."
+                return "Plain http is only allowed for localhost and 127.0.0.1. Use https."
             case .unsupportedPath:
                 return "Use the server root. Only an optional /api path is accepted."
             }
@@ -77,7 +77,7 @@ enum ServerConfig {
         case "https":
             break
         case "http":
-            let loopback = host == "localhost" || host == "127.0.0.1" || host == "::1"
+            let loopback = host == "localhost" || host == "127.0.0.1"
             guard loopback else { return .failure(.insecureHost) }
         default:
             return .failure(.unsupportedScheme)

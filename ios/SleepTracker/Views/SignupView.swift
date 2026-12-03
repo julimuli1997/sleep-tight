@@ -3,12 +3,19 @@ import SwiftUI
 struct SignupView: View {
     @EnvironmentObject private var auth: AuthStore
     @Environment(\.colorScheme) private var scheme
-    @Environment(\.dismiss) private var dismiss
 
     @State private var email = ""
     @State private var password = ""
     @State private var confirmation = ""
     @State private var validationMessage: String?
+
+    @FocusState private var focusedField: Field?
+
+    private enum Field: Hashable {
+        case email
+        case password
+        case confirmation
+    }
 
     private var canSubmit: Bool {
         !email.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
@@ -24,8 +31,9 @@ struct SignupView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: Space.xl) {
                     VStack(alignment: .leading, spacing: Space.s) {
-                        Text("Create an account")
-                            .font(TypeScale.section.font)
+                        Text("Create Account")
+                            .font(TypeScale.display.font)
+                            .tracking(TypeScale.display.tracking)
                         Text("Use at least 8 characters with an uppercase letter, a lowercase letter and a number.")
                             .font(TypeScale.body.font)
                             .foregroundStyle(.secondary)
@@ -33,25 +41,35 @@ struct SignupView: View {
                     }
 
                     VStack(alignment: .leading, spacing: Space.m) {
-                        SectionLabel(text: "Email")
+                        fieldLabel("Email")
                         field {
                             TextField("you@example.com", text: $email)
                                 .textContentType(.emailAddress)
                                 .keyboardType(.emailAddress)
                                 .textInputAutocapitalization(.never)
                                 .autocorrectionDisabled()
-                                .accessibilityLabel("Email address")
+                                .submitLabel(.next)
+                                .focused($focusedField, equals: .email)
+                                .onSubmit { focusedField = .password }
+                                .accessibilityLabel("Email")
                         }
-                        field {
-                            SecureField("Password", text: $password)
-                                .textContentType(.newPassword)
-                                .accessibilityLabel("Password")
+                        .disabled(auth.isWorking)
+
+                        fieldLabel("Password")
+                        secureField("Password", text: $password, field: .password, submit: .next) {
+                            focusedField = .confirmation
                         }
-                        field {
-                            SecureField("Confirm password", text: $confirmation)
-                                .textContentType(.newPassword)
-                                .accessibilityLabel("Confirm password")
+                        .textContentType(.newPassword)
+                        .accessibilityLabel("Password")
+                        .disabled(auth.isWorking)
+
+                        fieldLabel("Confirm Password")
+                        secureField("Confirm Password", text: $confirmation, field: .confirmation, submit: .go) {
+                            submit()
                         }
+                        .textContentType(.newPassword)
+                        .accessibilityLabel("Confirm Password")
+                        .disabled(auth.isWorking)
 
                         if let message = validationMessage ?? auth.errorMessage {
                             Text(message)
@@ -64,26 +82,32 @@ struct SignupView: View {
                         Button {
                             submit()
                         } label: {
-                            Text(auth.isWorking ? "Creating Account…" : "Create Account")
+                            HStack(spacing: Space.s) {
+                                if auth.isWorking {
+                                    ProgressView()
+                                        .tint(Theme.cream)
+                                }
+                                Text(auth.isWorking ? "Creating Account…" : "Create Account")
+                            }
                         }
                         .buttonStyle(PrimaryButtonStyle())
                         .disabled(!canSubmit)
-                        .accessibilityHint("Creates your Sleep Tight account")
+                        .accessibilityHint("Creates your account")
                     }
                     .card(padding: Space.xl)
 
-                    Text("Your recordings stay on this iPhone until you choose to sync. Apple ID linking is available later from Settings.")
+                    Text("Your recordings and analysis stay on this iPhone. Creating an account does not upload nights yet.")
                         .font(TypeScale.caption.font)
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 .padding(.horizontal, Space.l)
-                .padding(.top, Space.l)
+                .padding(.top, Space.xxl)
                 .padding(.bottom, Space.xl)
             }
             .scrollDismissesKeyboard(.interactively)
         }
-        .navigationTitle("Sign Up")
+        .navigationTitle("Create Account")
         .navigationBarTitleDisplayMode(.inline)
         .tint(Theme.indigo)
     }
@@ -93,16 +117,20 @@ struct SignupView: View {
         let trimmed = email.trimmingCharacters(in: .whitespacesAndNewlines)
         guard trimmed.contains("@"), trimmed.contains(".") else {
             validationMessage = "Enter a valid email address."
+            focusedField = .email
             return
         }
         if let problem = passwordProblem(password) {
             validationMessage = problem
+            focusedField = .password
             return
         }
         guard password == confirmation else {
             validationMessage = "The passwords do not match."
+            focusedField = .confirmation
             return
         }
+        focusedField = nil
         Task { await auth.signup(email: trimmed, password: password) }
     }
 
@@ -121,6 +149,12 @@ struct SignupView: View {
         return nil
     }
 
+    private func fieldLabel(_ text: String) -> some View {
+        Text(text)
+            .font(TypeScale.caption.font.weight(.semibold))
+            .foregroundStyle(.secondary)
+    }
+
     private func field<Content: View>(@ViewBuilder content: () -> Content) -> some View {
         content()
             .font(TypeScale.body.font)
@@ -133,7 +167,32 @@ struct SignupView: View {
             }
             .overlay {
                 RoundedRectangle(cornerRadius: Theme.tileRadius, style: .continuous)
-                    .strokeBorder(Theme.hairline(scheme), lineWidth: 1)
+                    .strokeBorder(Theme.fieldBorder(scheme), lineWidth: 1)
+            }
+    }
+
+    private func secureField(
+        _ title: String,
+        text: Binding<String>,
+        field: Field,
+        submit: SubmitLabel,
+        onSubmit: @escaping () -> Void
+    ) -> some View {
+        SecureField(title, text: text)
+            .font(TypeScale.body.font)
+            .submitLabel(submit)
+            .focused($focusedField, equals: field)
+            .onSubmit(onSubmit)
+            .padding(.horizontal, Space.m)
+            .padding(.vertical, Space.s)
+            .frame(minHeight: 44)
+            .background {
+                RoundedRectangle(cornerRadius: Theme.tileRadius, style: .continuous)
+                    .fill(Theme.fieldFill(scheme))
+            }
+            .overlay {
+                RoundedRectangle(cornerRadius: Theme.tileRadius, style: .continuous)
+                    .strokeBorder(Theme.fieldBorder(scheme), lineWidth: 1)
             }
     }
 }

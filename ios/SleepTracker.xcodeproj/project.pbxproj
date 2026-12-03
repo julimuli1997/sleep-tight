@@ -83,6 +83,7 @@
 		B7F0D9256046B5581051B33F /* water.m4a in Resources */ = {isa = PBXBuildFile; fileRef = 7861DE5291F0F264556DFD18 /* water.m4a */; };
 		B833BC1B25A8F03A0A324067 /* AnalysisEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5FEAE31D49CB7AFEB2C5FC30 /* AnalysisEngine.swift */; };
 		B97C8DA51F1D6D0F66CF4533 /* TransportPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = BDB91B594BDA5DAC56249D67 /* TransportPolicy.swift */; };
+		BA7CABB7130763EAAB7A81E3 /* AppleNonce.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5580D1730C0E74E70520EE2B /* AppleNonce.swift */; };
 		BFCBF5555FC10CAC6C16EDAE /* WidgetFrame.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0106F3F7E6E2A4F9F8FF10F4 /* WidgetFrame.swift */; };
 		C020839C261A49E3F1F21637 /* InsightsLayoutProbe.swift in Sources */ = {isa = PBXBuildFile; fileRef = 415A7B48BEED26587B1EFDCB /* InsightsLayoutProbe.swift */; };
 		C0A0894084A8A6FB18894B72 /* BarClearance.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9BFC89235D28C9C51B825522 /* BarClearance.swift */; };
@@ -111,6 +112,7 @@
 		E9C5A2E1D75FF3555DC553D9 /* ColorTokens.swift in Sources */ = {isa = PBXBuildFile; fileRef = F28F6DC2DD5FF6D8CC2D9005 /* ColorTokens.swift */; };
 		EDCC5CB55FCEA3DDBF9E0E70 /* SoundLibrary.swift in Sources */ = {isa = PBXBuildFile; fileRef = EA56E23C8658E0C8BB2036EB /* SoundLibrary.swift */; };
 		F1E70B8BAA0DDB8BC3A18657 /* WidgetTheme.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0854275752CAFE7170CE7F78 /* WidgetTheme.swift */; };
+		F5D3E4084EF0A78D921FFBE9 /* ForgotPasswordView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 577CBA44F7BC5F8DB4E32FC7 /* ForgotPasswordView.swift */; };
 		FA42F9254AC1EDB8F0C645EE /* SleepTimeWidgetView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6828A31ACA1035F6D620A619 /* SleepTimeWidgetView.swift */; };
 /* End PBXBuildFile section */
 
@@ -176,6 +178,8 @@
 		4F9D4B5707BFB7895A7AE1FE /* AnalysisOneShot.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AnalysisOneShot.swift; sourceTree = "<group>"; };
 		4FED0ECBC8B6724C904BDE79 /* ClipLocator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClipLocator.swift; sourceTree = "<group>"; };
 		518BB3F194F92B81C84D9689 /* LocalSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalSettings.swift; sourceTree = "<group>"; };
+		5580D1730C0E74E70520EE2B /* AppleNonce.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppleNonce.swift; sourceTree = "<group>"; };
+		577CBA44F7BC5F8DB4E32FC7 /* ForgotPasswordView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ForgotPasswordView.swift; sourceTree = "<group>"; };
 		5C42C900E59EF91EC484E766 /* ClipPlayer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClipPlayer.swift; sourceTree = "<group>"; };
 		5D317B5D5C74E404EDE12F20 /* NoiseFloorEstimator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NoiseFloorEstimator.swift; sourceTree = "<group>"; };
 		5FEAE31D49CB7AFEB2C5FC30 /* AnalysisEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AnalysisEngine.swift; sourceTree = "<group>"; };
@@ -276,6 +280,7 @@
 				9092F43954FD3B975CDE6480 /* AnalysisStore.swift */,
 				6F8F670FF73C5B480CE9A8FB /* AppAppearance.swift */,
 				0A6E49FA9A4114CCACEA2F12 /* AppearanceProbe.swift */,
+				5580D1730C0E74E70520EE2B /* AppleNonce.swift */,
 				EA1D64971ED5ABAA4EE47D32 /* AppPaths.swift */,
 				0EEA54993D961B7C39D29CC6 /* AppVersion.swift */,
 				B29C61B161E7C4D2477920C9 /* ArmingPolicy.swift */,
@@ -351,6 +356,7 @@
 				6ACA0B41C9DFEA58B4A66D39 /* ClipPlayerView.swift */,
 				F3F8401191FA365EA9DCC98E /* ContentView.swift */,
 				434DF6A1996F5DE961FD9AF2 /* DesignTokens.swift */,
+				577CBA44F7BC5F8DB4E32FC7 /* ForgotPasswordView.swift */,
 				6069E58ECC05BDA94D4960EC /* HistoryView.swift */,
 				41937C2D3F05BA18D8C52A07 /* HypnogramChart.swift */,
 				BA948C1E06733B6BA59CE785 /* InsightsView.swift */,
@@ -532,6 +538,7 @@
 				3FEE04E7CB973D9B7A1B959C /* AppVersion.swift in Sources */,
 				9425E840DB3DDFF855100627 /* AppearanceProbe.swift in Sources */,
 				1E7ED0BBCB223F96A9FBD5BA /* AppearanceScope.swift in Sources */,
+				BA7CABB7130763EAAB7A81E3 /* AppleNonce.swift in Sources */,
 				9662F3B81E3236D0A98FCB4C /* ArmSafetyNet.swift in Sources */,
 				68080760DCBA69833DB0DFE1 /* ArmingPolicy.swift in Sources */,
 				1CE71467DBEEF13F0A97EC58 /* AudioClipStore.swift in Sources */,
@@ -549,6 +556,7 @@
 				622241FCF7F3DCC03C0E257B /* ContentView.swift in Sources */,
 				C44A3B537353FEADA7315A9E /* DesignTokens.swift in Sources */,
 				0C640354A16C8C353CC37394 /* EventEconomy.swift in Sources */,
+				F5D3E4084EF0A78D921FFBE9 /* ForgotPasswordView.swift in Sources */,
 				E567B38F76E03D8539FB6D93 /* HealthSleepStages.swift in Sources */,
 				E2BFDAF01CC25E6C2B9022DB /* HistoryView.swift in Sources */,
 				111882C275E5CD2EF8D1F473 /* HypnogramChart.swift in Sources */,
