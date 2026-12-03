@@ -39,23 +39,23 @@ final class OfferingManager: ObservableObject {
     }
 
     /// All products from the current offering, or empty array if not loaded.
-    var products: [Product] {
-        currentOffering?.products ?? []
+    var products: [StoreProduct] {
+        currentOffering?.availablePackages.map(\.storeProduct) ?? []
     }
 
     /// Lifetime (one-time purchase) product, if available.
-    var lifetimeProduct: Product? {
-        currentOffering?.product(withIdentifier: "lifetime")
+    var lifetimeProduct: StoreProduct? {
+        currentOffering?.lifetime?.storeProduct
     }
 
     /// Yearly subscription product, if available.
-    var yearlyProduct: Product? {
-        currentOffering?.product(withIdentifier: "yearly")
+    var yearlyProduct: StoreProduct? {
+        currentOffering?.annual?.storeProduct
     }
 
     /// Monthly subscription product, if available.
-    var monthlyProduct: Product? {
-        currentOffering?.product(withIdentifier: "monthly")
+    var monthlyProduct: StoreProduct? {
+        currentOffering?.monthly?.storeProduct
     }
 
     /// Refreshes offerings from the server. Call after a purchase or restore.

@@ -99,7 +99,7 @@ struct PaywallView: View {
 
                 // Product cards
                 VStack(spacing: Space.m) {
-                    ForEach(offerings.products) { product in
+                    ForEach(offerings.products, id: \.productIdentifier) { product in
                         productCard(product)
                     }
                 }
@@ -114,7 +114,7 @@ struct PaywallView: View {
                         .foregroundStyle(.secondary)
                 }
                 .buttonStyle(.plain)
-                .sheet(item: $Sheet(rawValue: 0).map { _ in Sheet.restore }) {
+                .sheet(isPresented: $isPresentingRestore) {
                     RestoreConfirmationView()
                 }
 
@@ -137,11 +137,11 @@ struct PaywallView: View {
         }
     }
 
-    private func productCard(_ product: Product) -> some View {
-        let isLifetime = product.productType == .nonSubscription
+    private func productCard(_ product: StoreProduct) -> some View {
+        let isLifetime = product.productType == .nonConsumable
         return VStack(alignment: .leading, spacing: Space.xs) {
             HStack {
-                Text(product.displayPrice)
+                Text(product.localizedPriceString)
                     .font(TypeScale.dataTitle.font.weight(.semibold))
                     .foregroundStyle(isLifetime ? Theme.gold : Theme.indigo)
 
@@ -165,12 +165,6 @@ struct PaywallView: View {
                     .foregroundStyle(.secondary)
             }
 
-            if !isLifetime {
-                Text(product.subscriptionPeriod?.localizedDescription ?? "")
-                    .font(TypeScale.caption.font)
-                    .foregroundStyle(.secondary)
-            }
-
             Button {
                 Task {
                     isPurchasing = true
@@ -182,12 +176,14 @@ struct PaywallView: View {
                 }
             } label: {
                 Text(isLifetime ? "Get Lifetime" : "Subscribe")
-                    .font(TypeScale.headline.font.weight(.semibold))
+                    .font(TypeScale.body.font.weight(.semibold))
                     .foregroundStyle(Theme.cream)
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, Space.m)
-                    .card(cornerRadius: Theme.tileRadius)
-                    .background(Theme.indigo)
+                    .background {
+                        RoundedRectangle(cornerRadius: Theme.tileRadius, style: .continuous)
+                            .fill(Theme.indigo)
+                    }
                     .opacity(isPurchasing ? 0.6 : 1)
             }
             .buttonStyle(.plain)
@@ -197,7 +193,7 @@ struct PaywallView: View {
         .card()
     }
 
-    private static func formatPeriod(_ value: Int, unit: Product.SubscriptionPeriod.Unit) -> String {
+    private static func formatPeriod(_ value: Int, unit: SubscriptionPeriod.Unit) -> String {
         let periodWord: String
         switch unit {
         case .day: periodWord = "day"
@@ -220,7 +216,7 @@ struct PaywallView: View {
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
-                    .font(TypeScale.subheadline.font.weight(.semibold))
+                    .font(TypeScale.body.font.weight(.semibold))
                     .foregroundStyle(Theme.cream)
                 Text(description)
                     .font(TypeScale.caption.font)

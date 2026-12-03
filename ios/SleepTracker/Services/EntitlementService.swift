@@ -25,7 +25,7 @@ final class EntitlementService: ObservableObject {
     private func configure() {
         let apiKey = Self.revenueCatAPIKey
         Purchases.configure(withAPIKey: apiKey)
-        Purchases.shared.logLevel = .debug
+        Purchases.logLevel = .debug
 
         // Load initial entitlements.
         updatePremiumStatus()
@@ -82,7 +82,7 @@ final class EntitlementService: ObservableObject {
 
     /// Purchases the given product. Returns true on success.
     @discardableResult
-    func purchase(_ product: Product) async -> Bool {
+    func purchase(_ product: StoreProduct) async -> Bool {
         do {
             let result = try await Purchases.shared.purchase(product: product)
             if result.userCancelled {
@@ -103,7 +103,7 @@ final class EntitlementService: ObservableObject {
     /// Restores previous purchases.
     func restorePurchases() async {
         do {
-            _ = try Purchases.shared.restorePurchases()
+            try await Purchases.shared.restorePurchases()
             await refresh()
             offerings.refresh()
         } catch {
@@ -114,27 +114,11 @@ final class EntitlementService: ObservableObject {
     // MARK: - Customer Center
 
     /// Presents the RevenueCat Customer Center for subscription management.
-    func showCustomerCenter() {
+    func showCustomerCenter() async {
         do {
-            _ = try Purchases.shared.presentCustomerCenter()
+            try await Purchases.shared.showManageSubscriptions()
         } catch {
             self.error = "Could not open subscription settings: \(error.localizedDescription)"
-        }
-    }
-
-    // MARK: - Paywall
-
-    /// Presents the RevenueCat full-screen paywall. Returns true if the user completed
-    /// a purchase or restore.
-    @available(iOS 15.0, *)
-    func presentPaywall() async -> Bool {
-        do {
-            let result = try await Purchases.shared.presentPaywall()
-            await refresh()
-            return result.userCancelled == false
-        } catch {
-            self.error = "Could not open subscription screen: \(error.localizedDescription)"
-            return false
         }
     }
 }

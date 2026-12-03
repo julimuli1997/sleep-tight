@@ -91,7 +91,7 @@ struct SettingsView: View {
 
                             // Customer Center — manage subscription, payment method, etc.
                             Button {
-                                EntitlementService.shared.showCustomerCenter()
+                                Task { await EntitlementService.shared.showCustomerCenter() }
                             } label: {
                                 HStack {
                                     Image(systemName: "creditcard")

@@ -5,7 +5,7 @@ struct SleepTrackerApp: App {
     @ObservedObject private var widget = WidgetSync.shared
     @StateObject private var auth = AuthStore()
     @StateObject private var sync = SyncManager.shared
-    @StateObject private var offerings = OfferingManager()
+    @StateObject private var offerings = OfferingManager.shared
     @Environment(\.scenePhase) private var scenePhase
 
     init() {
