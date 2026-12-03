@@ -54,6 +54,8 @@ export const envSchema = z
     ANALYSIS_BASE_URL: optionalUrl,
     ANALYSIS_API_KEY: optionalString,
     ANALYSIS_TIMEOUT_MS: z.coerce.number().int().positive().max(300_000).default(60_000),
+    /** Some OpenAI-compatible servers reject response_format; set false for those. */
+    ANALYSIS_JSON_MODE: booleanString.default(true),
 
     AWS_REGION: optionalString,
     AWS_ACCESS_KEY_ID: optionalString,

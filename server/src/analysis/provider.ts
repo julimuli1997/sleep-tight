@@ -1,6 +1,6 @@
 import type { Env } from '../config/env.js';
 import { AppError } from '../lib/errors.js';
-import { analysisResultSchema, type AnalysisResultInput } from './schema.js';
+import { providerAnalysisSchema, type AnalysisResultInput } from './schema.js';
 
 export interface AnalysisProvider {
   analyze(input: {
@@ -92,15 +92,17 @@ class OpenAICompatibleProvider implements AnalysisProvider {
       headers.Authorization = `Bearer ${this.config.ANALYSIS_API_KEY}`;
     }
 
-    const body = {
+    const body: Record<string, unknown> = {
       model: this.config.ANALYSIS_MODEL,
       temperature: 0.2,
-      response_format: { type: 'json_object' },
       messages: [
         { role: 'system', content: SYSTEM_PROMPT },
         { role: 'user', content: JSON.stringify(input.payload) },
       ],
     };
+    if (this.config.ANALYSIS_JSON_MODE) {
+      body.response_format = { type: 'json_object' };
+    }
 
     let response: Response;
     try {
@@ -136,9 +138,14 @@ class OpenAICompatibleProvider implements AnalysisProvider {
       throw providerError();
     }
 
-    const result = analysisResultSchema.safeParse(parsed);
+    const result = providerAnalysisSchema.safeParse(parsed);
     if (!result.success) throw providerError();
-    return result.data;
+    return {
+      ...result.data,
+      model: this.config.ANALYSIS_MODEL,
+      createdAt: new Date().toISOString(),
+      rawReply: content.slice(0, 4_000),
+    };
   }
 }
 
