@@ -93,10 +93,13 @@ export const envSchema = z
     }
 
     // Placeholder secrets from templates must never reach a real environment.
+    // Exact/prefix only: a random secret may legitimately contain "secret".
     if (value.NODE_ENV !== 'test') {
-      const secret = value.JWT_SECRET.toLowerCase();
-      const placeholders = ['dev-only', 'change-me', 'replace-me', 'secret'];
-      if (placeholders.some((placeholder) => secret.includes(placeholder))) {
+      const secret = value.JWT_SECRET.trim().toLowerCase();
+      const isPlaceholder =
+        secret === 'secret' ||
+        ['dev-only', 'change-me', 'replace-me'].some((prefix) => secret.startsWith(prefix));
+      if (isPlaceholder) {
         ctx.addIssue({
           code: 'custom',
           path: ['JWT_SECRET'],

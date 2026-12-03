@@ -229,8 +229,18 @@ export async function refreshSession(
     expiresAt,
   });
   if (!rotated) {
-    await repo.revokeAllRefreshTokensForUser(record.userId, now);
-    throw new UnauthorizedError('Refresh token was already used', 'refresh_token_reused');
+    // Rotation lost. Re-read the row to distinguish a logout (row deleted ->
+    // plain invalid token, other devices stay) from a concurrent rotation
+    // (row revoked -> replay, revoke the family).
+    const current = await repo.findRefreshTokenByHash(tokenHash);
+    if (current === null) {
+      throw new UnauthorizedError('Invalid refresh token', 'invalid_refresh_token');
+    }
+    if (current.revokedAt !== null) {
+      await repo.revokeAllRefreshTokensForUser(record.userId, now);
+      throw new UnauthorizedError('Refresh token was already used', 'refresh_token_reused');
+    }
+    throw new UnauthorizedError('Invalid refresh token', 'invalid_refresh_token');
   }
 
   const accessToken = await signAccessToken(env, { userId: user.id, deviceId, now });
@@ -274,13 +284,8 @@ export async function requestPasswordReset(
 
   const reset = generatePasswordResetToken();
   const expiresAt = passwordResetTokenExpiry(env, now);
-  // Only the newest link may work: a second request invalidates the first.
-  await repo.invalidatePasswordResetTokens(user.id, now);
-  await repo.createPasswordResetToken({
-    userId: user.id,
-    tokenHash: reset.hash,
-    expiresAt,
-  });
+  // One transaction: older links become unusable while the new one is inserted.
+  await repo.replacePasswordResetToken(user.id, reset.hash, expiresAt, now);
 
   const resetUrl = new URL('/reset-password', env.APP_BASE_URL);
   resetUrl.searchParams.set('token', reset.token);

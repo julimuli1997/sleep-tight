@@ -178,7 +178,14 @@ export class FakeAuthRepository implements AuthRepository {
     this.resetTokens.set(record.id, record);
   }
 
-  async invalidatePasswordResetTokens(userId: string, now: Date): Promise<void> {
+  async replacePasswordResetToken(
+    userId: string,
+    tokenHash: string,
+    expiresAt: Date,
+    now: Date,
+  ): Promise<void> {
+    // Single synchronous critical section; see the comment on the concurrency
+    // test — the real atomicity lives in the SQL transaction.
     for (const [id, token] of this.resetTokens) {
       if (
         token.userId === userId &&
@@ -188,6 +195,7 @@ export class FakeAuthRepository implements AuthRepository {
         this.resetTokens.set(id, { ...token, usedAt: now });
       }
     }
+    await this.createPasswordResetToken({ userId, tokenHash, expiresAt });
   }
 
   async resetPasswordWithToken(

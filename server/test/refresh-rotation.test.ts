@@ -81,19 +81,48 @@ describe('refresh rotation', () => {
     expect(repo.refreshTokens.get(expired.record.id)?.revokedAt).toEqual(now);
   });
 
-  it('revokes the family when the atomic rotation loses a race', async () => {
-    class RacingRepository extends FakeAuthRepository {
+  it('treats a token deleted by logout as invalid and leaves other devices signed in', async () => {
+    // Fake-only: proves the caller's re-read branch, not real Postgres locking.
+    class LoggedOutRepository extends FakeAuthRepository {
       override async rotateRefreshToken(): Promise<boolean> {
         return false;
       }
     }
-    const repo = new RacingRepository();
+    const repo = new LoggedOutRepository();
     const user = repo.seedUser(makeUser());
     const session = seedSession(repo, user.id, new Date(now.getTime() + 86_400_000));
+    const other = seedSession(repo, user.id, new Date(now.getTime() + 86_400_000));
+    repo.refreshTokens.delete(session.record.id);
+
+    await expect(
+      refreshSession(repo, env, { refreshToken: session.token }, now),
+    ).rejects.toMatchObject({ status: 401, code: 'invalid_refresh_token' });
+
+    expect(repo.revokeAllCalls).toHaveLength(0);
+    expect(repo.activeRefreshTokensFor(user.id)).toHaveLength(1);
+    expect(repo.refreshTokens.get(other.record.id)?.revokedAt).toBeNull();
+  });
+
+  it('revokes the family when a concurrent rotation already revoked the token', async () => {
+    // Fake-only: proves the caller's re-read branch, not real Postgres locking.
+    class ConcurrentRotationRepository extends FakeAuthRepository {
+      override async rotateRefreshToken(oldTokenId: string): Promise<boolean> {
+        const existing = this.refreshTokens.get(oldTokenId);
+        if (existing !== undefined) {
+          this.refreshTokens.set(oldTokenId, { ...existing, revokedAt: now });
+        }
+        return false;
+      }
+    }
+    const repo = new ConcurrentRotationRepository();
+    const user = repo.seedUser(makeUser());
+    const session = seedSession(repo, user.id, new Date(now.getTime() + 86_400_000));
+    seedSession(repo, user.id, new Date(now.getTime() + 86_400_000));
 
     await expect(
       refreshSession(repo, env, { refreshToken: session.token }, now),
     ).rejects.toMatchObject({ code: 'refresh_token_reused' });
+    expect(repo.revokeAllCalls).toHaveLength(1);
     expect(repo.activeRefreshTokensFor(user.id)).toHaveLength(0);
   });
 

@@ -82,8 +82,16 @@ export interface AuthRepository {
   rotateRefreshToken(oldTokenId: string, at: Date, next: NewRefreshTokenRecord): Promise<boolean>;
 
   createPasswordResetToken(input: NewPasswordResetTokenRecord): Promise<void>;
-  /** Marks every unused, unexpired reset token for the user as used. */
-  invalidatePasswordResetTokens(userId: string, now: Date): Promise<void>;
+  /**
+   * One transaction: mark every active reset token for the user used, then
+   * insert the new one. A newly requested link is the only usable link.
+   */
+  replacePasswordResetToken(
+    userId: string,
+    tokenHash: string,
+    expiresAt: Date,
+    now: Date,
+  ): Promise<void>;
   /**
    * Consumes a reset token and changes the password in one transaction:
    * token marked used (only when unused and unexpired), password hash updated,

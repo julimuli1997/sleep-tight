@@ -245,6 +245,7 @@ describe('email auth flows', () => {
   });
 
   it('lets exactly one concurrent reset consume a token', async () => {
+    // Fake-only: proves the caller branch and fake serializer, not Postgres locking.
     const repo = new FakeAuthRepository();
     const mailer = new FakeMailer();
     repo.seedUser(

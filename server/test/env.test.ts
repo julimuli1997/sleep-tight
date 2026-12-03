@@ -64,14 +64,24 @@ describe('parseEnv', () => {
     expect(env.DATABASE_SSL_CA).toBe('-----BEGIN CERTIFICATE-----');
   });
 
-  it.each(['dev-only', 'change-me', 'replace-me', 'secret'])(
-    'rejects the placeholder JWT secret fragment %s outside tests',
-    (placeholder) => {
-      expect(() =>
-        parseEnv({ ...minimal, JWT_SECRET: `${placeholder}-${'a'.repeat(32)}` }),
-      ).toThrow(/JWT_SECRET must not be a placeholder value/);
-    },
-  );
+  it.each([
+    'secret',
+    `dev-only-${'a'.repeat(32)}`,
+    `change-me-${'a'.repeat(32)}`,
+    `replace-me-${'a'.repeat(32)}`,
+  ])('rejects the placeholder JWT secret %s outside tests', (placeholder) => {
+    expect(() => parseEnv({ ...minimal, JWT_SECRET: placeholder })).toThrow(
+      /JWT_SECRET must not be a placeholder value/,
+    );
+  });
+
+  it('accepts a random secret that merely contains the word "secret"', () => {
+    const env = parseEnv({
+      ...minimal,
+      JWT_SECRET: `${'a'.repeat(20)}secret${'b'.repeat(20)}`,
+    });
+    expect(env.JWT_SECRET).toContain('secret');
+  });
 
   it('allows a test environment secret that contains "secret"', () => {
     const env = parseEnv({

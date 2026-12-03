@@ -126,17 +126,25 @@ export class DrizzleAuthRepository implements AuthRepository {
     await getDb().insert(passwordResetTokens).values(input);
   }
 
-  async invalidatePasswordResetTokens(userId: string, now: Date): Promise<void> {
-    await getDb()
-      .update(passwordResetTokens)
-      .set({ usedAt: now })
-      .where(
-        and(
-          eq(passwordResetTokens.userId, userId),
-          isNull(passwordResetTokens.usedAt),
-          gt(passwordResetTokens.expiresAt, now),
-        ),
-      );
+  async replacePasswordResetToken(
+    userId: string,
+    tokenHash: string,
+    expiresAt: Date,
+    now: Date,
+  ): Promise<void> {
+    await getDb().transaction(async (tx) => {
+      await tx
+        .update(passwordResetTokens)
+        .set({ usedAt: now })
+        .where(
+          and(
+            eq(passwordResetTokens.userId, userId),
+            isNull(passwordResetTokens.usedAt),
+            gt(passwordResetTokens.expiresAt, now),
+          ),
+        );
+      await tx.insert(passwordResetTokens).values({ userId, tokenHash, expiresAt });
+    });
   }
 
   async resetPasswordWithToken(
