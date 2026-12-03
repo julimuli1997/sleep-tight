@@ -34,16 +34,6 @@ enum KeychainHelper {
     private static let refreshTokenAccount = "auth.refreshToken"
     private static let deviceIdAccount = "auth.deviceId"
 
-    #if DEBUG
-    /// Simulator-only fallback. Unsigned simulator builds have no keychain
-    /// entitlement (`errSecMissingEntitlement`); this keeps the probe runnable.
-    /// Release builds never contain this path, and these keys are deliberately
-    /// separate from the Keychain account names.
-    private static let debugAccessKey = "debug.auth.accessToken"
-    private static let debugRefreshKey = "debug.auth.refreshToken"
-    private static let debugDeviceKey = "debug.auth.deviceId"
-    #endif
-
     /// Accounts earlier builds wrote under the same service. `authToken` is the retired
     /// server credential; `apiURL` is its configuration. Both are app-owned and must not
     /// stay in the group the widget can read.
@@ -138,19 +128,8 @@ enum KeychainHelper {
     @discardableResult
     static func saveAuthSession(accessToken: String, refreshToken: String) -> OSStatus {
         let access = save(key: accessTokenAccount, value: accessToken, group: privateAccessGroup)
-        let refresh = save(key: refreshTokenAccount, value: refreshToken, group: privateAccessGroup)
-
-        #if DEBUG
-        if access == errSecMissingEntitlement || refresh == errSecMissingEntitlement {
-            delete(key: accessTokenAccount, group: privateAccessGroup)
-            delete(key: refreshTokenAccount, group: privateAccessGroup)
-            UserDefaults.standard.set(accessToken, forKey: debugAccessKey)
-            UserDefaults.standard.set(refreshToken, forKey: debugRefreshKey)
-            return errSecSuccess
-        }
-        #endif
-
         guard access == errSecSuccess else { return access }
+        let refresh = save(key: refreshTokenAccount, value: refreshToken, group: privateAccessGroup)
         if refresh != errSecSuccess {
             delete(key: accessTokenAccount, group: privateAccessGroup)
         }
@@ -159,27 +138,15 @@ enum KeychainHelper {
 
     /// Both tokens or nothing: a refresh token without an access token cannot start.
     static func loadAuthSession() -> (accessToken: String, refreshToken: String)? {
-        if let access = read(key: accessTokenAccount, group: privateAccessGroup),
-           let refresh = read(key: refreshTokenAccount, group: privateAccessGroup) {
-            return (access, refresh)
-        }
-        #if DEBUG
-        let defaults = UserDefaults.standard
-        if let access = defaults.string(forKey: debugAccessKey),
-           let refresh = defaults.string(forKey: debugRefreshKey) {
-            return (access, refresh)
-        }
-        #endif
-        return nil
+        guard let access = read(key: accessTokenAccount, group: privateAccessGroup),
+              let refresh = read(key: refreshTokenAccount, group: privateAccessGroup)
+        else { return nil }
+        return (access, refresh)
     }
 
     static func clearAuthSession() {
         delete(key: accessTokenAccount, group: privateAccessGroup)
         delete(key: refreshTokenAccount, group: privateAccessGroup)
-        #if DEBUG
-        UserDefaults.standard.removeObject(forKey: debugAccessKey)
-        UserDefaults.standard.removeObject(forKey: debugRefreshKey)
-        #endif
     }
 
     /// One stable UUID for the install. A failed write still returns the value for
@@ -189,20 +156,8 @@ enum KeychainHelper {
            !existing.isEmpty {
             return existing
         }
-        #if DEBUG
-        if let existing = UserDefaults.standard.string(forKey: debugDeviceKey),
-           !existing.isEmpty {
-            return existing
-        }
-        #endif
         let generated = UUID().uuidString
         let status = save(key: deviceIdAccount, value: generated, group: privateAccessGroup)
-        if status == errSecMissingEntitlement {
-            #if DEBUG
-            UserDefaults.standard.set(generated, forKey: debugDeviceKey)
-            return generated
-            #endif
-        }
         if status == errSecDuplicateItem,
            let stored = read(key: deviceIdAccount, group: privateAccessGroup),
            !stored.isEmpty {
