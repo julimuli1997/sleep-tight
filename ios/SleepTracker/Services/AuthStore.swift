@@ -47,6 +47,9 @@ final class AuthStore: ObservableObject {
         defer { isBootstrapping = false }
 
         guard let session = KeychainHelper.loadAuthSession() else {
+            #if DEBUG
+            if await debugLoginIfRequested() { return }
+            #endif
             isOffline = defaults.object(forKey: Self.offlineKey) as? Bool ?? true
             return
         }
@@ -192,6 +195,30 @@ final class AuthStore: ObservableObject {
     }
 
     // MARK: - Private
+
+    #if DEBUG
+    /// Probe-only login. The values come from launch arguments
+    /// (`-auth.probeEmail … -auth.probePassword …`) and are never logged.
+    private func debugLoginIfRequested() async -> Bool {
+        guard let email = defaults.string(forKey: "auth.probeEmail"),
+              let password = defaults.string(forKey: "auth.probePassword"),
+              !email.isEmpty, !password.isEmpty
+        else { return false }
+        do {
+            let response = try await api.login(
+                email: email,
+                password: password,
+                deviceId: deviceId
+            )
+            guard store(response.tokens) else { return false }
+            accept(response.user)
+            return true
+        } catch {
+            errorMessage = message(for: error)
+            return false
+        }
+    }
+    #endif
 
     private func authenticate(_ operation: () async throws -> AuthResponse) async {
         guard !isWorking else { return }
