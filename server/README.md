@@ -25,6 +25,29 @@ npm run dev
 The API listens on `http://localhost:3000`. Every JSON route is under
 `/api/v1`; `GET /health` sits at the root.
 
+## Local test setup
+
+```sh
+./scripts/dev-backend.sh
+```
+
+The script requires `server/.env` and starts Postgres, applies migrations, then
+runs the dev server. Set `JWT_SECRET` and `POSTGRES_PASSWORD` once in that file.
+Analysis defaults to `ANALYSIS_PROVIDER=stub`: free, deterministic, no network
+call and no API key.
+
+For a real OpenAI-compatible provider, edit `server/.env`:
+
+```sh
+ANALYSIS_PROVIDER=openai
+ANALYSIS_BASE_URL=http://127.0.0.1:11434/v1
+ANALYSIS_MODEL=llama3.1
+ANALYSIS_API_KEY=        # optional for local Ollama
+```
+
+The iOS app's model-provider key is separate: it lives in the app's Keychain,
+not in `server/.env`.
+
 | Script | Purpose |
 |---|---|
 | `npm run dev` | Start with `tsx watch` (reload on change) |
