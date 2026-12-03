@@ -70,7 +70,7 @@ struct SettingsView: View {
                             }
 
                             caption(auth.isAuthenticated
-                                    ? "Server, Apple Account linking and sign-out."
+                                    ? "Server, Apple Account linking, session sync and sign-out. Completed nights can sync when online."
                                     : (auth.isOffline
                                        ? "Offline mode. Sign in or create an account to use account features."
                                        : "Recording, analysis and history stay on this iPhone."))

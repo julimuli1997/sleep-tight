@@ -11,6 +11,10 @@ private let log = Logger(subsystem: "com.julimuli1997.SleepTracker", category: "
 /// the on-demand analysis trigger.
 @MainActor
 final class SleepSessionManager: ObservableObject {
+    /// Posted after a successful `sessions.json` write and after a local delete.
+    /// SyncManager listens; it never reads the file directly.
+    static let sessionsDidChange = Notification.Name("sessions.didChange")
+
     @Published var currentSession: SleepSession?
     /// Idle, armed or recording — exclusive by construction, so "user armed and
     /// then started manually" is not an edge case but a transition. `isRecording`
@@ -973,6 +977,25 @@ final class SleepSessionManager: ObservableObject {
         }
     }
 
+    /// Adds server sessions that are not on this phone. Existing rows are never
+    /// overwritten: the server is additive here, and conflicts stay in the upload path.
+    @discardableResult
+    func mergeRemoteSessions(_ sessions: [SleepSession]) -> Int {
+        guard sessionsLoaded else { return 0 }
+        let existing = Set(savedSessions.map(\.id))
+        let additions = sessions.filter { !existing.contains($0.id) }
+        guard !additions.isEmpty else { return 0 }
+
+        let previous = savedSessions
+        savedSessions.append(contentsOf: additions)
+        savedSessions.sort { $0.startedAt > $1.startedAt }
+        guard saveSessions() else {
+            savedSessions = previous
+            return 0
+        }
+        return additions.count
+    }
+
     /// Writes the whole list, atomically, and reports failure.
     ///
     /// The report is the point. `try?` used to swallow both the encode and the write,
@@ -1007,6 +1030,7 @@ final class SleepSessionManager: ObservableObject {
             // an upgraded file excluded even if the directory's was lost.
             AppPaths.hardenSessions(in: storageDir)
             storageError = nil
+            NotificationCenter.default.post(name: Self.sessionsDidChange, object: nil)
             return true
         } catch {
             log.error("sessions.json could not be written: \(error.localizedDescription, privacy: .public)")
@@ -1071,6 +1095,7 @@ final class SleepSessionManager: ObservableObject {
         }
         // Derived data goes with the night: a deleted night must not leave a readable
         // chart, a cached estimate or a morning note behind.
+        SyncManager.shared.recordDeletion(session.id)
         InsightsStore.delete(for: session.id)
         MorningNoteStore.delete(for: session.id)
         analysisPresence[session.id] = nil

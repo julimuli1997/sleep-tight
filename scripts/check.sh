@@ -100,6 +100,18 @@ run score \
     ios/SleepTracker/Services/SleepScore.swift \
     ios/SleepTracker/Models/SleepStage.swift
 
+# The sync hash is the idempotency key: it must not move when an array is
+# reordered, and it must move when content changes.
+run sync-hash \
+    scripts/verify-sync-hash.swift \
+    ios/SleepTracker/Services/SyncAPI.swift \
+    ios/SleepTracker/Services/AuthAPI.swift \
+    ios/SleepTracker/Services/ServerConfig.swift \
+    ios/SleepTracker/Models/SleepSession.swift \
+    ios/SleepTracker/Services/AudioFeatures.swift \
+    ios/SleepTracker/Services/ClipLocator.swift \
+    ios/SleepTracker/Services/AppPaths.swift
+
 # The score's consistency term reads a window of nights that the *store* chooses, so the
 # choice is asserted too: backwards only, seven nights at most, one to sixteen hours each,
 # a fortnight of lookback, and a midpoint that is local clock time rather than UTC.

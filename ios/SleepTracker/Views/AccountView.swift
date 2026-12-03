@@ -4,6 +4,8 @@ import UIKit
 
 struct AccountView: View {
     @EnvironmentObject private var auth: AuthStore
+    @EnvironmentObject private var sync: SyncManager
+    @EnvironmentObject private var sessionManager: SleepSessionManager
     @Environment(\.colorScheme) private var scheme
     @Environment(\.barClearance) private var barClearance
 
@@ -32,6 +34,7 @@ struct AccountView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: Space.xl) {
                     profileCard
+                    syncCard
                     serverCard
                     if showsLinkCard { linkAppleCard }
                     sessionCard
@@ -91,6 +94,50 @@ struct AccountView: View {
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .card(padding: Space.xl)
+    }
+
+    private var syncCard: some View {
+        VStack(alignment: .leading, spacing: Space.s) {
+            SectionLabel(text: "Sync")
+            if let lastSync = sync.lastSyncAt {
+                Text("Last sync \(lastSync.formatted(date: .abbreviated, time: .shortened))")
+                    .font(TypeScale.body.font)
+                    .fixedSize(horizontal: false, vertical: true)
+                Text("Uploaded \(sync.uploadedCount) · Downloaded \(sync.downloadedCount)")
+                    .font(TypeScale.caption.font)
+                    .foregroundStyle(.secondary)
+            } else {
+                Text("Not synced yet")
+                    .font(TypeScale.body.font)
+            }
+            if sync.conflictCount > 0 {
+                Text("\(sync.conflictCount) night\(sync.conflictCount == 1 ? "" : "s") needs attention: the server has a newer copy.")
+                    .font(TypeScale.caption.font)
+                    .foregroundStyle(Theme.ink(.coralText, scheme))
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            if let message = sync.errorMessage {
+                Text(message)
+                    .font(TypeScale.caption.font)
+                    .foregroundStyle(Theme.ink(.coralText, scheme))
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityLabel("Error: \(message)")
+            }
+            Button {
+                Task { await sync.syncNow(auth: auth, sessionManager: sessionManager) }
+            } label: {
+                HStack(spacing: Space.s) {
+                    if sync.isSyncing { ProgressView() }
+                    Text(sync.isSyncing ? "Syncing…" : "Sync Now")
+                }
+            }
+            .buttonStyle(SoftButtonStyle())
+            .disabled(!auth.isAuthenticated || auth.isOffline || sync.isSyncing)
+            .frame(minHeight: 44)
+            .accessibilityHint("Uploads completed nights and downloads missing ones")
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .card(padding: Space.xl)

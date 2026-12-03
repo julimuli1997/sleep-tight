@@ -4,6 +4,7 @@ import SwiftUI
 struct SleepTrackerApp: App {
     @ObservedObject private var widget = WidgetSync.shared
     @StateObject private var auth = AuthStore()
+    @StateObject private var sync = SyncManager.shared
     @Environment(\.scenePhase) private var scenePhase
 
     init() {
@@ -35,15 +36,34 @@ struct SleepTrackerApp: App {
                 .modifier(AppearanceScope())
                 .environmentObject(widget.manager)
                 .environmentObject(auth)
+                .environmentObject(sync)
                 .onOpenURL { widget.open($0) }
                 .task {
                     widget.attach()
                     await auth.bootstrap()
+                    if auth.isAuthenticated, !auth.isOffline {
+                        await sync.syncNow(auth: auth, sessionManager: widget.manager)
+                    }
                     // `-widget.probe …` only. Inert otherwise; see WidgetProbe.
                     await WidgetProbe.runIfRequested(manager: widget.manager)
                 }
+                .onReceive(NotificationCenter.default.publisher(for: SleepSessionManager.sessionsDidChange)) { _ in
+                    Task {
+                        await sync.syncNow(auth: auth, sessionManager: widget.manager)
+                    }
+                }
+                .onChange(of: auth.isAuthenticated) { _, signedIn in
+                    if !signedIn, !auth.isBootstrapping, !auth.isOffline {
+                        sync.reset()
+                    }
+                }
                 .onChange(of: scenePhase) { _, phase in
-                    if phase == .active { widget.didBecomeActive() }
+                    if phase == .active {
+                        widget.didBecomeActive()
+                        Task {
+                            await sync.syncNow(auth: auth, sessionManager: widget.manager)
+                        }
+                    }
                 }
         }
     }
