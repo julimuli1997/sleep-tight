@@ -71,9 +71,7 @@ struct SettingsView: View {
 
                             caption(auth.isAuthenticated
                                     ? "Server, Apple Account linking, session sync and sign-out. Completed nights can sync when online."
-                                    : (auth.isOffline
-                                       ? "Offline mode. Sign in or create an account to use account features."
-                                       : "Recording, analysis and history stay on this iPhone."))
+                                    : "Optional. This iPhone works without an account. Sign in to sync completed nights.")
                         }
 
                         VStack(alignment: .leading, spacing: Space.s) {
@@ -159,10 +157,7 @@ struct SettingsView: View {
 
     private var accountSummary: String {
         if let email = auth.user?.email { return email }
-        if auth.isOffline, let email = auth.lastKnownEmail {
-            return "Offline — signed in as \(email)"
-        }
-        return auth.isOffline ? "Offline / Not signed in" : "Not signed in"
+        return "This iPhone only"
     }
 
     /// The row every card uses: label leading, value trailing, and a stack at

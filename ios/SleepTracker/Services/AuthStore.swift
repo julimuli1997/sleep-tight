@@ -28,6 +28,8 @@ final class AuthStore: ObservableObject {
         self.api = api
         self.defaults = defaults
         self.lastKnownEmail = defaults.string(forKey: Self.lastEmailKey)
+        // A fresh install is a local app first. The login screen is opt-in.
+        self.isOffline = defaults.object(forKey: Self.offlineKey) as? Bool ?? true
     }
 
     private var deviceId: String {
@@ -45,7 +47,7 @@ final class AuthStore: ObservableObject {
         defer { isBootstrapping = false }
 
         guard let session = KeychainHelper.loadAuthSession() else {
-            isOffline = defaults.bool(forKey: Self.offlineKey)
+            isOffline = defaults.object(forKey: Self.offlineKey) as? Bool ?? true
             return
         }
 
@@ -105,8 +107,8 @@ final class AuthStore: ObservableObject {
             )
         }
         clearLocalSession(clearEmail: true)
-        isOffline = false
-        defaults.set(false, forKey: Self.offlineKey)
+        isOffline = true
+        defaults.set(true, forKey: Self.offlineKey)
         errorMessage = nil
     }
 
@@ -124,8 +126,8 @@ final class AuthStore: ObservableObject {
         do {
             try await api.deleteAccount(accessToken: session.accessToken)
             clearLocalSession(clearEmail: true)
-            isOffline = false
-            defaults.set(false, forKey: Self.offlineKey)
+            isOffline = true
+            defaults.set(true, forKey: Self.offlineKey)
         } catch {
             errorMessage = message(for: error)
         }
@@ -281,7 +283,10 @@ final class AuthStore: ObservableObject {
     private func clearLocalSession(clearError: Bool = true, clearEmail: Bool = false) {
         KeychainHelper.clearAuthSession()
         user = nil
-        isOffline = false
+        // An expired or unreadable session returns to local use, never a forced
+        // login screen.
+        isOffline = true
+        defaults.set(true, forKey: Self.offlineKey)
         if clearError { errorMessage = nil }
         if clearEmail {
             lastKnownEmail = nil

@@ -53,7 +53,7 @@ struct SleepTrackerApp: App {
                     }
                 }
                 .onChange(of: auth.isAuthenticated) { _, signedIn in
-                    if !signedIn, !auth.isBootstrapping, !auth.isOffline {
+                    if !signedIn, !auth.isBootstrapping {
                         sync.reset()
                     }
                 }

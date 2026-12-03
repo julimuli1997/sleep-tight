@@ -116,7 +116,7 @@ struct LoginView: View {
             Text("Sleep Tight")
                 .font(TypeScale.display.font)
                 .tracking(TypeScale.display.tracking)
-            Text("Sign in to your account. Recording, analysis and history stay on this iPhone. Night sync is not enabled yet.")
+            Text("Sign in to sync completed nights across your devices. Recording, analysis and history stay on this iPhone.")
                 .font(TypeScale.body.font)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -257,6 +257,7 @@ struct LoginView: View {
             SectionLabel(text: "On this iPhone")
             Button {
                 auth.continueOffline()
+                dismiss()
             } label: {
                 Text("Continue without an account")
             }

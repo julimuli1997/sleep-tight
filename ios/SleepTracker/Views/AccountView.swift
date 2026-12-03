@@ -14,13 +14,14 @@ struct AccountView: View {
     @State private var linkSuccess = false
     @State private var showLogoutConfirm = false
     @State private var showDeleteConfirm = false
+    @State private var showSignIn = false
 
     private var accountTitle: String {
         if let email = auth.user?.email { return email }
         if auth.isOffline, let email = auth.lastKnownEmail {
             return "Offline — signed in as \(email)"
         }
-        return auth.isOffline ? "Offline / Not signed in" : "Not signed in"
+        return "This iPhone only"
     }
 
     private var showsLinkCard: Bool {
@@ -49,14 +50,16 @@ struct AccountView: View {
         .navigationBarTitleDisplayMode(.inline)
         .tint(Theme.indigo)
         .confirmationDialog(
-            "Log out on this iPhone?",
+            "Sign out on this iPhone?",
             isPresented: $showLogoutConfirm,
             titleVisibility: .visible
         ) {
-            Button("Log Out", role: .destructive) {
+            Button("Sign Out", role: .destructive) {
                 Task { await auth.logout() }
             }
             Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Recording, analysis and history keep working on this iPhone.")
         }
         .confirmationDialog(
             "Delete your account?",
@@ -69,6 +72,10 @@ struct AccountView: View {
             Button("Cancel", role: .cancel) {}
         } message: {
             Text("This deletes your account. Recordings on this iPhone stay.")
+        }
+        .sheet(isPresented: $showSignIn) {
+            LoginView(isPresentedAsSheet: true)
+                .environmentObject(auth)
         }
     }
 
@@ -203,12 +210,17 @@ struct AccountView: View {
                 Button(role: .destructive) {
                     showLogoutConfirm = true
                 } label: {
-                    Text("Log Out")
+                    Text("Sign Out")
                         .foregroundStyle(Theme.ink(.coralText, scheme))
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .frame(minHeight: 44)
-                .accessibilityHint("Signs out on this iPhone")
+                .accessibilityHint("Signs out on this iPhone. Local recordings stay.")
+
+                Text("After signing out, recording, analysis and history keep working on this iPhone.")
+                    .font(TypeScale.caption.font)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
 
                 Button(role: .destructive) {
                     showDeleteConfirm = true
@@ -221,13 +233,13 @@ struct AccountView: View {
                 .accessibilityHint("Deletes your account")
             } else {
                 Button {
-                    auth.leaveOffline()
+                    showSignIn = true
                 } label: {
-                    Text("Return to Sign In")
+                    Text("Sign In")
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .frame(minHeight: 44)
-                .accessibilityHint("Returns to the sign-in screen")
+                .accessibilityHint("Signs in to sync completed nights")
             }
 
             if !showsLinkCard, let message = auth.errorMessage {
