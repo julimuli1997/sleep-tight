@@ -670,6 +670,14 @@ final class SleepSessionManager: ObservableObject {
             guard let authStore else {
                 throw AnalysisError.provider("Sign in again to analyze on the server.")
             }
+            // The server only analyzes sessions it has stored. Upload this night
+            // first; if it still has no sync state afterwards, it was not stored
+            // (conflict, network failure, pending delete), so do not ask the server
+            // and do not fall back to a local key.
+            await SyncManager.shared.syncNow(auth: authStore, sessionManager: self)
+            guard SyncStateStore.shared.state(for: session.id) != nil else {
+                throw AnalysisError.provider("Sync this night before analyzing it on the server.")
+            }
             prepared = PayloadBuilder.build(session: enriched, scope: scope)
             guard !prepared.json.isEmpty else { throw AnalysisError.noEvidence }
             do {
