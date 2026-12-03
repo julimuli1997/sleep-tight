@@ -21,6 +21,15 @@ final class EntitlementService: ObservableObject {
         configure()
     }
 
+    #if AUTH_TEST
+    /// Test harness only: lets the simulator probe force premium state.
+    /// Release and Debug builds contain no such override.
+    private static var authTestPremiumOverride: Bool? {
+        guard let raw = ProcessInfo.processInfo.environment["AUTH_TEST_PREMIUM"] else { return nil }
+        return raw == "1"
+    }
+    #endif
+
     // MARK: - Configuration
 
     private func configure() {
@@ -36,7 +45,12 @@ final class EntitlementService: ObservableObject {
 
     /// RevenueCat API key. Set via Xcode build settings (REVENUECAT_API_KEY).
     private static var revenueCatAPIKey: String {
-        #if SLEEP_TIGHT_REVENUECAT
+        #if AUTH_TEST
+        // AUTH_TEST must never configure RevenueCat with a test_ key: the SDK
+        // treats that as a Release build and traps. The harness forces premium
+        // state, so this key only needs to be syntactically valid.
+        return "appl_auth_test_placeholder"
+        #elseif SLEEP_TIGHT_REVENUECAT
         return ProcessInfo.processInfo.environment["REVENUECAT_API_KEY"]
             ?? "test_ZXVNWzuPowkQhUmnNdWzThpdKAG"
         #else
@@ -48,6 +62,13 @@ final class EntitlementService: ObservableObject {
 
     /// Checks whether the user holds the premium entitlement.
     func updatePremiumStatus() {
+        #if AUTH_TEST
+        if let forced = Self.authTestPremiumOverride {
+            isPremium = forced
+            isLoading = false
+            return
+        }
+        #endif
         isLoading = true
         Purchases.shared.getCustomerInfo { [weak self] customerInfo, error in
             guard let self else { return }
@@ -73,6 +94,13 @@ final class EntitlementService: ObservableObject {
 
     /// Refreshes entitlements (use after purchase or restore).
     func refresh() async {
+        #if AUTH_TEST
+        if let forced = Self.authTestPremiumOverride {
+            isPremium = forced
+            isLoading = false
+            return
+        }
+        #endif
         do {
             let info = try await Purchases.shared.customerInfo()
             isPremium = info.entitlements.active.keys.contains(Self.premiumEntitlementID)

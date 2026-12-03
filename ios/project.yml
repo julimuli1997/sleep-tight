@@ -54,7 +54,7 @@ targets:
           SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) SLEEP_TRACKER_APP SLEEP_TIGHT_REVENUECAT"
           REVENUECAT_API_KEY: "test_ZXVNWzuPowkQhUmnNdWzThpdKAG"
         AuthTest:
-          SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) SLEEP_TRACKER_APP AUTH_TEST"
+          SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) SLEEP_TRACKER_APP AUTH_TEST DEBUG"
           CODE_SIGNING_ALLOWED: NO
     dependencies:
       - target: SleepTrackerWidget
