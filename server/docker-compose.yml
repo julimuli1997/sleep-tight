@@ -1,0 +1,41 @@
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: sleep
+      POSTGRES_PASSWORD: sleep
+      POSTGRES_DB: sleep_tight
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U sleep -d sleep_tight"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  api:
+    build: .
+    # Copy .env.example to .env before `docker compose up`; optional S3/SMTP
+    # variables are read from that file.
+    env_file:
+      - .env
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      DATABASE_URL: postgres://sleep:sleep@db:5432/sleep_tight
+      DATABASE_SSL: "false"
+      JWT_SECRET: ${JWT_SECRET:-dev-only-secret-change-me-0123456789}
+      APPLE_BUNDLE_ID: ${APPLE_BUNDLE_ID:-com.julimuli1997.SleepTracker}
+      APP_BASE_URL: ${APP_BASE_URL:-http://localhost:3000}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+    ports:
+      - "3000:3000"
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  postgres-data:

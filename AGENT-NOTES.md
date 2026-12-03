@@ -21,6 +21,11 @@ same time. Read this before starting work; append a line when you stop.
 
 ## Entries
 
+- 2026-12-03 — **dev-engineer (backend)**. New `server/` on `feat/backend`: TypeScript
+  Express scaffold, Drizzle schema + first migration, auth (Apple, email/password, JWT +
+  rotating refresh), tests, Docker, server CI. `typecheck`/`lint`/`test` (75)/`build` green;
+  live Postgres, Apple JWKS, S3 and SMTP unverified. Do not touch `ios/`, `scripts/`, `docs/`.
+
 - 2026-11-27 — **default (release state)**. `ios/SleepTracker/Info.plist` said `0.4.5` build `13`
   while `VERSION`/`project.yml` said `0.5.0` build `14` — the app plist is generated from
   `project.yml` (`info: path:`), tracked, and drifted when 0.5.0 was bumped on this Linux host with

@@ -37,3 +37,12 @@ ios/SleepTracker/**/* [0-9].swift
 # `?? .worktrees/`). Scratch checkouts, never content.
 .worktrees/
 .opencode
+
+# Backend (server/). node_modules and build output stay local; .env is also
+# covered by the global pattern, listed here so the backend rule is explicit.
+server/node_modules/
+server/dist/
+server/coverage/
+server/.env
+# The example template is documentation, not a secret.
+!server/.env.example
