@@ -10,6 +10,7 @@ import { createSessionsRouter, createSyncRouter } from '../sessions/routes.js';
 import type { ClipRepository } from '../clips/repository.js';
 import { createClipsRouter } from '../clips/routes.js';
 import type { AnalysisRepository } from '../analysis/repository.js';
+import type { AnalysisProvider } from '../analysis/provider.js';
 import { createAnalysisRouter } from '../analysis/routes.js';
 import type { ObjectStorage } from '../storage/object-storage.js';
 
@@ -22,6 +23,7 @@ export interface V1RouterDeps {
   sessionRepository: SessionRepository;
   clipRepository: ClipRepository;
   analysisRepository: AnalysisRepository;
+  analysisProvider: AnalysisProvider;
   objectStorage: ObjectStorage | null;
 }
 
@@ -49,6 +51,8 @@ export function createV1Router(deps: V1RouterDeps): Router {
     '/',
     createAnalysisRouter({
       repo: deps.analysisRepository,
+      sessionRepository: deps.sessionRepository,
+      provider: deps.analysisProvider,
       env: deps.env,
       store: deps.store,
     }),

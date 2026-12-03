@@ -3,7 +3,9 @@ import request from 'supertest';
 import { describe, expect, it } from 'vitest';
 import { createApp, type AppDeps } from '../src/app.js';
 import { signAccessToken } from '../src/auth/tokens.js';
-import { UnauthorizedError } from '../src/lib/errors.js';
+import type { AnalysisProvider } from '../src/analysis/provider.js';
+import { AppError, UnauthorizedError } from '../src/lib/errors.js';
+import type { SessionFullRecord } from '../src/sessions/repository.js';
 import {
   FakeAnalysisRepository,
   FakeAuthRepository,
@@ -17,17 +19,46 @@ const env = testEnv();
 const ownerId = '11111111-1111-4111-8111-111111111111';
 const otherId = '22222222-2222-4222-8222-222222222222';
 
-function buildApp(analyses: FakeAnalysisRepository) {
+function buildApp(
+  analyses: FakeAnalysisRepository,
+  sessions: FakeSessionRepository = new FakeSessionRepository(),
+  provider?: AnalysisProvider,
+) {
   const deps: Partial<AppDeps> = {
     env,
     authRepository: new FakeAuthRepository(),
-    sessionRepository: new FakeSessionRepository(),
+    sessionRepository: sessions,
     analysisRepository: analyses,
+    ...(provider !== undefined ? { analysisProvider: provider } : {}),
     appleVerifier: fakeAppleVerifier(new UnauthorizedError('unexpected Apple call')),
     mailer: new FakeMailer(),
     databaseCheck: async () => undefined,
   };
   return createApp(deps);
+}
+
+function seedOwnedSession(
+  sessions: FakeSessionRepository,
+  userId: string,
+): string {
+  const id = randomUUID();
+  const now = new Date('2026-12-03T08:00:00.000Z');
+  const record: SessionFullRecord = {
+    id,
+    userId,
+    startTime: new Date('2026-12-02T22:00:00.000Z'),
+    endTime: new Date('2026-12-03T06:00:00.000Z'),
+    title: null,
+    status: 'completed',
+    motionSamples: null,
+    localHash: null,
+    serverHash: null,
+    createdAt: now,
+    updatedAt: now,
+    events: [],
+  };
+  sessions.seed(record);
+  return id;
 }
 
 async function bearer(userId: string): Promise<string> {
@@ -224,5 +255,112 @@ describe('GET /api/v1/sessions/:id/analysis', () => {
       .set('Authorization', await bearer(otherId));
     expect(response.status).toBe(404);
     expect(response.body.error.code).toBe('analysis_not_found');
+  });
+});
+
+describe('POST /api/v1/sessions/:id/analyze', () => {
+  it('runs the default stub provider and stores one analysis', async () => {
+    const analyses = new FakeAnalysisRepository();
+    const sessions = new FakeSessionRepository();
+    const sessionId = seedOwnedSession(sessions, ownerId);
+    analyses.addSession(sessionId, ownerId);
+    const app = buildApp(analyses, sessions);
+
+    const response = await request(app)
+      .post(`/api/v1/sessions/${sessionId}/analyze`)
+      .set('Authorization', await bearer(ownerId))
+      .send({ payload: { events: [], summary: { nights: 1 } } });
+
+    expect(response.status).toBe(201);
+    expect(response.headers['x-ratelimit-limit']).toBe('10');
+    expect(response.body.analysis.result).toMatchObject({
+      qualityScore: 6,
+      confidence: 0.4,
+      model: 'stub-sleep-v1',
+      findings: [{ label: 'stub', eventIDs: [] }],
+    });
+    expect(response.body.analysis.result.summary).toMatch(/stub/i);
+    expect(response.body.analysis.payload).toEqual({ events: [], summary: { nights: 1 } });
+    expect(analyses.analyses.size).toBe(1);
+  });
+
+  it('404s for a session owned by another user', async () => {
+    const analyses = new FakeAnalysisRepository();
+    const sessions = new FakeSessionRepository();
+    const sessionId = seedOwnedSession(sessions, otherId);
+    analyses.addSession(sessionId, otherId);
+    const app = buildApp(analyses, sessions);
+
+    const response = await request(app)
+      .post(`/api/v1/sessions/${sessionId}/analyze`)
+      .set('Authorization', await bearer(ownerId))
+      .send({ payload: { events: [] } });
+
+    expect(response.status).toBe(404);
+    expect(response.body.error.code).toBe('session_not_found');
+  });
+
+  it('rejects a non-object payload', async () => {
+    const analyses = new FakeAnalysisRepository();
+    const sessions = new FakeSessionRepository();
+    const sessionId = seedOwnedSession(sessions, ownerId);
+    analyses.addSession(sessionId, ownerId);
+    const app = buildApp(analyses, sessions);
+
+    const response = await request(app)
+      .post(`/api/v1/sessions/${sessionId}/analyze`)
+      .set('Authorization', await bearer(ownerId))
+      .send({ payload: 'not-an-object' });
+
+    expect(response.status).toBe(400);
+    expect(response.body.error.code).toBe('validation_error');
+    expect(analyses.analyses.size).toBe(0);
+  });
+
+  it('maps provider failures to 502 without leaking provider details', async () => {
+    const analyses = new FakeAnalysisRepository();
+    const sessions = new FakeSessionRepository();
+    const sessionId = seedOwnedSession(sessions, ownerId);
+    analyses.addSession(sessionId, ownerId);
+    const failing: AnalysisProvider = {
+      async analyze() {
+        throw new AppError(502, 'analysis_provider_error', 'The analysis provider could not produce a valid result.');
+      },
+    };
+    const app = buildApp(analyses, sessions, failing);
+
+    const response = await request(app)
+      .post(`/api/v1/sessions/${sessionId}/analyze`)
+      .set('Authorization', await bearer(ownerId))
+      .send({ payload: { events: [] } });
+
+    expect(response.status).toBe(502);
+    expect(response.body.error.code).toBe('analysis_provider_error');
+    expect(analyses.analyses.size).toBe(0);
+  });
+
+  it('limits analysis runs to 10 per hour', async () => {
+    const analyses = new FakeAnalysisRepository();
+    const sessions = new FakeSessionRepository();
+    const sessionId = seedOwnedSession(sessions, ownerId);
+    analyses.addSession(sessionId, ownerId);
+    const app = buildApp(analyses, sessions);
+    const authorization = await bearer(ownerId);
+
+    for (let attempt = 0; attempt < 10; attempt += 1) {
+      const response = await request(app)
+        .post(`/api/v1/sessions/${sessionId}/analyze`)
+        .set('Authorization', authorization)
+        .send({ payload: { attempt } });
+      expect(response.status).toBe(201);
+    }
+
+    const limited = await request(app)
+      .post(`/api/v1/sessions/${sessionId}/analyze`)
+      .set('Authorization', authorization)
+      .send({ payload: { attempt: 11 } });
+    expect(limited.status).toBe(429);
+    expect(limited.headers['x-ratelimit-limit']).toBe('10');
+    expect(limited.body.error.code).toBe('rate_limited');
   });
 });

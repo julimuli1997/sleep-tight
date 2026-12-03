@@ -19,6 +19,26 @@ describe('parseEnv', () => {
     expect(env.APPLE_JWKS_URL).toBe('https://appleid.apple.com/auth/keys');
     expect(env.DATABASE_POOL_MAX).toBe(10);
     expect(env.TRUST_PROXY).toBe(false);
+    expect(env.ANALYSIS_PROVIDER).toBe('stub');
+    expect(env.ANALYSIS_MODEL).toBe('stub-sleep-v1');
+    expect(env.ANALYSIS_TIMEOUT_MS).toBe(60_000);
+  });
+
+  it('requires ANALYSIS_BASE_URL when the openai provider is selected', () => {
+    expect(() => parseEnv({ ...minimal, ANALYSIS_PROVIDER: 'openai' })).toThrow(
+      /ANALYSIS_BASE_URL is required when ANALYSIS_PROVIDER=openai/,
+    );
+  });
+
+  it('accepts openai with an optional API key for a local server', () => {
+    const env = parseEnv({
+      ...minimal,
+      ANALYSIS_PROVIDER: 'openai',
+      ANALYSIS_BASE_URL: 'http://127.0.0.1:11434/v1',
+      ANALYSIS_MODEL: 'llama3.2',
+    });
+    expect(env.ANALYSIS_API_KEY).toBeUndefined();
+    expect(env.ANALYSIS_MODEL).toBe('llama3.2');
   });
 
   it('fails fast when DATABASE_URL is missing', () => {

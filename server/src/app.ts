@@ -32,6 +32,7 @@ import { getClipRepository } from './clips/repository.drizzle.js';
 import type { ClipRepository } from './clips/repository.js';
 import { getAnalysisRepository } from './analysis/repository.drizzle.js';
 import type { AnalysisRepository } from './analysis/repository.js';
+import { createAnalysisProvider, type AnalysisProvider } from './analysis/provider.js';
 import { createObjectStorage, type ObjectStorage } from './storage/object-storage.js';
 import { createV1Router } from './routes/v1.js';
 
@@ -42,6 +43,7 @@ export interface AppDeps {
   sessionRepository?: SessionRepository;
   clipRepository?: ClipRepository;
   analysisRepository?: AnalysisRepository;
+  analysisProvider?: AnalysisProvider;
   /** Explicit null disables storage without reading the environment. */
   objectStorage?: ObjectStorage | null;
   appleVerifier?: AppleVerifier;
@@ -168,6 +170,7 @@ export function createApp(options: AppDeps = {}): Express {
   const sessionRepository = options.sessionRepository ?? getSessionRepository();
   const clipRepository = options.clipRepository ?? getClipRepository();
   const analysisRepository = options.analysisRepository ?? getAnalysisRepository();
+  const analysisProvider = options.analysisProvider ?? createAnalysisProvider(config);
   const objectStorage =
     options.objectStorage !== undefined
       ? options.objectStorage
@@ -219,6 +222,7 @@ export function createApp(options: AppDeps = {}): Express {
       sessionRepository,
       clipRepository,
       analysisRepository,
+      analysisProvider,
       objectStorage,
     }),
   );

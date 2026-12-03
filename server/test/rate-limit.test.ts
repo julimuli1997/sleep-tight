@@ -8,6 +8,7 @@ describe('rate limit configuration (plan §9)', () => {
     expect(RATE_LIMITS.authForgotPassword).toEqual({ limit: 3, windowMs: 60 * 60 * 1000 });
     expect(RATE_LIMITS.authResetPassword).toEqual({ limit: 5, windowMs: 60 * 60 * 1000 });
     expect(RATE_LIMITS.authRefresh).toEqual({ limit: 30, windowMs: 15 * 60 * 1000 });
+    expect(RATE_LIMITS.analysisRun).toEqual({ limit: 10, windowMs: 60 * 60 * 1000 });
     expect(RATE_LIMITS.authenticatedGeneral).toEqual({ limit: 100, windowMs: 60 * 1000 });
     expect(RATE_LIMITS.sessionUpload).toEqual({ limit: 30, windowMs: 60 * 1000 });
     expect(RATE_LIMITS.clipPresign).toEqual({ limit: 20, windowMs: 60 * 1000 });

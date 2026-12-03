@@ -48,6 +48,13 @@ export const envSchema = z
     APPLE_ISSUER: z.string().url().default('https://appleid.apple.com'),
     APPLE_JWKS_URL: z.string().url().default('https://appleid.apple.com/auth/keys'),
 
+    /** Backend analysis. `stub` is deterministic and makes no network calls. */
+    ANALYSIS_PROVIDER: z.enum(['stub', 'openai']).default('stub'),
+    ANALYSIS_MODEL: z.string().min(1).default('stub-sleep-v1'),
+    ANALYSIS_BASE_URL: optionalUrl,
+    ANALYSIS_API_KEY: optionalString,
+    ANALYSIS_TIMEOUT_MS: z.coerce.number().int().positive().max(300_000).default(60_000),
+
     AWS_REGION: optionalString,
     AWS_ACCESS_KEY_ID: optionalString,
     AWS_SECRET_ACCESS_KEY: optionalString,
@@ -90,6 +97,14 @@ export const envSchema = z
     }
     if ((value.SMTP_USER !== undefined || value.SMTP_PASS !== undefined) && value.SMTP_HOST === undefined) {
       ctx.addIssue({ code: 'custom', path: ['SMTP_HOST'], message: 'SMTP_HOST is required when SMTP credentials are set' });
+    }
+
+    if (value.ANALYSIS_PROVIDER === 'openai' && value.ANALYSIS_BASE_URL === undefined) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['ANALYSIS_BASE_URL'],
+        message: 'ANALYSIS_BASE_URL is required when ANALYSIS_PROVIDER=openai',
+      });
     }
 
     // Placeholder secrets from templates must never reach a real environment.

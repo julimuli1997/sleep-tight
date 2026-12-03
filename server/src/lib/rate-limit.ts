@@ -74,6 +74,7 @@ export const RATE_LIMITS = {
   authForgotPassword: { limit: 3, windowMs: 60 * 60 * 1000 },
   authResetPassword: { limit: 5, windowMs: 60 * 60 * 1000 },
   authRefresh: { limit: 30, windowMs: 15 * 60 * 1000 },
+  analysisRun: { limit: 10, windowMs: 60 * 60 * 1000 },
   authenticatedGeneral: { limit: 100, windowMs: 60 * 1000 },
   sessionUpload: { limit: 30, windowMs: 60 * 1000 },
   clipPresign: { limit: 20, windowMs: 60 * 1000 },
@@ -138,5 +139,12 @@ export function createLimiterFor(
   keyGenerator: (req: Request) => string = ipKey,
 ): RequestHandler {
   const config = RATE_LIMITS[name];
-  return createRateLimiter({ store, limit: config.limit, windowMs: config.windowMs, keyGenerator });
+  // Namespace the key by limiter: a route can carry two limiters (general and a
+  // narrower one) without both increments landing in the same bucket.
+  return createRateLimiter({
+    store,
+    limit: config.limit,
+    windowMs: config.windowMs,
+    keyGenerator: (req) => `${name}:${keyGenerator(req)}`,
+  });
 }

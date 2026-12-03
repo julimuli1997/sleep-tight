@@ -63,6 +63,22 @@ Optional groups are all-or-nothing:
 
 `SENTRY_DSN` is accepted for deployment wiring; the SDK is not installed yet.
 
+Backend analysis (optional): `ANALYSIS_PROVIDER` defaults to `stub`, which is
+deterministic and makes **no network calls**. Set `ANALYSIS_PROVIDER=openai` to
+use an OpenAI-compatible endpoint: `ANALYSIS_BASE_URL` is then required,
+`ANALYSIS_MODEL` selects the model, `ANALYSIS_API_KEY` is optional (local Ollama
+needs none), and `ANALYSIS_TIMEOUT_MS` defaults to 60000.
+
+```sh
+# Local Ollama, no key, no cloud cost:
+ANALYSIS_PROVIDER=openai
+ANALYSIS_BASE_URL=http://127.0.0.1:11434/v1
+ANALYSIS_MODEL=llama3.2
+```
+
+Provider keys live only in the server environment; the iOS provider key is
+never sent to the server and the backend key is never returned to a client.
+
 CORS: `CORS_ORIGINS` is a comma-separated allowlist. An empty value means
 permissive in development and **no cross-origin browser access in production**
 (the middleware sends no CORS headers); native clients are unaffected. `*` is
@@ -264,12 +280,16 @@ set the 90-day clip lifecycle on the bucket; no cron job is needed here.
 
 ### Analysis endpoints
 
-No provider call: this only stores what the client computed.
+The storage endpoints store a result the client computed. `POST
+/sessions/:id/analyze` is the optional server-side run; it is disabled from the
+client's point of view when the account is not signed in, and defaults to the
+free deterministic stub.
 
 | Method | Path | Notes |
 |---|---|---|
 | POST | `/sessions/:id/analysis` | Replace the session's analysis in one transaction; `201` |
 | GET | `/sessions/:id/analysis` | Latest analysis, or `404 analysis_not_found` |
+| POST | `/sessions/:id/analyze` | Run the configured backend provider; `201` |
 
 POST body: `{payload: object, result, modelUsed? (max 200), confidence? (0..1)}`.
 `result` is a **closed** camelCase object (extra keys are rejected):
@@ -290,6 +310,7 @@ Values from plan §9, implemented with an in-memory fixed-window store:
 | `/auth/forgot-password` | 3 | 1 hour |
 | `/auth/reset-password` | 5 | 1 hour |
 | `/auth/refresh` | 30 | 15 min |
+| `/sessions/:id/analyze` | 10 | 1 hour |
 | Authenticated endpoints | 100 | 1 min |
 | `POST /sessions` | 30 | 1 min |
 | Clip presign | 20 | 1 min |

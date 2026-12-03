@@ -29,6 +29,10 @@ export const storeAnalysisBodySchema = z.strictObject({
   confidence: z.number().min(0).max(1).optional(),
 });
 
+export const analyzeBodySchema = z.strictObject({
+  payload: z.record(z.string(), z.unknown()),
+});
+
 export const analysisSessionIdSchema = z.uuid();
 
 export type AnalysisResultInput = z.infer<typeof analysisResultSchema>;

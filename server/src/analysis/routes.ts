@@ -5,11 +5,15 @@ import { createAuthMiddleware } from '../auth/middleware.js';
 import { NotFoundError, UnauthorizedError } from '../lib/errors.js';
 import { createLimiterFor, userOrIpKey, type RateLimitStore } from '../lib/rate-limit.js';
 import { parseBody } from '../lib/validation.js';
-import { analysisSessionIdSchema, storeAnalysisBodySchema } from './schema.js';
+import type { SessionRepository } from '../sessions/repository.js';
+import type { AnalysisProvider } from './provider.js';
+import { analysisSessionIdSchema, analyzeBodySchema, storeAnalysisBodySchema } from './schema.js';
 import type { AnalysisRecord, AnalysisRepository } from './repository.js';
 
 export interface AnalysisRouterDeps {
   repo: AnalysisRepository;
+  sessionRepository: SessionRepository;
+  provider: AnalysisProvider;
   env: Env;
   store: RateLimitStore;
 }
@@ -43,6 +47,34 @@ export function createAnalysisRouter(deps: AnalysisRouterDeps): Router {
   const router = Router();
   const requireAuth = createAuthMiddleware(deps.env);
   const generalLimiter = createLimiterFor('authenticatedGeneral', deps.store, userOrIpKey);
+  const analysisRunLimiter = createLimiterFor('analysisRun', deps.store, userOrIpKey);
+
+  router.post('/sessions/:id/analyze', requireAuth, generalLimiter, analysisRunLimiter, async (req, res) => {
+    const user = currentUser(req.user);
+    const sessionId = parseSessionId(req.params.id);
+    const body = parseBody(analyzeBodySchema, req.body);
+
+    const session = await deps.sessionRepository.getSession(sessionId, user.id);
+    if (session === null) {
+      throw new NotFoundError('Session not found', 'session_not_found');
+    }
+
+    const result = await deps.provider.analyze({
+      payload: body.payload,
+      sessionId,
+    });
+    const analysis = await deps.repo.replaceAnalysis(sessionId, user.id, {
+      payload: body.payload,
+      result,
+      modelUsed: result.model,
+      confidence: result.confidence,
+    });
+    if (analysis === null) {
+      throw new NotFoundError('Session not found', 'session_not_found');
+    }
+
+    res.status(201).json({ analysis: apiAnalysis(analysis) });
+  });
 
   router.post('/sessions/:id/analysis', requireAuth, generalLimiter, async (req, res) => {
     const user = currentUser(req.user);
