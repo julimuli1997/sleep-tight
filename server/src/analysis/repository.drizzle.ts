@@ -60,7 +60,7 @@ export class DrizzleAnalysisRepository implements AnalysisRepository {
             result: input.result,
             modelUsed: input.modelUsed,
             confidence: input.confidence,
-            createdAt: sql`now()`,
+            createdAt: sql`clock_timestamp()`,
           },
         })
         .returning();

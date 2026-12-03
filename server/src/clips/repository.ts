@@ -5,7 +5,7 @@ export interface ClipRecord {
   storageKey: string;
   fileSize: number | null;
   duration: number | null;
-  fileHash: string | null;
+  fileHash: string;
   uploadedAt: Date;
 }
 

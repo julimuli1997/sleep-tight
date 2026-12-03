@@ -131,8 +131,8 @@ export const sessionClips = pgTable(
     /** Bytes. */
     fileSize: integer('file_size'),
     duration: real('duration'),
-    /** SHA-256 of the audio, for dedup. */
-    fileHash: text('file_hash'),
+    /** SHA-256 of the audio, required for dedup. */
+    fileHash: text('file_hash').notNull(),
     uploadedAt: timestamp('uploaded_at', { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
   },
   (table) => [

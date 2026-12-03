@@ -442,6 +442,18 @@ export class FakeClipRepository implements ClipRepository {
   }
 
   async createClip(input: NewClipRecord): Promise<ClipRecord> {
+    const duplicate = [...this.clips.values()].find(
+      (clip) =>
+        clip.sessionId === input.sessionId &&
+        clip.eventId === input.eventId &&
+        clip.fileHash === input.fileHash,
+    );
+    if (duplicate !== undefined) {
+      throw Object.assign(new Error('duplicate key value violates unique constraint'), {
+        code: '23505',
+        constraint: 'session_clips_session_event_hash_uq',
+      });
+    }
     const clip: ClipRecord = {
       id: randomUUID(),
       sessionId: input.sessionId,
