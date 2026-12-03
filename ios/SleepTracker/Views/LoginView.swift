@@ -127,7 +127,7 @@ struct LoginView: View {
     private var formCard: some View {
         VStack(alignment: .leading, spacing: Space.m) {
             fieldLabel("Email")
-            field {
+            field(isFocused: focusedField == .email) {
                 TextField("you@example.com", text: $email)
                     .textContentType(.emailAddress)
                     .keyboardType(.emailAddress)
@@ -144,6 +144,14 @@ struct LoginView: View {
             passwordField
                 .disabled(auth.isWorking)
 
+            if !appleAttempted, let message = auth.errorMessage {
+                Text(message)
+                    .font(TypeScale.caption.font)
+                    .foregroundStyle(Theme.ink(.coralText, scheme))
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityLabel("Error: \(message)")
+            }
+
             Button {
                 showForgotPassword = true
             } label: {
@@ -155,14 +163,6 @@ struct LoginView: View {
             .buttonStyle(.plain)
             .foregroundStyle(Theme.ink(.indigo, scheme))
             .accessibilityHint("Requests a password reset link by email")
-
-            if !appleAttempted, let message = auth.errorMessage {
-                Text(message)
-                    .font(TypeScale.caption.font)
-                    .foregroundStyle(Theme.ink(.coralText, scheme))
-                    .fixedSize(horizontal: false, vertical: true)
-                    .accessibilityLabel("Error: \(message)")
-            }
 
             Button {
                 submit()
@@ -217,7 +217,10 @@ struct LoginView: View {
         }
         .overlay {
             RoundedRectangle(cornerRadius: Theme.tileRadius, style: .continuous)
-                .strokeBorder(Theme.fieldBorder(scheme), lineWidth: 1)
+                .strokeBorder(
+                    focusedField == .password ? Theme.ink(.indigo, scheme) : Theme.fieldBorder(scheme),
+                    lineWidth: focusedField == .password ? 2 : 1
+                )
         }
     }
 
@@ -233,7 +236,8 @@ struct LoginView: View {
                 handleApple(result)
             }
             .signInWithAppleButtonStyle(scheme == .dark ? .white : .black)
-            .frame(height: 50)
+            .frame(minHeight: 50)
+            .fixedSize(horizontal: false, vertical: true)
             .clipShape(RoundedRectangle(cornerRadius: Theme.innerRadius, style: .continuous))
             .disabled(auth.isWorking)
 
@@ -259,10 +263,6 @@ struct LoginView: View {
             .buttonStyle(SoftButtonStyle())
             .frame(maxWidth: .infinity, alignment: .leading)
             .accessibilityHint("Uses the app without an account. You can sign in later in Settings.")
-            Text("Recording, analysis and history stay on this iPhone. Night sync is not enabled yet.")
-                .font(TypeScale.caption.font)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
         }
         .card(padding: Space.xl)
     }
@@ -294,7 +294,7 @@ struct LoginView: View {
             .foregroundStyle(.secondary)
     }
 
-    private func field<Content: View>(@ViewBuilder content: () -> Content) -> some View {
+    private func field<Content: View>(isFocused: Bool, @ViewBuilder content: () -> Content) -> some View {
         content()
             .font(TypeScale.body.font)
             .padding(.horizontal, Space.m)
@@ -306,7 +306,10 @@ struct LoginView: View {
             }
             .overlay {
                 RoundedRectangle(cornerRadius: Theme.tileRadius, style: .continuous)
-                    .strokeBorder(Theme.fieldBorder(scheme), lineWidth: 1)
+                    .strokeBorder(
+                        isFocused ? Theme.ink(.indigo, scheme) : Theme.fieldBorder(scheme),
+                        lineWidth: isFocused ? 2 : 1
+                    )
             }
     }
 
@@ -361,6 +364,9 @@ struct ServerSettingsView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Space.s) {
+            Text("Server address")
+                .font(TypeScale.caption.font.weight(.semibold))
+                .foregroundStyle(.secondary)
             TextField("https://api.example.com", text: $serverURL)
                 .font(TypeScale.body.font)
                 .keyboardType(.URL)

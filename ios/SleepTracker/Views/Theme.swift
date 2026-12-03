@@ -347,6 +347,7 @@ struct PrimaryButtonStyle: ButtonStyle {
 
 /// Quiet secondary action that still belongs to the same family.
 struct SoftButtonStyle: ButtonStyle {
+    @Environment(\.isEnabled) private var isEnabled
     @Environment(\.colorScheme) private var scheme
     @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -355,7 +356,10 @@ struct SoftButtonStyle: ButtonStyle {
         // 5.19:1 at rest, unchanged. The pressed state scales rather than deepening the
         // fill: an alpha shift is the mechanism that produced the original collision, and
         // the spec's state table keeps "pressed" colour-neutral.
-        let paint = PillResolver.paint(.control(.soft), .app(scheme, contrast: contrast))
+        let env = PillEnvironment.app(scheme, contrast: contrast)
+        let paint = isEnabled
+            ? PillResolver.paint(.control(.soft), env)
+            : PillResolver.disabled(env)
         return configuration.label
             .font(.system(.subheadline, design: .rounded).weight(.medium))
             .foregroundStyle(paint.ink)

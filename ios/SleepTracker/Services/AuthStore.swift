@@ -21,6 +21,8 @@ final class AuthStore: ObservableObject {
     private static let lastEmailKey = "auth.lastEmail"
     private var cachedDeviceId: String?
     private var refreshTask: Task<Bool, Never>?
+    /// True after the user chooses "Continue offline" while bootstrap is running.
+    private var bootstrapSkipped = false
 
     init(api: AuthAPI = AuthAPI(), defaults: UserDefaults = .standard) {
         self.api = api
@@ -57,6 +59,7 @@ final class AuthStore: ObservableObject {
                 let me = try await api.me(accessToken: refreshed.accessToken)
                 accept(me.user)
             } catch let retryError as AuthAPIError where retryError.status == 401 || retryError.status == 403 {
+                if bootstrapSkipped { return }
                 clearLocalSession()
             } catch {
                 markOffline()
@@ -89,10 +92,12 @@ final class AuthStore: ObservableObject {
     /// Serialized so bootstrap and a manual refresh can never rotate the same
     /// token twice (which the server treats as replay and revokes the family).
     func refreshIfNeeded() async {
+        bootstrapSkipped = false
         _ = await refreshSession()
     }
 
     func logout() async {
+        bootstrapSkipped = false
         if let session = KeychainHelper.loadAuthSession() {
             try? await api.logout(
                 accessToken: session.accessToken,
@@ -133,8 +138,18 @@ final class AuthStore: ObservableObject {
         errorMessage = nil
     }
 
+    /// Escape hatch for a bootstrap that hangs on the network. It must win over
+    /// any `/auth/me` or refresh result that lands later.
+    func skipBootstrap() {
+        bootstrapSkipped = true
+        isBootstrapping = false
+        isOffline = true
+        defaults.set(true, forKey: Self.offlineKey)
+    }
+
     /// Leaves the explicit offline choice but keeps any stored tokens.
     func leaveOffline() {
+        bootstrapSkipped = false
         defaults.set(false, forKey: Self.offlineKey)
         isOffline = false
     }
@@ -178,6 +193,7 @@ final class AuthStore: ObservableObject {
 
     private func authenticate(_ operation: () async throws -> AuthResponse) async {
         guard !isWorking else { return }
+        bootstrapSkipped = false
         isWorking = true
         errorMessage = nil
         defer { isWorking = false }
@@ -217,6 +233,7 @@ final class AuthStore: ObservableObject {
             accept(response.user)
             return true
         } catch let error as AuthAPIError where error.status == 401 || error.status == 403 {
+            if bootstrapSkipped { return false }
             clearLocalSession()
             return false
         } catch {
@@ -227,6 +244,7 @@ final class AuthStore: ObservableObject {
     }
 
     private func accept(_ user: AuthUser) {
+        guard !bootstrapSkipped else { return }
         self.user = user
         remember(user.email)
         isOffline = false
@@ -239,6 +257,7 @@ final class AuthStore: ObservableObject {
     }
 
     private func markOffline() {
+        guard !bootstrapSkipped else { return }
         isOffline = true
         user = nil
     }

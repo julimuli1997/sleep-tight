@@ -7,6 +7,8 @@ struct SignupView: View {
     @State private var email = ""
     @State private var password = ""
     @State private var confirmation = ""
+    @State private var passwordVisible = false
+    @State private var confirmationVisible = false
     @State private var validationMessage: String?
 
     @FocusState private var focusedField: Field?
@@ -30,19 +32,14 @@ struct SignupView: View {
 
             ScrollView {
                 VStack(alignment: .leading, spacing: Space.xl) {
-                    VStack(alignment: .leading, spacing: Space.s) {
-                        Text("Create Account")
-                            .font(TypeScale.display.font)
-                            .tracking(TypeScale.display.tracking)
-                        Text("Use at least 8 characters with an uppercase letter, a lowercase letter and a number.")
-                            .font(TypeScale.body.font)
-                            .foregroundStyle(.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
+                    Text("Use at least 8 characters with an uppercase letter, a lowercase letter and a number.")
+                        .font(TypeScale.body.font)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
 
                     VStack(alignment: .leading, spacing: Space.m) {
                         fieldLabel("Email")
-                        field {
+                        field(isFocused: focusedField == .email) {
                             TextField("you@example.com", text: $email)
                                 .textContentType(.emailAddress)
                                 .keyboardType(.emailAddress)
@@ -56,19 +53,29 @@ struct SignupView: View {
                         .disabled(auth.isWorking)
 
                         fieldLabel("Password")
-                        secureField("Password", text: $password, field: .password, submit: .next) {
+                        secureField(
+                            "Password",
+                            text: $password,
+                            isVisible: $passwordVisible,
+                            field: .password,
+                            submit: .next
+                        ) {
                             focusedField = .confirmation
                         }
-                        .textContentType(.newPassword)
                         .accessibilityLabel("Password")
                         .disabled(auth.isWorking)
 
-                        fieldLabel("Confirm Password")
-                        secureField("Confirm Password", text: $confirmation, field: .confirmation, submit: .go) {
+                        fieldLabel("Confirm password")
+                        secureField(
+                            "Confirm password",
+                            text: $confirmation,
+                            isVisible: $confirmationVisible,
+                            field: .confirmation,
+                            submit: .go
+                        ) {
                             submit()
                         }
-                        .textContentType(.newPassword)
-                        .accessibilityLabel("Confirm Password")
+                        .accessibilityLabel("Confirm password")
                         .disabled(auth.isWorking)
 
                         if let message = validationMessage ?? auth.errorMessage {
@@ -95,11 +102,6 @@ struct SignupView: View {
                         .accessibilityHint("Creates your account")
                     }
                     .card(padding: Space.xl)
-
-                    Text("Your recordings and analysis stay on this iPhone. Creating an account does not upload nights yet.")
-                        .font(TypeScale.caption.font)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
                 }
                 .padding(.horizontal, Space.l)
                 .padding(.top, Space.xxl)
@@ -155,7 +157,7 @@ struct SignupView: View {
             .foregroundStyle(.secondary)
     }
 
-    private func field<Content: View>(@ViewBuilder content: () -> Content) -> some View {
+    private func field<Content: View>(isFocused: Bool, @ViewBuilder content: () -> Content) -> some View {
         content()
             .font(TypeScale.body.font)
             .padding(.horizontal, Space.m)
@@ -167,32 +169,59 @@ struct SignupView: View {
             }
             .overlay {
                 RoundedRectangle(cornerRadius: Theme.tileRadius, style: .continuous)
-                    .strokeBorder(Theme.fieldBorder(scheme), lineWidth: 1)
+                    .strokeBorder(
+                        isFocused ? Theme.ink(.indigo, scheme) : Theme.fieldBorder(scheme),
+                        lineWidth: isFocused ? 2 : 1
+                    )
             }
     }
 
     private func secureField(
         _ title: String,
         text: Binding<String>,
+        isVisible: Binding<Bool>,
         field: Field,
         submit: SubmitLabel,
         onSubmit: @escaping () -> Void
     ) -> some View {
-        SecureField(title, text: text)
-            .font(TypeScale.body.font)
+        let focused = focusedField == field
+        return HStack(spacing: Space.xs) {
+            Group {
+                if isVisible.wrappedValue {
+                    TextField(title, text: text)
+                } else {
+                    SecureField(title, text: text)
+                }
+            }
+            .textContentType(.newPassword)
             .submitLabel(submit)
             .focused($focusedField, equals: field)
             .onSubmit(onSubmit)
-            .padding(.horizontal, Space.m)
-            .padding(.vertical, Space.s)
-            .frame(minHeight: 44)
-            .background {
-                RoundedRectangle(cornerRadius: Theme.tileRadius, style: .continuous)
-                    .fill(Theme.fieldFill(scheme))
+
+            Button {
+                isVisible.wrappedValue.toggle()
+            } label: {
+                Image(systemName: isVisible.wrappedValue ? "eye.slash" : "eye")
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
             }
-            .overlay {
-                RoundedRectangle(cornerRadius: Theme.tileRadius, style: .continuous)
-                    .strokeBorder(Theme.fieldBorder(scheme), lineWidth: 1)
-            }
+            .buttonStyle(.plain)
+            .foregroundStyle(.secondary)
+            .accessibilityLabel(isVisible.wrappedValue ? "Hide password" : "Show password")
+        }
+        .font(TypeScale.body.font)
+        .padding(.leading, Space.m)
+        .frame(minHeight: 44)
+        .background {
+            RoundedRectangle(cornerRadius: Theme.tileRadius, style: .continuous)
+                .fill(Theme.fieldFill(scheme))
+        }
+        .overlay {
+            RoundedRectangle(cornerRadius: Theme.tileRadius, style: .continuous)
+                .strokeBorder(
+                    focused ? Theme.ink(.indigo, scheme) : Theme.fieldBorder(scheme),
+                    lineWidth: focused ? 2 : 1
+                )
+        }
     }
 }

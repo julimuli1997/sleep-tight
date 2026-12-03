@@ -35,10 +35,6 @@ struct AccountView: View {
                     serverCard
                     if showsLinkCard { linkAppleCard }
                     sessionCard
-                    Text("Recording, analysis and history stay on this iPhone. Night sync is not enabled yet.")
-                        .font(TypeScale.caption.font)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
                 }
                 .padding(.horizontal, Space.l)
                 .padding(.top, Space.l)
@@ -69,7 +65,7 @@ struct AccountView: View {
             }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("This deletes your account and synced data. Recordings on this iPhone stay.")
+            Text("This deletes your account. Recordings on this iPhone stay.")
         }
     }
 
@@ -88,6 +84,12 @@ struct AccountView: View {
                 Text("This account signs in with Apple only.")
                     .font(TypeScale.caption.font)
                     .foregroundStyle(.secondary)
+            }
+            if auth.user == nil, auth.isOffline {
+                Text("Recording, analysis and history stay on this iPhone. Night sync is not enabled yet.")
+                    .font(TypeScale.caption.font)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -119,7 +121,8 @@ struct AccountView: View {
                 handleApple(result)
             }
             .signInWithAppleButtonStyle(scheme == .dark ? .white : .black)
-            .frame(height: 50)
+            .frame(minHeight: 50)
+            .fixedSize(horizontal: false, vertical: true)
             .clipShape(RoundedRectangle(cornerRadius: Theme.innerRadius, style: .continuous))
             .disabled(auth.isWorking)
 
@@ -168,7 +171,7 @@ struct AccountView: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .frame(minHeight: 44)
-                .accessibilityHint("Deletes the account and synced data")
+                .accessibilityHint("Deletes your account")
             } else {
                 Button {
                     auth.leaveOffline()
@@ -185,6 +188,7 @@ struct AccountView: View {
                     .font(TypeScale.caption.font)
                     .foregroundStyle(Theme.ink(.coralText, scheme))
                     .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityLabel("Error: \(message)")
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)

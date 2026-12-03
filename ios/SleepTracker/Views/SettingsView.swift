@@ -149,7 +149,7 @@ struct SettingsView: View {
         }
     }
 
-    /// "Not configured" is worth saying out loud: without a key every analysis fails
+    /// "No key saved" is worth saying out loud: without a key every analysis fails
     /// with the same message, and the reason belongs one tap away from where it is set.
     private var providerSummary: String {
         let config = LocalSettings.config()

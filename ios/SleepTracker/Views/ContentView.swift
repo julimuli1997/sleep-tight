@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 struct ContentView: View {
     @EnvironmentObject var sessionManager: SleepSessionManager
@@ -8,15 +9,41 @@ struct ContentView: View {
     /// Owns cross-screen navigation ("show this event on the graph"). Created here so the
     /// History list and the graph it pushes share one instance.
     @StateObject private var insightsRouter = InsightsRouter()
+    /// The bootstrap spinner gets an escape after five seconds.
+    @State private var showBootstrapEscape = false
 
     var body: some View {
         Group {
             if auth.isBootstrapping {
                 ZStack {
                     AppBackground()
-                    ProgressView()
-                        .tint(Theme.indigo)
-                        .accessibilityLabel("Starting Sleep Tight")
+                    VStack(spacing: Space.l) {
+                        ProgressView()
+                            .tint(Theme.indigo)
+                            .accessibilityLabel("Starting Sleep Tight")
+                        if showBootstrapEscape {
+                            Text("Trying \(ServerConfig.baseURLString)")
+                                .font(TypeScale.caption.font)
+                                .foregroundStyle(.secondary)
+                                .multilineTextAlignment(.center)
+                                .fixedSize(horizontal: false, vertical: true)
+                            Button("Continue offline") {
+                                auth.skipBootstrap()
+                            }
+                            .buttonStyle(SoftButtonStyle())
+                            .accessibilityHint("Uses the app without contacting the server")
+                        }
+                    }
+                    .padding(Space.xl)
+                }
+                .task {
+                    try? await Task.sleep(for: .seconds(5))
+                    guard !Task.isCancelled, auth.isBootstrapping else { return }
+                    showBootstrapEscape = true
+                    UIAccessibility.post(
+                        notification: .announcement,
+                        argument: "Server is not answering. Continue offline is available."
+                    )
                 }
             } else if auth.isAuthenticated || auth.isOffline {
                 MainTabView(sleepRoute: sleepRoute)
