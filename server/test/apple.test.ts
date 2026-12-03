@@ -106,10 +106,34 @@ describe('Apple login', () => {
     expect(repo.users.size).toBe(0);
   });
 
-  it('links a verified Apple email to an existing email/password account', async () => {
+  it('refuses to auto-link a verified Apple email to an existing password account', async () => {
     const repo = new FakeAuthRepository();
     const existing = repo.seedUser(
       makeUser({ email: 'person@example.com', passwordHash: '$2b$12$placeholder' }),
+    );
+
+    await expect(
+      loginWithApple(
+        repo,
+        env,
+        fakeAppleVerifier({
+          sub: 'apple-sub-1',
+          email: 'person@example.com',
+          emailVerified: true,
+          isPrivateEmail: false,
+        }),
+        { identityToken: 'token', deviceId: null },
+      ),
+    ).rejects.toMatchObject({ status: 409, code: 'link_required' });
+
+    expect(repo.users.get(existing.id)?.appleId).toBeNull();
+    expect(repo.refreshTokens.size).toBe(0);
+  });
+
+  it('logs into an existing account that already has the same Apple sub', async () => {
+    const repo = new FakeAuthRepository();
+    const existing = repo.seedUser(
+      makeUser({ email: 'person@example.com', appleId: 'apple-sub-1' }),
     );
 
     const result = await loginWithApple(
@@ -125,9 +149,7 @@ describe('Apple login', () => {
     );
 
     expect(result.user.id).toBe(existing.id);
-    expect(result.user.appleLinked).toBe(true);
     expect(repo.users.size).toBe(1);
-    expect(repo.users.get(existing.id)?.appleId).toBe('apple-sub-1');
   });
 
   it('logs in an existing Apple account on later sign-ins', async () => {

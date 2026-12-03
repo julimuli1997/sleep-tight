@@ -70,7 +70,8 @@ export function createAppleVerifier(config: Env): AppleVerifier {
           algorithms: ['RS256'],
           issuer: config.APPLE_ISSUER,
           audience: config.APPLE_BUNDLE_ID,
-          clockTolerance: 60,
+          maxTokenAge: '10m',
+          clockTolerance: 30,
         });
         return validateAppleClaims(payload, {
           issuer: config.APPLE_ISSUER,

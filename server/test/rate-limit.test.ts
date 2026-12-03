@@ -7,6 +7,7 @@ describe('rate limit configuration (plan §9)', () => {
     expect(RATE_LIMITS.authLogin).toEqual({ limit: 10, windowMs: 15 * 60 * 1000 });
     expect(RATE_LIMITS.authForgotPassword).toEqual({ limit: 3, windowMs: 60 * 60 * 1000 });
     expect(RATE_LIMITS.authResetPassword).toEqual({ limit: 5, windowMs: 60 * 60 * 1000 });
+    expect(RATE_LIMITS.authRefresh).toEqual({ limit: 30, windowMs: 15 * 60 * 1000 });
     expect(RATE_LIMITS.authenticatedGeneral).toEqual({ limit: 100, windowMs: 60 * 1000 });
     expect(RATE_LIMITS.sessionUpload).toEqual({ limit: 30, windowMs: 60 * 1000 });
     expect(RATE_LIMITS.clipPresign).toEqual({ limit: 20, windowMs: 60 * 1000 });
@@ -48,5 +49,16 @@ describe('InMemoryRateLimitStore', () => {
     await store.consume('ip:1', 60_000, 1_000_000);
     await store.reset();
     await expect(store.consume('ip:1', 60_000, 1_000_000)).resolves.toMatchObject({ count: 1 });
+  });
+
+  it('evicts the oldest buckets under a unique-key flood', async () => {
+    const store = new InMemoryRateLimitStore(2);
+    const now = 1_000_000;
+    await store.consume('first', 60_000, now);
+    await store.consume('second', 60_000, now);
+    await store.consume('third', 60_000, now);
+
+    // "first" was evicted rather than growing the map past two buckets.
+    await expect(store.consume('first', 60_000, now)).resolves.toMatchObject({ count: 1 });
   });
 });

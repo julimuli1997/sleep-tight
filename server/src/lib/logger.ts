@@ -12,6 +12,8 @@ export const logger: Logger = pino({
     paths: [
       'req.headers.authorization',
       'req.headers.cookie',
+      'req.body.token',
+      'req.body.refreshToken',
       'password',
       '*.password',
       'passwordHash',
@@ -24,6 +26,8 @@ export const logger: Logger = pino({
       '*.refreshToken',
       'identityToken',
       '*.identityToken',
+      'resetUrl',
+      '*.resetUrl',
       'authorization',
       '*.authorization',
     ],

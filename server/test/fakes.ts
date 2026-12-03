@@ -141,6 +141,10 @@ export class FakeAuthRepository implements AuthRepository {
     }
   }
 
+  async deleteRefreshToken(id: string): Promise<void> {
+    this.refreshTokens.delete(id);
+  }
+
   async revokeAllRefreshTokensForUser(userId: string, at: Date): Promise<void> {
     this.revokeAllCalls.push({ userId, at });
     for (const [id, record] of this.refreshTokens) {
@@ -174,19 +178,40 @@ export class FakeAuthRepository implements AuthRepository {
     this.resetTokens.set(record.id, record);
   }
 
-  async findPasswordResetTokenByHash(tokenHash: string): Promise<PasswordResetTokenRecord | null> {
-    return [...this.resetTokens.values()].find((token) => token.tokenHash === tokenHash) ?? null;
+  async invalidatePasswordResetTokens(userId: string, now: Date): Promise<void> {
+    for (const [id, token] of this.resetTokens) {
+      if (
+        token.userId === userId &&
+        token.usedAt === null &&
+        token.expiresAt.getTime() > now.getTime()
+      ) {
+        this.resetTokens.set(id, { ...token, usedAt: now });
+      }
+    }
   }
 
-  async markPasswordResetTokenUsed(id: string, at: Date): Promise<void> {
-    const existing = this.resetTokens.get(id);
-    if (existing !== undefined) this.resetTokens.set(id, { ...existing, usedAt: at });
-  }
+  async resetPasswordWithToken(
+    tokenHash: string,
+    passwordHash: string,
+    now: Date,
+  ): Promise<boolean> {
+    // Single synchronous critical section, mirroring the SQL transaction's
+    // UPDATE ... WHERE used_at IS NULL guard: exactly one caller wins.
+    const token = [...this.resetTokens.values()].find(
+      (candidate) =>
+        candidate.tokenHash === tokenHash &&
+        candidate.usedAt === null &&
+        candidate.expiresAt.getTime() > now.getTime(),
+    );
+    if (token === undefined) return false;
 
-  async updatePasswordHash(userId: string, passwordHash: string): Promise<void> {
-    const existing = this.users.get(userId);
-    if (existing === undefined) throw new Error(`user ${userId} not found`);
-    this.users.set(userId, { ...existing, passwordHash, updatedAt: new Date() });
+    this.resetTokens.set(token.id, { ...token, usedAt: now });
+    const user = this.users.get(token.userId);
+    if (user !== undefined) {
+      this.users.set(token.userId, { ...user, passwordHash, updatedAt: now });
+    }
+    await this.revokeAllRefreshTokensForUser(token.userId, now);
+    return true;
   }
 
   private findByEmailSync(email: string): UserRecord | null {

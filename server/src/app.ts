@@ -9,10 +9,12 @@ import { env, getS3Config, type Env } from './config/env.js';
 import { logger as defaultLogger, type Logger } from './lib/logger.js';
 import {
   AppError,
+  HTTP_STATUS,
   NotFoundError,
   ValidationError,
   isAppError,
   isBodyParseError,
+  isPayloadTooLargeError,
 } from './lib/errors.js';
 import {
   createRateLimitStore,
@@ -76,13 +78,16 @@ function defaultS3Check(config: Env): HealthCheck | undefined {
   };
 }
 
-function corsOrigin(config: Env): true | string[] {
+function corsOrigin(config: Env): true | string[] | false {
   const origins = config.CORS_ORIGINS.split(',')
     .map((origin) => origin.trim())
     .filter((origin) => origin.length > 0);
-  // Native clients send no Origin header. Reflecting is safe here because the
-  // API uses bearer tokens, not cookies, and credentials are disabled.
-  return origins.length === 0 || origins.includes('*') ? true : origins;
+  // Native clients send no Origin header, so CORS does not affect them. An
+  // empty list means no cross-origin browser access in production; development
+  // stays permissive for local tools. `*` is an explicit opt-in everywhere.
+  if (origins.includes('*')) return true;
+  if (origins.length === 0) return config.NODE_ENV === 'production' ? false : true;
+  return origins;
 }
 
 function createErrorHandler(config: Env, log: Logger): ErrorRequestHandler {
@@ -95,6 +100,12 @@ function createErrorHandler(config: Env, log: Logger): ErrorRequestHandler {
     let appError: AppError;
     if (isAppError(error)) {
       appError = error;
+    } else if (isPayloadTooLargeError(error)) {
+      appError = new AppError(
+        HTTP_STATUS.PAYLOAD_TOO_LARGE,
+        'payload_too_large',
+        'Request body is too large',
+      );
     } else if (isBodyParseError(error)) {
       appError = new ValidationError('Malformed JSON body');
     } else {

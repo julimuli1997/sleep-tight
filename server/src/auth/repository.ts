@@ -68,6 +68,11 @@ export interface AuthRepository {
   createRefreshToken(input: NewRefreshTokenRecord): Promise<void>;
   findRefreshTokenByHash(tokenHash: string): Promise<RefreshTokenRecord | null>;
   revokeRefreshToken(id: string, at: Date): Promise<void>;
+  /**
+   * Logout deletes the row instead of marking it revoked: a later replay is an
+   * unknown token, not evidence of compromise, so other devices stay signed in.
+   */
+  deleteRefreshToken(id: string): Promise<void>;
   revokeAllRefreshTokensForUser(userId: string, at: Date): Promise<void>;
   /**
    * Atomically revoke `oldTokenId` (only if still active) and insert the next
@@ -77,7 +82,12 @@ export interface AuthRepository {
   rotateRefreshToken(oldTokenId: string, at: Date, next: NewRefreshTokenRecord): Promise<boolean>;
 
   createPasswordResetToken(input: NewPasswordResetTokenRecord): Promise<void>;
-  findPasswordResetTokenByHash(tokenHash: string): Promise<PasswordResetTokenRecord | null>;
-  markPasswordResetTokenUsed(id: string, at: Date): Promise<void>;
-  updatePasswordHash(userId: string, passwordHash: string): Promise<void>;
+  /** Marks every unused, unexpired reset token for the user as used. */
+  invalidatePasswordResetTokens(userId: string, now: Date): Promise<void>;
+  /**
+   * Consumes a reset token and changes the password in one transaction:
+   * token marked used (only when unused and unexpired), password hash updated,
+   * all active refresh tokens revoked. False means the token was unusable.
+   */
+  resetPasswordWithToken(tokenHash: string, passwordHash: string, now: Date): Promise<boolean>;
 }

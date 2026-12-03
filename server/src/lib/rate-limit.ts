@@ -47,6 +47,14 @@ export class InMemoryRateLimitStore implements RateLimitStore {
     for (const [key, bucket] of this.buckets) {
       if (bucket.resetAt <= now) this.buckets.delete(key);
     }
+    // Expired entries may not cover a unique-key flood: evict in insertion order
+    // until bounded again. Map iteration preserves insertion, so this drops the
+    // oldest buckets first.
+    while (this.buckets.size > this.maxBuckets) {
+      const oldest = this.buckets.keys().next();
+      if (oldest.done === true) break;
+      this.buckets.delete(oldest.value);
+    }
   }
 }
 
@@ -65,6 +73,7 @@ export const RATE_LIMITS = {
   authLogin: { limit: 10, windowMs: 15 * 60 * 1000 },
   authForgotPassword: { limit: 3, windowMs: 60 * 60 * 1000 },
   authResetPassword: { limit: 5, windowMs: 60 * 60 * 1000 },
+  authRefresh: { limit: 30, windowMs: 15 * 60 * 1000 },
   authenticatedGeneral: { limit: 100, windowMs: 60 * 1000 },
   sessionUpload: { limit: 30, windowMs: 60 * 1000 },
   clipPresign: { limit: 20, windowMs: 60 * 1000 },

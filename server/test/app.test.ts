@@ -91,6 +91,19 @@ describe('404 and validation', () => {
     expect(response.body.error.code).toBe('validation_error');
   });
 
+  it('maps an oversized body to a clean 413', async () => {
+    const response = await request(buildApp())
+      .post('/api/v1/auth/email/register')
+      .send({
+        email: 'a@example.com',
+        password: 'Str0ngPass',
+        padding: 'x'.repeat(1_100_000),
+      });
+    expect(response.status).toBe(413);
+    expect(response.body.error.code).toBe('payload_too_large');
+    expect(response.body.error.message).toBe('Request body is too large');
+  });
+
   it('rejects a weak password with the policy message', async () => {
     const response = await request(buildApp())
       .post('/api/v1/auth/email/register')
@@ -203,6 +216,52 @@ describe('email auth flows', () => {
       .send({ email: 'reset@example.com', password: 'NewPass1' });
     expect(login.status).toBe(200);
   });
+
+  it('invalidates an older reset token when a new one is requested', async () => {
+    const repo = new FakeAuthRepository();
+    const mailer = new FakeMailer();
+    repo.seedUser(
+      makeUser({ email: 'two@example.com', passwordHash: await hashPassword('OldPass1') }),
+    );
+    const app = buildApp({ authRepository: repo, mailer });
+
+    await request(app).post('/api/v1/auth/forgot-password').send({ email: 'two@example.com' });
+    await request(app).post('/api/v1/auth/forgot-password').send({ email: 'two@example.com' });
+    expect(mailer.sent).toHaveLength(2);
+
+    const first = new URL(mailer.sent[0]?.resetUrl as string).searchParams.get('token');
+    const second = new URL(mailer.sent[1]?.resetUrl as string).searchParams.get('token');
+
+    const oldToken = await request(app)
+      .post('/api/v1/auth/reset-password')
+      .send({ token: first, password: 'FirstPass1' });
+    expect(oldToken.status).toBe(400);
+    expect(oldToken.body.error.code).toBe('invalid_reset_token');
+
+    const newToken = await request(app)
+      .post('/api/v1/auth/reset-password')
+      .send({ token: second, password: 'SecondPass1' });
+    expect(newToken.status).toBe(200);
+  });
+
+  it('lets exactly one concurrent reset consume a token', async () => {
+    const repo = new FakeAuthRepository();
+    const mailer = new FakeMailer();
+    repo.seedUser(
+      makeUser({ email: 'race@example.com', passwordHash: await hashPassword('OldPass1') }),
+    );
+    const app = buildApp({ authRepository: repo, mailer });
+
+    await request(app).post('/api/v1/auth/forgot-password').send({ email: 'race@example.com' });
+    const token = new URL(mailer.sent[0]?.resetUrl as string).searchParams.get('token');
+
+    const responses = await Promise.all([
+      request(app).post('/api/v1/auth/reset-password').send({ token, password: 'RacePass1' }),
+      request(app).post('/api/v1/auth/reset-password').send({ token, password: 'RacePass2' }),
+    ]);
+
+    expect(responses.map((response) => response.status).sort()).toEqual([200, 400]);
+  });
 });
 
 describe('protected routes', () => {
@@ -269,7 +328,7 @@ describe('protected routes', () => {
       .post('/api/v1/auth/refresh')
       .send({ refreshToken });
     expect(refresh.status).toBe(401);
-    expect(refresh.body.error.code).toBe('refresh_token_reused');
+    expect(refresh.body.error.code).toBe('invalid_refresh_token');
   });
 });
 
@@ -293,5 +352,57 @@ describe('rate limiting', () => {
     expect(limited.body.error.code).toBe('rate_limited');
     expect(limited.headers['retry-after']).toBeDefined();
     expect(limited.headers['x-ratelimit-remaining']).toBe('0');
+  });
+
+  it('limits refresh attempts to 30 per 15 minutes per IP', async () => {
+    const app = buildApp();
+
+    for (let attempt = 0; attempt < 30; attempt += 1) {
+      const response = await request(app)
+        .post('/api/v1/auth/refresh')
+        .send({ refreshToken: 'unknown-token-value-1234' });
+      expect(response.status).toBe(401);
+      expect(response.headers['x-ratelimit-limit']).toBe('30');
+    }
+
+    const limited = await request(app)
+      .post('/api/v1/auth/refresh')
+      .send({ refreshToken: 'unknown-token-value-1234' });
+    expect(limited.status).toBe(429);
+    expect(limited.body.error.code).toBe('rate_limited');
+  });
+});
+
+describe('CORS', () => {
+  it('blocks cross-origin browser access in production when no origins are configured', async () => {
+    const productionEnv = testEnv({
+      NODE_ENV: 'production',
+      JWT_SECRET: '0123456789abcdef0123456789abcdef',
+    });
+    const response = await request(buildApp({ env: productionEnv }))
+      .get('/health')
+      .set('Origin', 'https://evil.example.com');
+    expect(response.status).toBe(200);
+    expect(response.headers['access-control-allow-origin']).toBeUndefined();
+  });
+
+  it('keeps development permissive when no origins are configured', async () => {
+    const response = await request(buildApp({ env: testEnv() }))
+      .get('/health')
+      .set('Origin', 'http://localhost:5173');
+    expect(response.headers['access-control-allow-origin']).toBe('http://localhost:5173');
+  });
+
+  it('allows explicit origins unchanged', async () => {
+    const configured = testEnv({ CORS_ORIGINS: 'https://app.example.com' });
+    const allowed = await request(buildApp({ env: configured }))
+      .get('/health')
+      .set('Origin', 'https://app.example.com');
+    expect(allowed.headers['access-control-allow-origin']).toBe('https://app.example.com');
+
+    const denied = await request(buildApp({ env: configured }))
+      .get('/health')
+      .set('Origin', 'https://evil.example.com');
+    expect(denied.headers['access-control-allow-origin']).toBeUndefined();
   });
 });

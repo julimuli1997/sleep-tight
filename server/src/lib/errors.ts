@@ -9,6 +9,7 @@ export const HTTP_STATUS = {
   NOT_FOUND: 404,
   CONFLICT: 409,
   UNPROCESSABLE_ENTITY: 422,
+  PAYLOAD_TOO_LARGE: 413,
   TOO_MANY_REQUESTS: 429,
   INTERNAL_SERVER_ERROR: 500,
   SERVICE_UNAVAILABLE: 503,
@@ -110,5 +111,15 @@ export function isBodyParseError(error: unknown): boolean {
     error !== null &&
     'status' in error &&
     (error as { status?: unknown }).status === 400
+  );
+}
+
+/** Body-parser's entity.too.large (413) is not a SyntaxError. */
+export function isPayloadTooLargeError(error: unknown): boolean {
+  return (
+    typeof error === 'object' &&
+    error !== null &&
+    'type' in error &&
+    (error as { type?: unknown }).type === 'entity.too.large'
   );
 }

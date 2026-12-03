@@ -80,6 +80,7 @@ export function createAuthRouter(deps: AuthRouterDeps): Router {
   const loginLimiter = createLimiterFor('authLogin', deps.store);
   const forgotLimiter = createLimiterFor('authForgotPassword', deps.store);
   const resetLimiter = createLimiterFor('authResetPassword', deps.store);
+  const refreshLimiter = createLimiterFor('authRefresh', deps.store);
   const authenticatedLimiter = createLimiterFor('authenticatedGeneral', deps.store);
 
   router.post('/apple', loginLimiter, async (req, res) => {
@@ -111,7 +112,7 @@ export function createAuthRouter(deps: AuthRouterDeps): Router {
     res.status(200).json(result);
   });
 
-  router.post('/refresh', async (req, res) => {
+  router.post('/refresh', refreshLimiter, async (req, res) => {
     const body = parseBody(refreshSchema, req.body);
     const result = await refreshSession(deps.repo, deps.env, {
       refreshToken: body.refreshToken,

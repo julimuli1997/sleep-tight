@@ -23,7 +23,14 @@ export function getPool(): pg.Pool {
       idleTimeoutMillis: 30_000,
       connectionTimeoutMillis: 5_000,
       allowExitOnIdle: env.NODE_ENV === 'test',
-      ...(env.DATABASE_SSL ? { ssl: { rejectUnauthorized: false } } : {}),
+      ...(env.DATABASE_SSL
+        ? {
+            ssl: {
+              rejectUnauthorized: true,
+              ...(env.DATABASE_SSL_CA !== undefined ? { ca: env.DATABASE_SSL_CA } : {}),
+            },
+          }
+        : {}),
     });
     pool.on('error', (error) => {
       logger.error({ err: error }, 'unexpected postgres pool error');

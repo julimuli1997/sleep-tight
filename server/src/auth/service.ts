@@ -154,14 +154,21 @@ export async function loginWithApple(
 
   let user: UserRecord;
   if (existingByEmail !== null) {
-    if (existingByEmail.appleId !== null && existingByEmail.appleId !== claims.sub) {
+    if (!existingByEmail.isActive) throw accountDisabled();
+    // Never attach an Apple identity to an email/password account on the
+    // strength of an email address alone: anyone who controls an Apple ID with
+    // the same email could otherwise take over the account. The user must sign
+    // in with their password first, then call PUT /auth/link-apple.
+    if (existingByEmail.appleId === null) {
+      throw new ConflictError(
+        'An account with this email already exists. Sign in with email and password, then link Apple from settings.',
+        'link_required',
+      );
+    }
+    if (existingByEmail.appleId !== claims.sub) {
       throw new ConflictError('This Apple ID is linked to another account', 'apple_already_linked');
     }
-    if (!existingByEmail.isActive) throw accountDisabled();
-    user = await repo.updateUser(existingByEmail.id, {
-      appleId: claims.sub,
-      lastLoginAt: now,
-    });
+    user = await repo.updateUser(existingByEmail.id, { lastLoginAt: now });
   } else {
     try {
       user = await repo.createUser({
@@ -243,13 +250,14 @@ export async function logout(
   repo: AuthRepository,
   userId: string,
   refreshToken: string,
-  now: Date = new Date(),
 ): Promise<void> {
   const record = await repo.findRefreshTokenByHash(hashOpaqueToken(refreshToken));
   // A token that belongs to someone else is left untouched, and the response is
-  // the same either way: logout never confirms whether a token exists.
+  // the same either way: logout never confirms whether a token exists. Deleting
+  // the row means a later replay looks like an unknown token and does not
+  // trigger family-wide revocation on the other devices.
   if (record !== null && record.userId === userId) {
-    await repo.revokeRefreshToken(record.id, now);
+    await repo.deleteRefreshToken(record.id);
   }
 }
 
@@ -266,6 +274,8 @@ export async function requestPasswordReset(
 
   const reset = generatePasswordResetToken();
   const expiresAt = passwordResetTokenExpiry(env, now);
+  // Only the newest link may work: a second request invalidates the first.
+  await repo.invalidatePasswordResetTokens(user.id, now);
   await repo.createPasswordResetToken({
     userId: user.id,
     tokenHash: reset.hash,
@@ -287,23 +297,19 @@ export async function resetPassword(
   input: { token: string; password: string },
   now: Date = new Date(),
 ): Promise<void> {
-  const record = await repo.findPasswordResetTokenByHash(hashOpaqueToken(input.token));
-  if (
-    record === null ||
-    record.usedAt !== null ||
-    record.expiresAt.getTime() <= now.getTime()
-  ) {
+  const passwordHash = await hashPassword(input.password);
+  const reset = await repo.resetPasswordWithToken(
+    hashOpaqueToken(input.token),
+    passwordHash,
+    now,
+  );
+  if (!reset) {
     throw new AppError(
       HTTP_STATUS.BAD_REQUEST,
       'invalid_reset_token',
       'Invalid or expired password reset token',
     );
   }
-
-  const passwordHash = await hashPassword(input.password);
-  await repo.updatePasswordHash(record.userId, passwordHash);
-  await repo.markPasswordResetTokenUsed(record.id, now);
-  await repo.revokeAllRefreshTokensForUser(record.userId, now);
 }
 
 export async function linkAppleAccount(

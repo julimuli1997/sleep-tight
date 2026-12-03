@@ -5,6 +5,21 @@ const booleanString = z
   .transform((value) => value === 'true' || value === '1');
 
 /**
+ * Compose and `.env` files commonly carry `KEY=` for unset optional values.
+ * Treat a blank string as absent so one copied template does not fail the
+ * all-or-nothing AWS/SMTP validation.
+ */
+const optionalString = z.preprocess(
+  (value) => (typeof value === 'string' && value.trim() === '' ? undefined : value),
+  z.string().min(1).optional(),
+);
+
+const optionalUrl = z.preprocess(
+  (value) => (typeof value === 'string' && value.trim() === '' ? undefined : value),
+  z.string().url().optional(),
+);
+
+/**
  * Every environment variable the service reads. Optional AWS/SMTP groups are
  * validated as a group below: either all credentials for a feature are present,
  * or the feature stays disabled. That keeps `docker compose up` working without
@@ -19,6 +34,8 @@ export const envSchema = z
     DATABASE_URL: z.string().min(1, 'DATABASE_URL is required'),
     DATABASE_POOL_MAX: z.coerce.number().int().positive().max(100).default(10),
     DATABASE_SSL: booleanString.default(false),
+    /** PEM-encoded CA used when DATABASE_SSL is true. Verified TLS only. */
+    DATABASE_SSL_CA: optionalString,
 
     JWT_SECRET: z.string().min(32, 'JWT_SECRET must be at least 32 characters'),
     JWT_ISSUER: z.string().min(1).default('sleep-tight'),
@@ -31,21 +48,21 @@ export const envSchema = z
     APPLE_ISSUER: z.string().url().default('https://appleid.apple.com'),
     APPLE_JWKS_URL: z.string().url().default('https://appleid.apple.com/auth/keys'),
 
-    AWS_REGION: z.string().min(1).optional(),
-    AWS_ACCESS_KEY_ID: z.string().min(1).optional(),
-    AWS_SECRET_ACCESS_KEY: z.string().min(1).optional(),
-    AWS_BUCKET_NAME: z.string().min(1).optional(),
-    AWS_ENDPOINT_URL_S3: z.string().url().optional(),
+    AWS_REGION: optionalString,
+    AWS_ACCESS_KEY_ID: optionalString,
+    AWS_SECRET_ACCESS_KEY: optionalString,
+    AWS_BUCKET_NAME: optionalString,
+    AWS_ENDPOINT_URL_S3: optionalUrl,
     AWS_S3_FORCE_PATH_STYLE: booleanString.default(false),
 
-    SMTP_HOST: z.string().min(1).optional(),
+    SMTP_HOST: optionalString,
     SMTP_PORT: z.coerce.number().int().positive().max(65_535).default(587),
-    SMTP_USER: z.string().min(1).optional(),
-    SMTP_PASS: z.string().min(1).optional(),
+    SMTP_USER: optionalString,
+    SMTP_PASS: optionalString,
     SMTP_FROM: z.string().min(1).default('Sleep Tight <no-reply@sleep-tight.app>'),
     SMTP_SECURE: booleanString.default(false),
 
-    SENTRY_DSN: z.string().url().optional(),
+    SENTRY_DSN: optionalUrl,
     APP_BASE_URL: z.string().url().default('http://localhost:3000'),
     CORS_ORIGINS: z.string().default(''),
     TRUST_PROXY: booleanString.default(false),
@@ -73,6 +90,19 @@ export const envSchema = z
     }
     if ((value.SMTP_USER !== undefined || value.SMTP_PASS !== undefined) && value.SMTP_HOST === undefined) {
       ctx.addIssue({ code: 'custom', path: ['SMTP_HOST'], message: 'SMTP_HOST is required when SMTP credentials are set' });
+    }
+
+    // Placeholder secrets from templates must never reach a real environment.
+    if (value.NODE_ENV !== 'test') {
+      const secret = value.JWT_SECRET.toLowerCase();
+      const placeholders = ['dev-only', 'change-me', 'replace-me', 'secret'];
+      if (placeholders.some((placeholder) => secret.includes(placeholder))) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['JWT_SECRET'],
+          message: 'JWT_SECRET must not be a placeholder value',
+        });
+      }
     }
   });
 

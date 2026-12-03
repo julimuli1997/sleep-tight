@@ -58,6 +58,29 @@ describe('parseEnv', () => {
     expect(env.DATABASE_SSL).toBe(true);
     expect(env.TRUST_PROXY).toBe(true);
   });
+
+  it('reads an optional database CA for verified TLS', () => {
+    const env = parseEnv({ ...minimal, DATABASE_SSL: 'true', DATABASE_SSL_CA: '-----BEGIN CERTIFICATE-----' });
+    expect(env.DATABASE_SSL_CA).toBe('-----BEGIN CERTIFICATE-----');
+  });
+
+  it.each(['dev-only', 'change-me', 'replace-me', 'secret'])(
+    'rejects the placeholder JWT secret fragment %s outside tests',
+    (placeholder) => {
+      expect(() =>
+        parseEnv({ ...minimal, JWT_SECRET: `${placeholder}-${'a'.repeat(32)}` }),
+      ).toThrow(/JWT_SECRET must not be a placeholder value/);
+    },
+  );
+
+  it('allows a test environment secret that contains "secret"', () => {
+    const env = parseEnv({
+      ...minimal,
+      NODE_ENV: 'test',
+      JWT_SECRET: 'test-secret-0123456789abcdef0123456789abcdef',
+    });
+    expect(env.NODE_ENV).toBe('test');
+  });
 });
 
 describe('feature config helpers', () => {

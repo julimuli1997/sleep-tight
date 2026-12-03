@@ -1,10 +1,9 @@
-import { and, eq, isNull } from 'drizzle-orm';
+import { and, eq, gt, isNull } from 'drizzle-orm';
 import { getDb } from '../db/client.js';
 import {
   passwordResetTokens,
   refreshTokens,
   users,
-  type PasswordResetToken,
   type RefreshToken,
   type User,
 } from '../db/schema.js';
@@ -13,7 +12,6 @@ import type {
   NewPasswordResetTokenRecord,
   NewRefreshTokenRecord,
   NewUserRecord,
-  PasswordResetTokenRecord,
   RefreshTokenRecord,
   UserPatch,
   UserRecord,
@@ -40,17 +38,6 @@ function asRefreshToken(row: RefreshToken): RefreshTokenRecord {
     deviceId: row.deviceId,
     expiresAt: row.expiresAt,
     revokedAt: row.revokedAt,
-    createdAt: row.createdAt,
-  };
-}
-
-function asPasswordResetToken(row: PasswordResetToken): PasswordResetTokenRecord {
-  return {
-    id: row.id,
-    userId: row.userId,
-    tokenHash: row.tokenHash,
-    expiresAt: row.expiresAt,
-    usedAt: row.usedAt,
     createdAt: row.createdAt,
   };
 }
@@ -107,6 +94,10 @@ export class DrizzleAuthRepository implements AuthRepository {
       .where(and(eq(refreshTokens.id, id), isNull(refreshTokens.revokedAt)));
   }
 
+  async deleteRefreshToken(id: string): Promise<void> {
+    await getDb().delete(refreshTokens).where(eq(refreshTokens.id, id));
+  }
+
   async revokeAllRefreshTokensForUser(userId: string, at: Date): Promise<void> {
     await getDb()
       .update(refreshTokens)
@@ -135,24 +126,52 @@ export class DrizzleAuthRepository implements AuthRepository {
     await getDb().insert(passwordResetTokens).values(input);
   }
 
-  async findPasswordResetTokenByHash(tokenHash: string): Promise<PasswordResetTokenRecord | null> {
-    const [row] = await getDb()
-      .select()
-      .from(passwordResetTokens)
-      .where(eq(passwordResetTokens.tokenHash, tokenHash))
-      .limit(1);
-    return row === undefined ? null : asPasswordResetToken(row);
-  }
-
-  async markPasswordResetTokenUsed(id: string, at: Date): Promise<void> {
-    await getDb().update(passwordResetTokens).set({ usedAt: at }).where(eq(passwordResetTokens.id, id));
-  }
-
-  async updatePasswordHash(userId: string, passwordHash: string): Promise<void> {
+  async invalidatePasswordResetTokens(userId: string, now: Date): Promise<void> {
     await getDb()
-      .update(users)
-      .set({ passwordHash, updatedAt: new Date() })
-      .where(eq(users.id, userId));
+      .update(passwordResetTokens)
+      .set({ usedAt: now })
+      .where(
+        and(
+          eq(passwordResetTokens.userId, userId),
+          isNull(passwordResetTokens.usedAt),
+          gt(passwordResetTokens.expiresAt, now),
+        ),
+      );
+  }
+
+  async resetPasswordWithToken(
+    tokenHash: string,
+    passwordHash: string,
+    now: Date,
+  ): Promise<boolean> {
+    return getDb().transaction(async (tx) => {
+      const consumed = await tx
+        .update(passwordResetTokens)
+        .set({ usedAt: now })
+        .where(
+          and(
+            eq(passwordResetTokens.tokenHash, tokenHash),
+            isNull(passwordResetTokens.usedAt),
+            gt(passwordResetTokens.expiresAt, now),
+          ),
+        )
+        .returning({ userId: passwordResetTokens.userId });
+
+      const row = consumed[0];
+      if (row === undefined) return false;
+
+      await tx
+        .update(users)
+        .set({ passwordHash, updatedAt: now })
+        .where(eq(users.id, row.userId));
+
+      await tx
+        .update(refreshTokens)
+        .set({ revokedAt: now })
+        .where(and(eq(refreshTokens.userId, row.userId), isNull(refreshTokens.revokedAt)));
+
+      return true;
+    });
   }
 }
 

@@ -109,22 +109,38 @@ describe('refresh rotation', () => {
 });
 
 describe('logout', () => {
-  it('revokes the presented token for its owner', async () => {
+  it('deletes the presented token for its owner', async () => {
     const repo = new FakeAuthRepository();
     const user = repo.seedUser(makeUser());
     const session = seedSession(repo, user.id, new Date(now.getTime() + 86_400_000));
 
-    await logout(repo, user.id, session.token, now);
-    expect(repo.refreshTokens.get(session.record.id)?.revokedAt).toEqual(now);
+    await logout(repo, user.id, session.token);
+    expect(repo.refreshTokens.has(session.record.id)).toBe(false);
+    expect(await repo.findRefreshTokenByHash(session.record.tokenHash)).toBeNull();
   });
 
-  it('does not revoke another user’s token', async () => {
+  it('leaves the other devices signed in', async () => {
+    const repo = new FakeAuthRepository();
+    const user = repo.seedUser(makeUser());
+    const phone = seedSession(repo, user.id, new Date(now.getTime() + 86_400_000));
+    const tablet = seedSession(repo, user.id, new Date(now.getTime() + 86_400_000));
+
+    await logout(repo, user.id, phone.token);
+
+    expect(repo.refreshTokens.has(phone.record.id)).toBe(false);
+    expect(repo.activeRefreshTokensFor(user.id)).toHaveLength(1);
+    expect(repo.refreshTokens.get(tablet.record.id)?.revokedAt).toBeNull();
+    expect(repo.revokeAllCalls).toHaveLength(0);
+  });
+
+  it('does not delete another user’s token', async () => {
     const repo = new FakeAuthRepository();
     const owner = repo.seedUser(makeUser({ email: 'owner@example.com' }));
     const attacker = repo.seedUser(makeUser({ email: 'attacker@example.com' }));
     const session = seedSession(repo, owner.id, new Date(now.getTime() + 86_400_000));
 
-    await logout(repo, attacker.id, session.token, now);
+    await logout(repo, attacker.id, session.token);
+    expect(repo.refreshTokens.has(session.record.id)).toBe(true);
     expect(repo.refreshTokens.get(session.record.id)?.revokedAt).toBeNull();
   });
 });
