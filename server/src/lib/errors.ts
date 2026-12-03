@@ -103,6 +103,13 @@ export function isUniqueViolation(error: unknown): boolean {
   );
 }
 
+/** Name of the violated unique constraint, when the driver provides it. */
+export function uniqueViolationConstraint(error: unknown): string | null {
+  if (typeof error !== 'object' || error === null || !('constraint' in error)) return null;
+  const constraint = (error as { constraint?: unknown }).constraint;
+  return typeof constraint === 'string' ? constraint : null;
+}
+
 /** Body-parser rejects malformed JSON with a SyntaxError carrying `status`. */
 export function isBodyParseError(error: unknown): boolean {
   return (

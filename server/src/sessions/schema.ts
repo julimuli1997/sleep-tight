@@ -35,7 +35,7 @@ const sessionBaseSchema = z.strictObject({
   endedAt: isoDatetime,
   status: z.string().min(1).max(50).optional(),
   title: z.string().max(200).optional(),
-  localHash: z.string().max(128).optional(),
+  localHash: z.string().min(1).max(128).optional(),
   motionSamples: z.array(motionSampleSchema).max(50_000).optional(),
   events: z.array(sessionEventSchema).max(10_000),
 });
@@ -91,6 +91,14 @@ function validateSessionPayload(
         code: 'custom',
         path: ['events', index, 'occurredAt'],
         message: 'occurredAt must be inside the session time range',
+      });
+    }
+
+    if (occurredAt + event.durationSeconds * 1000 > end) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['events', index, 'durationSeconds'],
+        message: 'Event must end at or before endedAt',
       });
     }
   });

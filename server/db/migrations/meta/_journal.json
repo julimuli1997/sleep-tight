@@ -8,6 +8,13 @@
       "when": 1796288543779,
       "tag": "0000_striped_selene",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1796291009181,
+      "tag": "0001_chemical_wallow",
+      "breakpoints": true
     }
   ]
 }

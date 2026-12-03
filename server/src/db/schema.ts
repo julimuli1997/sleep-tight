@@ -1,5 +1,6 @@
 import {
   boolean,
+  doublePrecision,
   index,
   integer,
   jsonb,
@@ -104,8 +105,8 @@ export const sessionEvents = pgTable(
       .references(() => sessions.id, { onDelete: 'cascade' }),
     eventIndex: integer('event_index').notNull(),
     /** Seconds from session start. The client sends absolute dates; see server/README.md. */
-    startOffset: real('start_offset').notNull(),
-    endOffset: real('end_offset').notNull(),
+    startOffset: doublePrecision('start_offset').notNull(),
+    endOffset: doublePrecision('end_offset').notNull(),
     eventType: text('event_type').notNull(),
     transcript: text('transcript'),
     /** On-device `AudioFeatures`, stored verbatim. */

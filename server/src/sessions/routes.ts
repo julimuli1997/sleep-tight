@@ -2,7 +2,7 @@ import { Router } from 'express';
 import type { Env } from '../config/env.js';
 import type { AuthUser } from '../auth/types.js';
 import { createAuthMiddleware } from '../auth/middleware.js';
-import { AppError, HTTP_STATUS, NotFoundError, UnauthorizedError, isUniqueViolation } from '../lib/errors.js';
+import { AppError, HTTP_STATUS, NotFoundError, UnauthorizedError, isUniqueViolation, uniqueViolationConstraint } from '../lib/errors.js';
 import { createLimiterFor, userOrIpKey, type RateLimitStore } from '../lib/rate-limit.js';
 import { parseBody } from '../lib/validation.js';
 import {
@@ -44,7 +44,15 @@ function conflict(existing: SessionFullRecord, message: string): AppError {
   });
 }
 
-function parseSessionId(raw: string | undefined): string {
+function eventIdConflict(): AppError {
+  return new AppError(
+    HTTP_STATUS.CONFLICT,
+    'event_id_conflict',
+    'An event id is already used by another session',
+  );
+}
+
+function parseSessionId(raw: unknown): string {
   const parsed = sessionIdSchema.safeParse(raw);
   if (!parsed.success) throw sessionNotFound();
   return parsed.data;
@@ -56,9 +64,9 @@ export function createSessionsRouter(deps: SessionsRouterDeps): Router {
   const generalLimiter = createLimiterFor('authenticatedGeneral', deps.store, userOrIpKey);
   const uploadLimiter = createLimiterFor('sessionUpload', deps.store, userOrIpKey);
 
-  router.use(requireAuth, generalLimiter);
+  router.use(requireAuth);
 
-  router.get('/', async (req, res) => {
+  router.get('/', generalLimiter, async (req, res) => {
     const user = currentUser(req.user);
     const query = parseBody(listSessionsQuerySchema, req.query);
     const result = await deps.repo.listSessions(user.id, {
@@ -77,6 +85,7 @@ export function createSessionsRouter(deps: SessionsRouterDeps): Router {
   router.post('/', uploadLimiter, async (req, res) => {
     const user = currentUser(req.user);
     const body = parseBody(createSessionBodySchema, req.body);
+    const write = toWriteInput(body, user.id);
 
     const existing = await deps.repo.findSessionById(body.id);
     if (existing !== null && existing.userId !== user.id) throw sessionNotFound();
@@ -86,19 +95,22 @@ export function createSessionsRouter(deps: SessionsRouterDeps): Router {
         body.localHash !== undefined &&
         existing.localHash !== null &&
         body.localHash === existing.localHash;
-      if (sameLocalHash) {
+      const sameContent = write.serverHash === existing.serverHash;
+      if (sameLocalHash && sameContent) {
         res.status(200).json({ session: toApiFull(existing) });
         return;
       }
       throw conflict(existing, 'A session with this id already exists with different content');
     }
 
-    const write = toWriteInput(body, user.id);
     try {
       const created = await deps.repo.createSession(write);
       res.status(201).json({ session: toApiFull(created) });
     } catch (error) {
       if (!isUniqueViolation(error)) throw error;
+      if (uniqueViolationConstraint(error)?.includes('session_events') === true) {
+        throw eventIdConflict();
+      }
       const raced = await deps.repo.findSessionById(body.id);
       if (raced !== null && raced.userId === user.id) {
         throw conflict(raced, 'A session with this id already exists with different content');
@@ -107,7 +119,7 @@ export function createSessionsRouter(deps: SessionsRouterDeps): Router {
     }
   });
 
-  router.get('/:id', async (req, res) => {
+  router.get('/:id', generalLimiter, async (req, res) => {
     const user = currentUser(req.user);
     const id = parseSessionId(req.params.id);
     const session = await deps.repo.getSession(id, user.id);
@@ -115,7 +127,7 @@ export function createSessionsRouter(deps: SessionsRouterDeps): Router {
     res.status(200).json({ session: toApiFull(session) });
   });
 
-  router.put('/:id', async (req, res) => {
+  router.put('/:id', generalLimiter, async (req, res) => {
     const user = currentUser(req.user);
     const id = parseSessionId(req.params.id);
     const body = parseBody(updateSessionBodySchema, req.body);
@@ -133,10 +145,16 @@ export function createSessionsRouter(deps: SessionsRouterDeps): Router {
     }
 
     const write = toWriteInput(body, user.id, existing.status);
-    const updated = await deps.repo.updateSession({
-      ...write,
-      baseUpdatedAt: existing.updatedAt,
-    });
+    let updated: SessionFullRecord | null;
+    try {
+      updated = await deps.repo.updateSession({
+        ...write,
+        baseUpdatedAt: existing.updatedAt,
+      });
+    } catch (error) {
+      if (isUniqueViolation(error)) throw eventIdConflict();
+      throw error;
+    }
 
     if (updated === null) {
       const current = await deps.repo.findSessionById(id);
@@ -147,7 +165,7 @@ export function createSessionsRouter(deps: SessionsRouterDeps): Router {
     res.status(200).json({ session: toApiFull(updated) });
   });
 
-  router.delete('/:id', async (req, res) => {
+  router.delete('/:id', generalLimiter, async (req, res) => {
     const user = currentUser(req.user);
     const id = parseSessionId(req.params.id);
     const deleted = await deps.repo.deleteSession(id, user.id);
@@ -164,7 +182,9 @@ export function createSyncRouter(deps: SessionsRouterDeps): Router {
   const requireAuth = createAuthMiddleware(deps.env);
   const generalLimiter = createLimiterFor('authenticatedGeneral', deps.store, userOrIpKey);
 
-  router.get('/status', requireAuth, generalLimiter, async (req, res) => {
+  router.use(requireAuth);
+
+  router.get('/status', generalLimiter, async (req, res) => {
     const user = currentUser(req.user);
     const status = await deps.repo.getSyncStatus(user.id);
     res.status(200).json({

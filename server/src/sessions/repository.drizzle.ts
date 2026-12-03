@@ -51,9 +51,17 @@ function fullRecord(row: SessionRow, events: SessionEventRecord[]): SessionFullR
   };
 }
 
-function summaryRecord(
-  row: SessionRow & { eventCount: number | string },
-): SessionSummaryRecord {
+function summaryRecord(row: {
+  id: string;
+  startTime: Date;
+  endTime: Date;
+  title: string | null;
+  status: string;
+  localHash: string | null;
+  serverHash: string | null;
+  updatedAt: Date;
+  eventCount: number | string;
+}): SessionSummaryRecord {
   return {
     id: row.id,
     startTime: row.startTime,
@@ -97,7 +105,6 @@ export class DrizzleSessionRepository implements SessionRepository {
         endTime: sessions.endTime,
         title: sessions.title,
         status: sessions.status,
-        motionSamples: sessions.motionSamples,
         localHash: sessions.localHash,
         serverHash: sessions.serverHash,
         createdAt: sessions.createdAt,
@@ -114,7 +121,6 @@ export class DrizzleSessionRepository implements SessionRepository {
         sessions.endTime,
         sessions.title,
         sessions.status,
-        sessions.motionSamples,
         sessions.localHash,
         sessions.serverHash,
         sessions.createdAt,
@@ -145,6 +151,7 @@ export class DrizzleSessionRepository implements SessionRepository {
 
   async createSession(input: SessionWriteInput): Promise<SessionFullRecord> {
     const db = getDb();
+    const now = new Date();
     await db.transaction(async (tx) => {
       await tx.insert(sessions).values({
         id: input.id,
@@ -156,6 +163,8 @@ export class DrizzleSessionRepository implements SessionRepository {
         motionSamples: input.motionSamples,
         localHash: input.localHash,
         serverHash: input.serverHash,
+        createdAt: now,
+        updatedAt: now,
       });
       if (input.events.length > 0) {
         await tx.insert(sessionEvents).values(eventValues(input.id, input.events));
@@ -169,7 +178,7 @@ export class DrizzleSessionRepository implements SessionRepository {
 
   async updateSession(input: SessionUpdateInput): Promise<SessionFullRecord | null> {
     const db = getDb();
-    const nextUpdatedAt = new Date(Math.max(Date.now(), input.baseUpdatedAt.getTime() + 1));
+    const now = new Date();
 
     const updated = await db.transaction(async (tx) => {
       const rows = await tx
@@ -182,7 +191,9 @@ export class DrizzleSessionRepository implements SessionRepository {
           motionSamples: input.motionSamples,
           localHash: input.localHash,
           serverHash: input.serverHash,
-          updatedAt: nextUpdatedAt,
+          // Millisecond-precision and monotonic, so the ms ISO value the client
+          // echoes back in baseUpdatedAt matches the stored timestamptz exactly.
+          updatedAt: sql`date_trunc('milliseconds', greatest(${now}, ${sessions.updatedAt} + interval '1 millisecond'))`,
         })
         .where(
           and(

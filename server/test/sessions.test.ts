@@ -117,13 +117,20 @@ function seedSession(
 describe('session auth', () => {
   it('rejects every session and sync route without a bearer token', async () => {
     const app = buildApp(new FakeSessionRepository());
-    for (const path of ['/api/v1/sessions', '/api/v1/sync/status']) {
-      const response = await request(app).get(path);
+    const id = randomUUID();
+    const requests: Array<[string, 'get' | 'post' | 'put' | 'delete']> = [
+      ['/api/v1/sessions', 'get'],
+      ['/api/v1/sessions', 'post'],
+      [`/api/v1/sessions/${id}`, 'get'],
+      [`/api/v1/sessions/${id}`, 'put'],
+      [`/api/v1/sessions/${id}`, 'delete'],
+      ['/api/v1/sync/status', 'get'],
+    ];
+    for (const [path, method] of requests) {
+      const response = await request(app)[method](path).send(sessionBody({ id }));
       expect(response.status).toBe(401);
       expect(response.body.error.code).toBe('unauthorized');
     }
-    const created = await request(app).post('/api/v1/sessions').send(sessionBody());
-    expect(created.status).toBe(401);
   });
 });
 
@@ -140,6 +147,7 @@ describe('GET /api/v1/sessions', () => {
     const newest = seedSession(repo, {
       updatedAt: new Date('2026-12-01T04:00:00.000Z'),
       events: [eventRecord()],
+      motionSamples: [{ id: randomUUID(), timestamp: startedAt, accX: 0, accY: 0, accZ: 1 }],
     });
     seedSession(repo, {
       userId: otherId,
@@ -153,6 +161,7 @@ describe('GET /api/v1/sessions', () => {
       .get('/api/v1/sessions?limit=2')
       .set('Authorization', authorization);
     expect(firstPage.status).toBe(200);
+    expect(firstPage.headers['x-ratelimit-limit']).toBe('100');
     expect(firstPage.body.total).toBe(3);
     expect(firstPage.body.limit).toBe(2);
     expect(firstPage.body.offset).toBe(0);
@@ -162,6 +171,7 @@ describe('GET /api/v1/sessions', () => {
     ]);
     expect(firstPage.body.sessions[0].eventCount).toBe(1);
     expect(firstPage.body.sessions[1].eventCount).toBe(2);
+    expect(firstPage.body.sessions[0]).not.toHaveProperty('motionSamples');
 
     const secondPage = await request(app)
       .get('/api/v1/sessions?limit=2&offset=2')
@@ -203,6 +213,7 @@ describe('POST /api/v1/sessions', () => {
       .send(body);
 
     expect(response.status).toBe(201);
+    expect(response.headers['x-ratelimit-limit']).toBe('30');
     expect(response.body.session.id).toBe(body.id);
     expect(response.body.session.status).toBe('completed');
     expect(response.body.session.motionSamples).toHaveLength(1);
@@ -247,6 +258,46 @@ describe('POST /api/v1/sessions', () => {
     expect(second.status).toBe(200);
     expect(second.body.session.id).toBe(body.id);
     expect(repo.sessions.size).toBe(1);
+  });
+
+  it('rejects the same localHash when the content differs', async () => {
+    const repo = new FakeSessionRepository();
+    const app = buildApp(repo);
+    const authorization = await bearer(ownerId);
+    const body = sessionBody();
+
+    const first = await request(app)
+      .post('/api/v1/sessions')
+      .set('Authorization', authorization)
+      .send(body);
+    expect(first.status).toBe(201);
+
+    const changed = await request(app)
+      .post('/api/v1/sessions')
+      .set('Authorization', authorization)
+      .send(sessionBody({ id: body.id, localHash: body.localHash, title: 'Changed' }));
+
+    expect(changed.status).toBe(409);
+    expect(changed.body.error.code).toBe('session_conflict');
+    expect(repo.sessions.size).toBe(1);
+  });
+
+  it('maps an event-id collision during create to 409, not 500', async () => {
+    class CollidingRepository extends FakeSessionRepository {
+      override async createSession(): Promise<never> {
+        throw Object.assign(new Error('duplicate key value violates unique constraint'), {
+          code: '23505',
+          constraint: 'session_events_pkey',
+        });
+      }
+    }
+    const response = await request(buildApp(new CollidingRepository()))
+      .post('/api/v1/sessions')
+      .set('Authorization', await bearer(ownerId))
+      .send(sessionBody());
+
+    expect(response.status).toBe(409);
+    expect(response.body.error.code).toBe('event_id_conflict');
   });
 
   it('returns 409 session_conflict with the server summary for different content', async () => {
@@ -362,6 +413,20 @@ describe('session validation', () => {
       },
     ],
     ['localHash too long', { localHash: 'x'.repeat(129) }],
+    ['empty localHash', { localHash: '' }],
+    [
+      'event ending after endedAt',
+      {
+        events: [
+          {
+            id: randomUUID(),
+            occurredAt: '2026-12-03T05:59:00.000Z',
+            durationSeconds: 120,
+            eventType: 'a',
+          },
+        ],
+      },
+    ],
   ])('rejects %s', async (_label, override) => {
     const repo = new FakeSessionRepository();
     const response = await request(createApp({ env, sessionRepository: repo }))
@@ -488,6 +553,26 @@ describe('PUT /api/v1/sessions/:id', () => {
       .set('Authorization', authorization)
       .send(sessionBody({ id: randomUUID(), baseUpdatedAt: session.updatedAt.toISOString() }));
     expect(mismatched.status).toBe(400);
+  });
+
+  it('maps an event-id collision during update to 409, not 500', async () => {
+    class CollidingRepository extends FakeSessionRepository {
+      override async updateSession(): Promise<never> {
+        throw Object.assign(new Error('duplicate key value violates unique constraint'), {
+          code: '23505',
+          constraint: 'session_events_pkey',
+        });
+      }
+    }
+    const repo = new CollidingRepository();
+    const session = seedSession(repo);
+    const response = await request(createApp({ env, sessionRepository: repo }))
+      .put(`/api/v1/sessions/${session.id}`)
+      .set('Authorization', await bearer(ownerId))
+      .send(sessionBody({ id: session.id, baseUpdatedAt: session.updatedAt.toISOString() }));
+
+    expect(response.status).toBe(409);
+    expect(response.body.error.code).toBe('event_id_conflict');
   });
 
   it('returns 404 for a session owned by another user', async () => {

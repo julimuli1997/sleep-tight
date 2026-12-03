@@ -83,7 +83,3 @@ export function computeServerHash(session: HashableSession): string {
   };
   return createHash('sha256').update(JSON.stringify(normalized)).digest('hex');
 }
-
-export function sha256Hex(value: string): string {
-  return createHash('sha256').update(value).digest('hex');
-}
