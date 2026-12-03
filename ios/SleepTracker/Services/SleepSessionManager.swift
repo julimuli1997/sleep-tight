@@ -107,6 +107,11 @@ final class SleepSessionManager: ObservableObject {
     private let detector = AudioEventDetector()
     private let motionTracker = MotionTracker()
     private var cancellables = Set<AnyCancellable>()
+    /// Set by the app so analysis can use the server when signed in. Weak: the app
+    /// owns the store, and the manager must never keep it alive.
+    weak var authStore: AuthStore? {
+        didSet { analysis.authStore = authStore }
+    }
     /// The seam: this is the only scheduling object the manager ever touches.
     private var scheduler: NightScheduler
     /// Coordinator-owned state is forwarded to the manager's own @Published
@@ -187,6 +192,7 @@ final class SleepSessionManager: ObservableObject {
             // Test/support affordance (launch argument) — see ArmingSettings.
             Task { await armSession() }
         }
+        analysis.sessionManager = self
         NotificationCenter.default.publisher(for: LocalSettings.autoAnalyzeDidChange)
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in

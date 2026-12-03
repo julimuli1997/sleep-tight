@@ -25,14 +25,10 @@ settings:
     DEVELOPMENT_TEAM: "MGUHXFAC67"
     CODE_SIGN_STYLE: Automatic
 
-configurations:
-  Debug:
-    baseSettings:
-      SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) SLEEP_TRACKER_APP"
-  Release:
-    baseSettings:
-      SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) SLEEP_TRACKER_APP SLEEP_TIGHT_REVENUECAT"
-      REVENUECAT_API_KEY: "test_ZXVNWzuPowkQhUmnNdWzThpdKAG"
+configs:
+  Debug: debug
+  Release: release
+  AuthTest: debug
 
 packages:
   RevenueCat:
@@ -52,6 +48,14 @@ targets:
       base:
         # An input, not a generated plist: XcodeGen must not erase the shared group.
         CODE_SIGN_ENTITLEMENTS: SleepTight.entitlements
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) SLEEP_TRACKER_APP"
+      configs:
+        Release:
+          SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) SLEEP_TRACKER_APP SLEEP_TIGHT_REVENUECAT"
+          REVENUECAT_API_KEY: "test_ZXVNWzuPowkQhUmnNdWzThpdKAG"
+        AuthTest:
+          SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) SLEEP_TRACKER_APP AUTH_TEST"
+          CODE_SIGNING_ALLOWED: NO
     dependencies:
       - target: SleepTrackerWidget
         embed: true

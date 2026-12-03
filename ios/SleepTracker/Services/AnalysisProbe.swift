@@ -40,6 +40,14 @@ enum AnalysisProbe {
         if importKey { importProviderKey() }
         if shouldProbeSounds { await runSoundsProbe() }
         guard shouldAnalyze else { return }
+        // Do not choose local-vs-backend before the Keychain session has been
+        // restored: an early probe would look like local mode and demand a key.
+        if let auth = manager.authStore {
+            let deadline = Date().addingTimeInterval(10)
+            while auth.isBootstrapping && Date() < deadline {
+                try? await Task.sleep(for: .milliseconds(250))
+            }
+        }
         await runAnalysis(manager: manager)
     }
 

@@ -6,6 +6,7 @@ struct SleepTrackerApp: App {
     @StateObject private var auth = AuthStore()
     @StateObject private var sync = SyncManager.shared
     @StateObject private var offerings = OfferingManager.shared
+    @ObservedObject private var entitlements = EntitlementService.shared
     @Environment(\.scenePhase) private var scenePhase
 
     init() {
@@ -40,9 +41,15 @@ struct SleepTrackerApp: App {
                 .environmentObject(sync)
                 .environmentObject(offerings)
                 .environmentObject(EntitlementService.shared)
+                .sheet(isPresented: $entitlements.isPaywallPresented) {
+                    PaywallView()
+                        .environmentObject(EntitlementService.shared)
+                        .environmentObject(OfferingManager.shared)
+                }
                 .onOpenURL { widget.open($0) }
                 .task {
                     widget.attach()
+                    widget.manager.authStore = auth
                     await auth.bootstrap()
                     if auth.isAuthenticated, !auth.isOffline {
                         await sync.syncNow(auth: auth, sessionManager: widget.manager)

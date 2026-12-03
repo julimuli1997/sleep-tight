@@ -11,6 +11,7 @@ final class EntitlementService: ObservableObject {
     static let premiumEntitlementID = "sleep_tight_pro"
 
     @Published private(set) var isPremium = false
+    @Published var isPaywallPresented = false
     @Published private(set) var isLoading = true
     @Published private(set) var error: String?
 
@@ -120,5 +121,10 @@ final class EntitlementService: ObservableObject {
         } catch {
             self.error = "Could not open subscription settings: \(error.localizedDescription)"
         }
+    }
+
+    /// Presents our own PaywallView (sheet attached at the app root).
+    func presentPaywall() {
+        isPaywallPresented = true
     }
 }

@@ -112,6 +112,29 @@ run sync-hash \
     ios/SleepTracker/Services/ClipLocator.swift \
     ios/SleepTracker/Services/AppPaths.swift
 
+# Server analysis result -> local SessionAnalysis: envelope, ISO dates, and the
+# payload-index -> local-event-id citation mapping.
+run analysis-mapping \
+    scripts/verify-analysis-mapping.swift \
+    ios/SleepTracker/Services/AnalysisAPI.swift \
+    ios/SleepTracker/Services/AuthAPI.swift \
+    ios/SleepTracker/Services/AuthSessionStore.swift \
+    ios/SleepTracker/Services/AuthStore.swift \
+    ios/SleepTracker/Services/KeychainHelper.swift \
+    ios/SleepTracker/Services/ServerConfig.swift \
+    ios/SleepTracker/Services/AnalysisEngine.swift \
+    ios/SleepTracker/Services/ProviderClient.swift \
+    ios/SleepTracker/Services/TransportPolicy.swift \
+    ios/SleepTracker/Services/RequestBudget.swift \
+    ios/SleepTracker/Services/PayloadBuilder.swift \
+    ios/SleepTracker/Services/LLMSettings.swift \
+    ios/SleepTracker/Services/AudioFeatures.swift \
+    ios/SleepTracker/Services/ClipLocator.swift \
+    ios/SleepTracker/Services/AppPaths.swift \
+    ios/SleepTracker/Services/LocalSettings.swift \
+    ios/SleepTracker/Services/StableHash.swift \
+    ios/SleepTracker/Models/SleepSession.swift
+
 # The score's consistency term reads a window of nights that the *store* chooses, so the
 # choice is asserted too: backwards only, seven nights at most, one to sixteen hours each,
 # a fortnight of lookback, and a midpoint that is local clock time rather than UTC.

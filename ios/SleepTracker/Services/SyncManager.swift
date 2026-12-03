@@ -29,7 +29,7 @@ final class SyncManager: ObservableObject {
 
     func syncNow(auth: AuthStore, sessionManager: SleepSessionManager) async {
         guard auth.isAuthenticated, !auth.isOffline, !isSyncing else { return }
-        guard KeychainHelper.loadAuthSession() != nil else {
+        guard AuthSessionStore.load() != nil else {
             errorMessage = "Sign in again to sync sessions."
             return
         }
@@ -206,14 +206,14 @@ final class SyncManager: ObservableObject {
             return try await operation(token)
         } catch let error as AuthAPIError where error.status == 401 {
             await auth.refreshIfNeeded()
-            guard let refreshed = KeychainHelper.loadAuthSession() else { throw error }
+            guard let refreshed = AuthSessionStore.load() else { throw error }
             token = refreshed.accessToken
             return try await operation(token)
         }
     }
 
     private func accessToken() throws -> String {
-        guard let session = KeychainHelper.loadAuthSession() else {
+        guard let session = AuthSessionStore.load() else {
             throw AuthAPIError(status: 401, code: "unauthorized", message: "Sign in again to sync sessions.")
         }
         return session.accessToken

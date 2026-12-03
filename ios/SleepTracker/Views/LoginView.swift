@@ -360,7 +360,7 @@ struct ServerSettingsView: View {
         serverURL.trimmingCharacters(in: .whitespacesAndNewlines) == ServerConfig.baseURLString
     }
     private var hasSession: Bool {
-        auth.isAuthenticated || KeychainHelper.loadAuthSession() != nil
+        auth.isAuthenticated || AuthSessionStore.load() != nil
     }
 
     var body: some View {

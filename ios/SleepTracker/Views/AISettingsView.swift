@@ -45,6 +45,7 @@ struct AISettingsView: View {
 
     @Environment(\.colorScheme) private var scheme
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @EnvironmentObject private var auth: AuthStore
 
     private var preset: ProviderPreset? {
         providers.first { $0.id == provider }
@@ -77,6 +78,13 @@ struct AISettingsView: View {
 
             ScrollView {
                 VStack(alignment: .leading, spacing: Space.xl) {
+                    Text(auth.isAuthenticated && !auth.isOffline
+                         ? "Signed in: analysis runs on your server. The provider below is used only in local mode."
+                         : "Local mode: analysis uses the provider and key below on this iPhone.")
+                        .font(TypeScale.caption.font)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+
                     VStack(alignment: .leading, spacing: Space.s) {
                         SectionLabel(text: "Model")
                         VStack(alignment: .leading, spacing: Space.m) {
