@@ -2,6 +2,13 @@ import { randomUUID } from 'node:crypto';
 import type { AppleClaims, AppleVerifier } from '../src/auth/apple.js';
 import type { Mailer, PasswordResetEmail } from '../src/auth/mailer.js';
 import type { MotionSample } from '../src/db/schema.js';
+import type { ClipRecord, ClipRepository, NewClipRecord } from '../src/clips/repository.js';
+import type {
+  AnalysisRecord,
+  AnalysisRepository,
+  NewAnalysisRecord,
+} from '../src/analysis/repository.js';
+import type { ObjectStorage } from '../src/storage/object-storage.js';
 import type {
   SessionFullRecord,
   SessionListOptions,
@@ -392,5 +399,123 @@ export class FakeSessionRepository implements SessionRepository {
       analyses: extras.analyses,
       lastSessionUpdatedAt: last,
     };
+  }
+}
+
+/** In-memory clip repository with explicit session ownership + event membership. */
+export class FakeClipRepository implements ClipRepository {
+  readonly clips = new Map<string, ClipRecord>();
+  private readonly owners = new Map<string, string>();
+  private readonly events = new Map<string, Set<string>>();
+
+  addSession(sessionId: string, userId: string, eventIds: string[]): void {
+    this.owners.set(sessionId, userId);
+    this.events.set(sessionId, new Set(eventIds));
+  }
+
+  async sessionOwnsEvent(sessionId: string, userId: string, eventId: string): Promise<boolean> {
+    return (
+      this.owners.get(sessionId) === userId &&
+      this.events.get(sessionId)?.has(eventId) === true
+    );
+  }
+
+  async findClipByDedup(
+    sessionId: string,
+    eventId: string,
+    fileHash: string,
+  ): Promise<ClipRecord | null> {
+    return (
+      [...this.clips.values()].find(
+        (clip) =>
+          clip.sessionId === sessionId &&
+          clip.eventId === eventId &&
+          clip.fileHash === fileHash,
+      ) ?? null
+    );
+  }
+
+  async findClipById(id: string, userId: string): Promise<ClipRecord | null> {
+    const clip = this.clips.get(id);
+    if (clip === undefined || this.owners.get(clip.sessionId) !== userId) return null;
+    return { ...clip };
+  }
+
+  async createClip(input: NewClipRecord): Promise<ClipRecord> {
+    const clip: ClipRecord = {
+      id: randomUUID(),
+      sessionId: input.sessionId,
+      eventId: input.eventId,
+      storageKey: input.storageKey,
+      fileSize: input.fileSize,
+      duration: input.duration,
+      fileHash: input.fileHash,
+      uploadedAt: new Date(),
+    };
+    this.clips.set(clip.id, clip);
+    return { ...clip };
+  }
+
+  async deleteClip(id: string, userId: string): Promise<boolean> {
+    const clip = this.clips.get(id);
+    if (clip === undefined || this.owners.get(clip.sessionId) !== userId) return false;
+    this.clips.delete(id);
+    return true;
+  }
+}
+
+/** In-memory analysis repository; one analysis per session. */
+export class FakeAnalysisRepository implements AnalysisRepository {
+  readonly analyses = new Map<string, AnalysisRecord>();
+  private readonly owners = new Map<string, string>();
+
+  addSession(sessionId: string, userId: string): void {
+    this.owners.set(sessionId, userId);
+  }
+
+  async findLatestAnalysis(sessionId: string, userId: string): Promise<AnalysisRecord | null> {
+    if (this.owners.get(sessionId) !== userId) return null;
+    return this.analyses.get(sessionId) ?? null;
+  }
+
+  async replaceAnalysis(
+    sessionId: string,
+    userId: string,
+    input: NewAnalysisRecord,
+  ): Promise<AnalysisRecord | null> {
+    if (this.owners.get(sessionId) !== userId) return null;
+    const record: AnalysisRecord = {
+      id: randomUUID(),
+      sessionId,
+      payload: input.payload,
+      result: input.result,
+      modelUsed: input.modelUsed,
+      confidence: input.confidence,
+      createdAt: new Date(),
+    };
+    this.analyses.set(sessionId, record);
+    return record;
+  }
+}
+
+export class FakeObjectStorage implements ObjectStorage {
+  readonly putKeys: string[] = [];
+  readonly getKeys: string[] = [];
+  readonly deletedKeys: string[] = [];
+  failDelete = false;
+
+  async presignPut(key: string, _contentType: string, expiresInSeconds: number): Promise<string> {
+    this.putKeys.push(key);
+    return `https://storage.test/${key}?put=${expiresInSeconds}`;
+  }
+
+  async presignGet(key: string, expiresInSeconds: number): Promise<string> {
+    this.getKeys.push(key);
+    return `https://storage.test/${key}?get=${expiresInSeconds}`;
+  }
+
+  async delete(key: string): Promise<void> {
+    if (this.failDelete) throw new Error('storage delete failed');
+    this.deletedKeys.push(key);
   }
 }

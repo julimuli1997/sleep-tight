@@ -224,6 +224,49 @@ when the body omits it. `GET /sessions/:id` returns:
 createdAt, updatedAt, motionSamples, events: [{id, occurredAt, durationSeconds,
 eventType, transcript, features}]}}`.
 
+### Clip endpoints
+
+Bearer-authenticated and scoped through the owning session.
+
+| Method | Path | Notes |
+|---|---|---|
+| POST | `/sessions/:id/clips/presign` | Create/reuse a clip row, return presigned PUT (15 min) |
+| GET | `/clips/:id` | Presigned download (24 h) |
+| DELETE | `/clips/:id` | Delete S3 object, then row; `204` |
+
+Presign body: `{eventId, fileSize (1..512000), duration? (0..3600),
+fileHash (64 hex)}`. The event must belong to the owned session, otherwise
+`404 session_not_found`. Without S3 the routes return
+`503 storage_not_configured`. Dedup is `(sessionId, eventId, fileHash)`: an
+existing row is reused with the same `storageKey` and `200`; a new row is `201`.
+Key format:
+`users/{userId}/sessions/{sessionId}/clips/{eventId}-{fileHash}.m4a`.
+The response contains `clip`, `uploadUrl`, `expiresAt`, and
+`headers: {"Content-Type": "audio/mp4"}`. `DELETE` returns
+`502 storage_delete_failed` and keeps the row when S3 deletion fails.
+
+Size and type are validated from the declared values only: the presigned PUT
+fixes `Content-Type: audio/mp4`, but the server never inspects the uploaded
+bytes. Enforce the real byte limit at the bucket (policy/object metadata) and
+set the 90-day clip lifecycle on the bucket; no cron job is needed here.
+
+### Analysis endpoints
+
+No provider call: this only stores what the client computed.
+
+| Method | Path | Notes |
+|---|---|---|
+| POST | `/sessions/:id/analysis` | Replace the session's analysis in one transaction; `201` |
+| GET | `/sessions/:id/analysis` | Latest analysis, or `404 analysis_not_found` |
+
+POST body: `{payload: object, result, modelUsed? (max 200), confidence? (0..1)}`.
+`result` is a **closed** camelCase object (extra keys are rejected):
+`{summary (max 20k), qualityScore (int 0..10), confidence (0..1),
+findings: [{label, detail, confidence, eventIDs: int[], localEventIDs?: uuid[]}],
+recommendations: string[], model (max 200), createdAt (ISO-8601),
+rawReply (max 4000)}`. Storing a second analysis for the same session deletes
+the previous one in the same transaction.
+
 ### Rate limits
 
 Values from plan §9, implemented with an in-memory fixed-window store:
@@ -265,9 +308,9 @@ Responses carry `X-RateLimit-Limit`, `X-RateLimit-Remaining`,
 - **S3 `not_configured` is healthy.** `/health` returns 200 when S3 is absent and
   503 only when a configured bucket is unreachable. Database failure is always
   503.
-- **Clip upload, analysis and upload-queue endpoints are not implemented yet**
-  (phases 5–6). Session CRUD and sync counts are implemented; their tables,
-  indexes and limiter configs exist.
+- **Upload-queue timing is not implemented yet.** Clip presign/download/delete
+  and analysis storage/retrieval are implemented; a dedicated sync queue
+  endpoint is not. Their tables, indexes and limiter configs exist.
 
 ## Testing
 
@@ -279,7 +322,8 @@ Vitest covers env validation, password policy and bcrypt, JWT sign/verify,
 opaque-token hashing, refresh rotation and replay revocation (fake repository),
 Apple claim validation and account linking, rate-limit values/store, and
 supertest flows for `/health`, 404, validation errors, auth, logout,
-session CRUD/sync and rate-limit headers. No live Postgres is required.
+session CRUD/sync, clip presign/dedup/delete and analysis storage/retrieval,
+plus rate-limit headers. No live Postgres is required.
 
 ## Docker
 

@@ -31,22 +31,22 @@ export interface MotionSample {
   accZ: number;
 }
 
-/** Analysis result as stored by the client (`SessionAnalysis`). */
+/** Analysis result as stored by the client (`SessionAnalysis`, camelCase wire). */
 export interface AnalysisResult {
   summary: string;
-  quality_score: number;
+  qualityScore: number;
   confidence: number;
   findings: Array<{
     label: string;
     detail: string;
     confidence: number;
-    event_ids: number[];
-    local_event_ids?: string[];
+    eventIDs: number[];
+    localEventIDs?: string[];
   }>;
   recommendations: string[];
   model: string;
-  created_at: string;
-  raw_reply: string;
+  createdAt: string;
+  rawReply: string;
 }
 
 const timestamps = {
@@ -183,5 +183,7 @@ export const passwordResetTokens = pgTable('password_reset_tokens', {
 export type User = typeof users.$inferSelect;
 export type NewUser = typeof users.$inferInsert;
 export type Session = typeof sessions.$inferSelect;
+export type SessionClip = typeof sessionClips.$inferSelect;
+export type Analysis = typeof analyses.$inferSelect;
 export type RefreshToken = typeof refreshTokens.$inferSelect;
 export type PasswordResetToken = typeof passwordResetTokens.$inferSelect;

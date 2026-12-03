@@ -28,6 +28,11 @@ import { getAuthRepository } from './auth/repository.drizzle.js';
 import type { AuthRepository } from './auth/repository.js';
 import { getSessionRepository } from './sessions/repository.drizzle.js';
 import type { SessionRepository } from './sessions/repository.js';
+import { getClipRepository } from './clips/repository.drizzle.js';
+import type { ClipRepository } from './clips/repository.js';
+import { getAnalysisRepository } from './analysis/repository.drizzle.js';
+import type { AnalysisRepository } from './analysis/repository.js';
+import { createObjectStorage, type ObjectStorage } from './storage/object-storage.js';
 import { createV1Router } from './routes/v1.js';
 
 export interface AppDeps {
@@ -35,6 +40,10 @@ export interface AppDeps {
   logger?: Logger;
   authRepository?: AuthRepository;
   sessionRepository?: SessionRepository;
+  clipRepository?: ClipRepository;
+  analysisRepository?: AnalysisRepository;
+  /** Explicit null disables storage without reading the environment. */
+  objectStorage?: ObjectStorage | null;
   appleVerifier?: AppleVerifier;
   mailer?: Mailer;
   rateLimitStore?: RateLimitStore;
@@ -157,6 +166,12 @@ export function createApp(options: AppDeps = {}): Express {
   const store = options.rateLimitStore ?? createRateLimitStore();
   const repo = options.authRepository ?? getAuthRepository();
   const sessionRepository = options.sessionRepository ?? getSessionRepository();
+  const clipRepository = options.clipRepository ?? getClipRepository();
+  const analysisRepository = options.analysisRepository ?? getAnalysisRepository();
+  const objectStorage =
+    options.objectStorage !== undefined
+      ? options.objectStorage
+      : createObjectStorage(getS3Config(config));
   const verifier = options.appleVerifier ?? createAppleVerifier(config);
   const mailer = options.mailer ?? createMailer(config, log);
   const databaseCheck = options.databaseCheck ?? defaultDatabaseCheck;
@@ -202,6 +217,9 @@ export function createApp(options: AppDeps = {}): Express {
       mailer,
       store,
       sessionRepository,
+      clipRepository,
+      analysisRepository,
+      objectStorage,
     }),
   );
 

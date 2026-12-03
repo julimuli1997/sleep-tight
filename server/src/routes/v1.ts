@@ -7,6 +7,11 @@ import { createAuthRouter } from '../auth/routes.js';
 import type { RateLimitStore } from '../lib/rate-limit.js';
 import type { SessionRepository } from '../sessions/repository.js';
 import { createSessionsRouter, createSyncRouter } from '../sessions/routes.js';
+import type { ClipRepository } from '../clips/repository.js';
+import { createClipsRouter } from '../clips/routes.js';
+import type { AnalysisRepository } from '../analysis/repository.js';
+import { createAnalysisRouter } from '../analysis/routes.js';
+import type { ObjectStorage } from '../storage/object-storage.js';
 
 export interface V1RouterDeps {
   repo: AuthRepository;
@@ -15,9 +20,12 @@ export interface V1RouterDeps {
   mailer: Mailer;
   store: RateLimitStore;
   sessionRepository: SessionRepository;
+  clipRepository: ClipRepository;
+  analysisRepository: AnalysisRepository;
+  objectStorage: ObjectStorage | null;
 }
 
-/** Versioned API root. Clip routers land here in later phases. */
+/** Versioned API root. */
 export function createV1Router(deps: V1RouterDeps): Router {
   const router = Router();
   const sessionDeps = {
@@ -28,5 +36,22 @@ export function createV1Router(deps: V1RouterDeps): Router {
   router.use('/auth', createAuthRouter(deps));
   router.use('/sessions', createSessionsRouter(sessionDeps));
   router.use('/sync', createSyncRouter(sessionDeps));
+  router.use(
+    '/',
+    createClipsRouter({
+      repo: deps.clipRepository,
+      storage: deps.objectStorage,
+      env: deps.env,
+      store: deps.store,
+    }),
+  );
+  router.use(
+    '/',
+    createAnalysisRouter({
+      repo: deps.analysisRepository,
+      env: deps.env,
+      store: deps.store,
+    }),
+  );
   return router;
 }
