@@ -15,6 +15,13 @@
       "when": 1796291009181,
       "tag": "0001_chemical_wallow",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796291132130,
+      "tag": "0002_truncate_session_timestamps",
+      "breakpoints": true
     }
   ]
 }

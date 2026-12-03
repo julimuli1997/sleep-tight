@@ -536,6 +536,32 @@ describe('PUT /api/v1/sessions/:id', () => {
     expect(response.body.error.details.serverUpdatedAt).toBe('2026-12-03T08:00:00.000Z');
   });
 
+  it('rejects a second PUT that reuses the same baseUpdatedAt', async () => {
+    const repo = new FakeSessionRepository();
+    const base = new Date('2026-12-03T08:00:00.000Z');
+    const session = seedSession(repo, { updatedAt: base });
+    const app = buildApp(repo);
+    const authorization = await bearer(ownerId);
+    const body = sessionBody({ id: session.id, baseUpdatedAt: base.toISOString() });
+
+    const first = await request(app)
+      .put(`/api/v1/sessions/${session.id}`)
+      .set('Authorization', authorization)
+      .send(body);
+    expect(first.status).toBe(200);
+
+    const advanced = repo.sessions.get(session.id)?.updatedAt;
+    expect(advanced).toBeDefined();
+    expect((advanced as Date).getTime()).toBeGreaterThan(base.getTime());
+
+    const second = await request(app)
+      .put(`/api/v1/sessions/${session.id}`)
+      .set('Authorization', authorization)
+      .send(body);
+    expect(second.status).toBe(409);
+    expect(second.body.error.code).toBe('session_conflict');
+  });
+
   it('requires baseUpdatedAt and a matching body id', async () => {
     const repo = new FakeSessionRepository();
     const session = seedSession(repo);

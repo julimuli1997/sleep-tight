@@ -191,9 +191,9 @@ export class DrizzleSessionRepository implements SessionRepository {
           motionSamples: input.motionSamples,
           localHash: input.localHash,
           serverHash: input.serverHash,
-          // Millisecond-precision and monotonic, so the ms ISO value the client
-          // echoes back in baseUpdatedAt matches the stored timestamptz exactly.
-          updatedAt: sql`date_trunc('milliseconds', greatest(${now}, ${sessions.updatedAt} + interval '1 millisecond'))`,
+          // Millisecond-aligned and strictly monotonic: two PUTs echoing the
+          // same baseUpdatedAt cannot both match the conditional WHERE.
+          updatedAt: sql`greatest(date_trunc('milliseconds', ${now}), date_trunc('milliseconds', ${sessions.updatedAt}) + interval '1 millisecond')`,
         })
         .where(
           and(

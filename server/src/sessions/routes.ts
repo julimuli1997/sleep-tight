@@ -152,7 +152,9 @@ export function createSessionsRouter(deps: SessionsRouterDeps): Router {
         baseUpdatedAt: existing.updatedAt,
       });
     } catch (error) {
-      if (isUniqueViolation(error)) throw eventIdConflict();
+      if (isUniqueViolation(error) && uniqueViolationConstraint(error)?.includes('session_events') === true) {
+        throw eventIdConflict();
+      }
       throw error;
     }
 
