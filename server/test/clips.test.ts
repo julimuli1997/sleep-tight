@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { createApp, type AppDeps } from '../src/app.js';
 import { signAccessToken } from '../src/auth/tokens.js';
 import { UnauthorizedError } from '../src/lib/errors.js';
+import type { ClipRecord, NewClipRecord } from '../src/clips/repository.js';
 import {
   FakeAuthRepository,
   FakeClipRepository,
@@ -111,6 +112,81 @@ describe('POST /api/v1/sessions/:id/clips/presign', () => {
     expect(second.body.clip.id).toBe(first.body.clip.id);
     expect(second.body.clip.storageKey).toBe(first.body.clip.storageKey);
     expect(clips.clips.size).toBe(1);
+  });
+
+  it('re-reads the row when createClip loses a unique race', async () => {
+    class RaceOnceRepository extends FakeClipRepository {
+      private raced = false;
+
+      override async createClip(input: NewClipRecord): Promise<ClipRecord> {
+        const clip = await super.createClip(input);
+        if (!this.raced) {
+          this.raced = true;
+          throw Object.assign(new Error('duplicate key value violates unique constraint'), {
+            code: '23505',
+            constraint: 'session_clips_session_event_hash_uq',
+          });
+        }
+        return clip;
+      }
+    }
+    const clips = new RaceOnceRepository();
+    const storage = new FakeObjectStorage();
+    const sessionId = randomUUID();
+    const eventId = randomUUID();
+    clips.addSession(sessionId, ownerId, [eventId]);
+
+    const response = await request(buildApp(clips, storage))
+      .post(`/api/v1/sessions/${sessionId}/clips/presign`)
+      .set('Authorization', await bearer(ownerId))
+      .send(clipBody(eventId));
+
+    expect(response.status).toBe(200);
+    expect(clips.clips.size).toBe(1);
+    expect(response.body.uploadUrl).toContain(response.body.clip.storageKey);
+  });
+
+  it('ends concurrent identical presigns with one row and two URLs', async () => {
+    class AtomicRaceRepository extends FakeClipRepository {
+      private createCalls = 0;
+
+      override async createClip(input: NewClipRecord): Promise<ClipRecord> {
+        const existing = await this.findClipByDedup(
+          input.sessionId,
+          input.eventId,
+          input.fileHash,
+        );
+        if (existing !== null) return existing;
+        const clip = await super.createClip(input);
+        this.createCalls += 1;
+        if (this.createCalls === 1) {
+          throw Object.assign(new Error('duplicate key value violates unique constraint'), {
+            code: '23505',
+            constraint: 'session_clips_session_event_hash_uq',
+          });
+        }
+        return clip;
+      }
+    }
+    const clips = new AtomicRaceRepository();
+    const storage = new FakeObjectStorage();
+    const sessionId = randomUUID();
+    const eventId = randomUUID();
+    clips.addSession(sessionId, ownerId, [eventId]);
+    const app = buildApp(clips, storage);
+    const authorization = await bearer(ownerId);
+    const url = `/api/v1/sessions/${sessionId}/clips/presign`;
+
+    const responses = await Promise.all([
+      request(app).post(url).set('Authorization', authorization).send(clipBody(eventId)),
+      request(app).post(url).set('Authorization', authorization).send(clipBody(eventId)),
+    ]);
+
+    for (const response of responses) {
+      expect([200, 201]).toContain(response.status);
+    }
+    expect(clips.clips.size).toBe(1);
+    expect(responses.every((response) => typeof response.body.uploadUrl === 'string')).toBe(true);
   });
 
   it.each([
@@ -241,6 +317,33 @@ describe('DELETE /api/v1/clips/:id', () => {
       .delete(`/api/v1/clips/${clip.id}`)
       .set('Authorization', authorization);
     expect(again.status).toBe(404);
+  });
+
+  it('returns 404 when the row disappeared after the object delete', async () => {
+    class VanishingRepository extends FakeClipRepository {
+      override async deleteClip(): Promise<boolean> {
+        return false;
+      }
+    }
+    const clips = new VanishingRepository();
+    const storage = new FakeObjectStorage();
+    const sessionId = randomUUID();
+    const eventId = randomUUID();
+    clips.addSession(sessionId, ownerId, [eventId]);
+    const app = buildApp(clips, storage);
+    const authorization = await bearer(ownerId);
+    const created = await request(app)
+      .post(`/api/v1/sessions/${sessionId}/clips/presign`)
+      .set('Authorization', authorization)
+      .send(clipBody(eventId));
+    const clipId = created.body.clip.id as string;
+
+    const response = await request(app)
+      .delete(`/api/v1/clips/${clipId}`)
+      .set('Authorization', authorization);
+    expect(response.status).toBe(404);
+    expect(response.body.error.code).toBe('clip_not_found');
+    expect(storage.deletedKeys).toHaveLength(1);
   });
 
   it('does not delete another user’s clip', async () => {

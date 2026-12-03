@@ -166,7 +166,10 @@ describe('POST /api/v1/sessions/:id/analysis', () => {
 
     expect(analyses.analyses.size).toBe(1);
     expect(analyses.analyses.get(sessionId)?.result.summary).toBe('Replacement summary');
-    expect(second.body.analysis.id).not.toBe(first.body.analysis.id);
+    expect(second.body.analysis.id).toBe(first.body.analysis.id);
+    expect(new Date(second.body.analysis.createdAt).getTime()).toBeGreaterThan(
+      new Date(first.body.analysis.createdAt).getTime(),
+    );
   });
 
   it('404s for another user’s session', async () => {

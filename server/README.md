@@ -126,9 +126,9 @@ the sync router converts):
 `SleepSession.endedAt` is optional on device but `sessions.end_time` is NOT
 NULL, so only completed nights can be uploaded; `status` records the client
 state. `analyses.result` stores the client's `SessionAnalysis` JSON
-(`summary`, `quality_score`, `confidence`, `findings` with `label`/`detail`/
-`confidence`/`event_ids`/`local_event_ids`, `recommendations`, `model`,
-`created_at`, `raw_reply`); `analyses.payload` stores the payload sent to the
+(`summary`, `qualityScore`, `confidence`, `findings` with `label`/`detail`/
+`confidence`/`eventIDs`/`localEventIDs`, `recommendations`, `model`,
+`createdAt`, `rawReply`); `analyses.payload` stores the payload sent to the
 provider.
 
 ## API
@@ -264,8 +264,8 @@ POST body: `{payload: object, result, modelUsed? (max 200), confidence? (0..1)}`
 `{summary (max 20k), qualityScore (int 0..10), confidence (0..1),
 findings: [{label, detail, confidence, eventIDs: int[], localEventIDs?: uuid[]}],
 recommendations: string[], model (max 200), createdAt (ISO-8601),
-rawReply (max 4000)}`. Storing a second analysis for the same session deletes
-the previous one in the same transaction.
+rawReply (max 4000)}`. Storing a second analysis for the same session updates
+the single row in place (`analyses.session_id` is unique).
 
 ### Rate limits
 
@@ -280,7 +280,7 @@ Values from plan §9, implemented with an in-memory fixed-window store:
 | `/auth/refresh` | 30 | 15 min |
 | Authenticated endpoints | 100 | 1 min |
 | `POST /sessions` | 30 | 1 min |
-| Clip presign (phase 5) | 20 | 1 min |
+| Clip presign | 20 | 1 min |
 
 Responses carry `X-RateLimit-Limit`, `X-RateLimit-Remaining`,
 `X-RateLimit-Reset`; 429s add `Retry-After`.

@@ -1,4 +1,4 @@
-import { and, desc, eq } from 'drizzle-orm';
+import { and, desc, eq, sql } from 'drizzle-orm';
 import { getDb } from '../db/client.js';
 import { analyses, sessions, type Analysis } from '../db/schema.js';
 import type {
@@ -44,7 +44,6 @@ export class DrizzleAnalysisRepository implements AnalysisRepository {
         .limit(1);
       if (owned === undefined) return null;
 
-      await tx.delete(analyses).where(eq(analyses.sessionId, sessionId));
       const [row] = await tx
         .insert(analyses)
         .values({
@@ -54,8 +53,18 @@ export class DrizzleAnalysisRepository implements AnalysisRepository {
           modelUsed: input.modelUsed,
           confidence: input.confidence,
         })
+        .onConflictDoUpdate({
+          target: analyses.sessionId,
+          set: {
+            payload: input.payload,
+            result: input.result,
+            modelUsed: input.modelUsed,
+            confidence: input.confidence,
+            createdAt: sql`now()`,
+          },
+        })
         .returning();
-      if (row === undefined) throw new Error('replaceAnalysis inserted no row');
+      if (row === undefined) throw new Error('replaceAnalysis upserted no row');
       return asAnalysis(row);
     });
   }

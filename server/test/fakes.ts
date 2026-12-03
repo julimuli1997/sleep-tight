@@ -484,14 +484,19 @@ export class FakeAnalysisRepository implements AnalysisRepository {
     input: NewAnalysisRecord,
   ): Promise<AnalysisRecord | null> {
     if (this.owners.get(sessionId) !== userId) return null;
+    const existing = this.analyses.get(sessionId);
+    const createdAt =
+      existing === undefined
+        ? new Date()
+        : new Date(Math.max(Date.now(), existing.createdAt.getTime() + 1));
     const record: AnalysisRecord = {
-      id: randomUUID(),
+      id: existing?.id ?? randomUUID(),
       sessionId,
       payload: input.payload,
       result: input.result,
       modelUsed: input.modelUsed,
       confidence: input.confidence,
-      createdAt: new Date(),
+      createdAt,
     };
     this.analyses.set(sessionId, record);
     return record;

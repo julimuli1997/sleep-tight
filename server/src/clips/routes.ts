@@ -2,7 +2,7 @@ import { Router } from 'express';
 import type { Env } from '../config/env.js';
 import type { AuthUser } from '../auth/types.js';
 import { createAuthMiddleware } from '../auth/middleware.js';
-import { AppError, HTTP_STATUS, NotFoundError, UnauthorizedError } from '../lib/errors.js';
+import { AppError, HTTP_STATUS, NotFoundError, UnauthorizedError, isUniqueViolation } from '../lib/errors.js';
 import { createLimiterFor, userOrIpKey, type RateLimitStore } from '../lib/rate-limit.js';
 import { parseBody } from '../lib/validation.js';
 import {
@@ -81,23 +81,52 @@ export function createClipsRouter(deps: ClipsRouterDeps): Router {
     const fileHash = body.fileHash.toLowerCase();
 
     let clip = await deps.repo.findClipByDedup(sessionId, body.eventId, fileHash);
-    const duplicate = clip !== null;
-    if (clip === null) {
-      clip = await deps.repo.createClip({
-        sessionId,
-        eventId: body.eventId,
-        storageKey: `users/${user.id}/sessions/${sessionId}/clips/${body.eventId}-${fileHash}.m4a`,
-        fileSize: body.fileSize,
-        duration: body.duration ?? null,
-        fileHash,
-      });
+    let duplicate = clip !== null;
+    let uploadUrl: string;
+
+    if (clip !== null) {
+      uploadUrl = await storage.presignPut(
+        clip.storageKey,
+        CLIP_CONTENT_TYPE,
+        CLIP_PUT_EXPIRES_SECONDS,
+      );
+    } else {
+      const storageKey = `users/${user.id}/sessions/${sessionId}/clips/${body.eventId}-${fileHash}.m4a`;
+      // Presign before the insert: a signing failure must not leave a row that
+      // points at an object the client could never upload.
+      const freshUploadUrl = await storage.presignPut(
+        storageKey,
+        CLIP_CONTENT_TYPE,
+        CLIP_PUT_EXPIRES_SECONDS,
+      );
+      try {
+        clip = await deps.repo.createClip({
+          sessionId,
+          eventId: body.eventId,
+          storageKey,
+          fileSize: body.fileSize,
+          duration: body.duration ?? null,
+          fileHash,
+        });
+        uploadUrl = freshUploadUrl;
+      } catch (error) {
+        if (!isUniqueViolation(error)) throw error;
+        // A concurrent identical presign won the unique index. Reuse its row.
+        const raced = await deps.repo.findClipByDedup(sessionId, body.eventId, fileHash);
+        if (raced === null) throw error;
+        clip = raced;
+        duplicate = true;
+        uploadUrl =
+          raced.storageKey === storageKey
+            ? freshUploadUrl
+            : await storage.presignPut(
+                raced.storageKey,
+                CLIP_CONTENT_TYPE,
+                CLIP_PUT_EXPIRES_SECONDS,
+              );
+      }
     }
 
-    const uploadUrl = await storage.presignPut(
-      clip.storageKey,
-      CLIP_CONTENT_TYPE,
-      CLIP_PUT_EXPIRES_SECONDS,
-    );
     res.status(duplicate ? 200 : 201).json({
       clip: apiClip(clip),
       uploadUrl,
@@ -143,7 +172,8 @@ export function createClipsRouter(deps: ClipsRouterDeps): Router {
       );
     }
 
-    await deps.repo.deleteClip(clip.id, user.id);
+    const deleted = await deps.repo.deleteClip(clip.id, user.id);
+    if (!deleted) throw clipNotFound();
     res.status(204).end();
   });
 

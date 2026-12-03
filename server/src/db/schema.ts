@@ -8,6 +8,7 @@ import {
   real,
   text,
   timestamp,
+  uniqueIndex,
   uuid,
 } from 'drizzle-orm/pg-core';
 
@@ -134,22 +135,33 @@ export const sessionClips = pgTable(
     fileHash: text('file_hash'),
     uploadedAt: timestamp('uploaded_at', { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
   },
-  (table) => [index('session_clips_session_id_idx').on(table.sessionId)],
+  (table) => [
+    index('session_clips_session_id_idx').on(table.sessionId),
+    uniqueIndex('session_clips_session_event_hash_uq').on(
+      table.sessionId,
+      table.eventId,
+      table.fileHash,
+    ),
+  ],
 );
 
-export const analyses = pgTable('analyses', {
-  id: uuid('id').primaryKey().defaultRandom(),
-  sessionId: uuid('session_id')
-    .notNull()
-    .references(() => sessions.id, { onDelete: 'cascade' }),
-  /** What was sent to the provider. */
-  payload: jsonb('payload').notNull(),
-  /** Provider response, as consumed by the client. */
-  result: jsonb('result').$type<AnalysisResult>().notNull(),
-  modelUsed: text('model_used'),
-  confidence: real('confidence'),
-  createdAt: timestamp('created_at', { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
-});
+export const analyses = pgTable(
+  'analyses',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    sessionId: uuid('session_id')
+      .notNull()
+      .references(() => sessions.id, { onDelete: 'cascade' }),
+    /** What was sent to the provider. */
+    payload: jsonb('payload').notNull(),
+    /** Provider response, as consumed by the client. */
+    result: jsonb('result').$type<AnalysisResult>().notNull(),
+    modelUsed: text('model_used'),
+    confidence: real('confidence'),
+    createdAt: timestamp('created_at', { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
+  },
+  (table) => [uniqueIndex('analyses_session_id_uq').on(table.sessionId)],
+);
 
 export const refreshTokens = pgTable(
   'refresh_tokens',

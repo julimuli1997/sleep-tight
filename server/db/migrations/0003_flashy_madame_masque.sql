@@ -1,0 +1,2 @@
+CREATE UNIQUE INDEX "analyses_session_id_uq" ON "analyses" USING btree ("session_id");--> statement-breakpoint
+CREATE UNIQUE INDEX "session_clips_session_event_hash_uq" ON "session_clips" USING btree ("session_id","event_id","file_hash");
