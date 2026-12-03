@@ -1003,7 +1003,7 @@ final class SleepSessionManager: ObservableObject {
     /// "saved" — the same silent loss the decode path refuses to allow one method
     /// above. `storageError` is published, so the UI says it out loud.
     @discardableResult
-    private func saveSessions() -> Bool {
+    private func saveSessions(notify: Bool = true) -> Bool {
         // A process that never managed to read the file must not write over it. The
         // only writer that may legitimately store an empty list is one that loaded the
         // file (and then deleted its last night).
@@ -1030,7 +1030,9 @@ final class SleepSessionManager: ObservableObject {
             // an upgraded file excluded even if the directory's was lost.
             AppPaths.hardenSessions(in: storageDir)
             storageError = nil
-            NotificationCenter.default.post(name: Self.sessionsDidChange, object: nil)
+            if notify {
+                NotificationCenter.default.post(name: Self.sessionsDidChange, object: nil)
+            }
             return true
         } catch {
             log.error("sessions.json could not be written: \(error.localizedDescription, privacy: .public)")
@@ -1083,7 +1085,7 @@ final class SleepSessionManager: ObservableObject {
         // `Analysis/` file that no longer existed. An "Analysed" night with no analysis is
         // exactly the lie this method exists to remove, one level up — and a memory/disk
         // split is how it got there.
-        guard saveSessions() else {
+        guard saveSessions(notify: false) else {
             if let index { savedSessions.insert(session, at: min(index, savedSessions.count)) }
             storageError = "This night's audio and analysis are deleted, but the list couldn't be updated. Swipe again."
             log.error("deleted files of \(session.id.uuidString.prefix(8), privacy: .public) but not the record")
@@ -1093,9 +1095,13 @@ final class SleepSessionManager: ObservableObject {
             analysisPresence[session.id] = AnalysisStore.presence(for: session.id)
             return report
         }
+        // Record the tombstone before anything can observe the deletion: the save
+        // intentionally does not post, or a sync could download the server copy
+        // back between "row gone" and "deletion queued".
+        SyncManager.shared.recordDeletion(session.id)
+        NotificationCenter.default.post(name: Self.sessionsDidChange, object: nil)
         // Derived data goes with the night: a deleted night must not leave a readable
         // chart, a cached estimate or a morning note behind.
-        SyncManager.shared.recordDeletion(session.id)
         InsightsStore.delete(for: session.id)
         MorningNoteStore.delete(for: session.id)
         analysisPresence[session.id] = nil

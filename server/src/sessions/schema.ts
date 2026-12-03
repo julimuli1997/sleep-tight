@@ -94,13 +94,9 @@ function validateSessionPayload(
       });
     }
 
-    if (occurredAt + event.durationSeconds * 1000 > end) {
-      ctx.addIssue({
-        code: 'custom',
-        path: ['events', index, 'durationSeconds'],
-        message: 'Event must end at or before endedAt',
-      });
-    }
+    // `durationSeconds` is the clip window length, not "audio after occurredAt".
+    // The last clip can legitimately run past the session end, so only the
+    // 0..3600 cap above bounds it.
   });
 }
 

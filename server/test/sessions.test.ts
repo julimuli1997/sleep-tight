@@ -239,6 +239,34 @@ describe('POST /api/v1/sessions', () => {
     });
   });
 
+  it('accepts a clip window that runs past endedAt', async () => {
+    const repo = new FakeSessionRepository();
+    const app = buildApp(repo);
+    const authorization = await bearer(ownerId);
+    const body = sessionBody({
+      events: [
+        {
+          id: randomUUID(),
+          occurredAt: '2026-12-03T05:59:00.000Z',
+          durationSeconds: 120,
+          eventType: 'last-window',
+        },
+      ],
+    });
+
+    const response = await request(app)
+      .post('/api/v1/sessions')
+      .set('Authorization', authorization)
+      .send(body);
+
+    expect(response.status).toBe(201);
+    const stored = await repo.getSession(body.id as string, ownerId);
+    expect(stored?.events[0]).toMatchObject({
+      startOffset: 28_740,
+      endOffset: 28_860,
+    });
+  });
+
   it('is idempotent when the same localHash is uploaded again', async () => {
     const repo = new FakeSessionRepository();
     const app = buildApp(repo);
@@ -414,19 +442,6 @@ describe('session validation', () => {
     ],
     ['localHash too long', { localHash: 'x'.repeat(129) }],
     ['empty localHash', { localHash: '' }],
-    [
-      'event ending after endedAt',
-      {
-        events: [
-          {
-            id: randomUUID(),
-            occurredAt: '2026-12-03T05:59:00.000Z',
-            durationSeconds: 120,
-            eventType: 'a',
-          },
-        ],
-      },
-    ],
   ])('rejects %s', async (_label, override) => {
     const repo = new FakeSessionRepository();
     const response = await request(createApp({ env, sessionRepository: repo }))
