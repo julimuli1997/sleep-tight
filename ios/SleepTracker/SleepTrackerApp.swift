@@ -3,6 +3,7 @@ import SwiftUI
 @main
 struct SleepTrackerApp: App {
     @ObservedObject private var widget = WidgetSync.shared
+    @StateObject private var auth = AuthStore()
     @Environment(\.scenePhase) private var scenePhase
 
     init() {
@@ -33,9 +34,11 @@ struct SleepTrackerApp: App {
                 // Above every `.sheet`, because none of them carries its own modifier.
                 .modifier(AppearanceScope())
                 .environmentObject(widget.manager)
+                .environmentObject(auth)
                 .onOpenURL { widget.open($0) }
                 .task {
                     widget.attach()
+                    await auth.bootstrap()
                     // `-widget.probe …` only. Inert otherwise; see WidgetProbe.
                     await WidgetProbe.runIfRequested(manager: widget.manager)
                 }

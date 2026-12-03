@@ -21,6 +21,13 @@ same time. Read this before starting work; append a line when you stop.
 
 ## Entries
 
+- 2026-12-03 — **dev-engineer (ios-auth)**. `feat/auth` (from `feat/backend`): auth services
+  (`ServerConfig`, `AuthAPI`, `AuthStore`), Keychain session/device accounts, Login/Signup/
+  Account views, auth gate, Settings account row, Apple entitlement + script gate. Simulator
+  build and `check.sh` green. Device Apple Sign-In unverified: a profile without the capability
+  strips the entitlement, and `widget-entitlements.sh --check` then fails loudly. `server/`,
+  `ios/` recording/analysis code and widget snapshot untouched.
+
 - 2026-12-03 — **dev-engineer (backend)**. New `server/` on `feat/backend`: TypeScript
   Express scaffold, Drizzle schema + first migration, auth (Apple, email/password, JWT +
   rotating refresh), tests, Docker, server CI. `typecheck`/`lint`/`test` (75)/`build` green;

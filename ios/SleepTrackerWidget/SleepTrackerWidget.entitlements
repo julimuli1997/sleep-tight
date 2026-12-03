@@ -5,7 +5,8 @@
 	<!-- The same shared group as the app's second keychain group: that pairing is the
 	     whole bridge. A widget extension cannot see the app's container, and this Mac's
 	     team cannot provision an App Group (docs/widget.md §3), so one keychain item is
-	     the channel. This target must never list the app's private group.
+	     the channel. This target must never list the app's private group or the
+	     Sign in with Apple capability.
 
 	     Written by scripts/widget-entitlements.sh, not by hand: Xcode rewrites this file
 	     to `<dict/>` on any signing run whose profile cannot grant the group. Edit the

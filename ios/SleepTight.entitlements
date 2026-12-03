@@ -5,7 +5,8 @@
 	<!-- Two keychain groups, private first. The app's own application-identifier group
 	     holds every app-owned secret, including the model provider key; the widget is
 	     not a member of it. The shared group carries only the widget snapshot and the
-	     one pending press — nothing secret, nothing large.
+	     one pending press — nothing secret, nothing large. Sign in with Apple is an
+	     app-only capability and must never reach the widget.
 
 	     Written by scripts/widget-entitlements.sh, not by hand: Xcode rewrites this file
 	     to `<dict/>` on any signing run whose profile cannot grant the group. Edit the
@@ -14,6 +15,10 @@
 	<array>
 		<string>MGUHXFAC67.com.julimuli1997.SleepTracker</string>
 		<string>MGUHXFAC67.com.julimuli1997.SleepTracker.shared</string>
+	</array>
+	<key>com.apple.developer.applesignin</key>
+	<array>
+		<string>Default</string>
 	</array>
 </dict>
 </plist>

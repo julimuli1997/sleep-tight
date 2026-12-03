@@ -28,6 +28,12 @@ enum KeychainHelper {
     /// separate credentials.
     private static let speechAccount = "speechKey"
 
+    /// Backend session material. Separate accounts, same private group and the same
+    /// `AfterFirstUnlock` class as the provider key. Tokens never go to UserDefaults.
+    private static let accessTokenAccount = "auth.accessToken"
+    private static let refreshTokenAccount = "auth.refreshToken"
+    private static let deviceIdAccount = "auth.deviceId"
+
     /// Accounts earlier builds wrote under the same service. `authToken` is the retired
     /// server credential; `apiURL` is its configuration. Both are app-owned and must not
     /// stay in the group the widget can read.
@@ -113,6 +119,49 @@ enum KeychainHelper {
 
     static func deleteSpeechKey() {
         delete(key: speechAccount, group: privateAccessGroup)
+    }
+
+    // MARK: - Backend session
+
+    /// Writes both tokens. Access first: if the second write fails the caller
+    /// reports the OSStatus and clears the pair rather than keeping half a session.
+    @discardableResult
+    static func saveAuthSession(accessToken: String, refreshToken: String) -> OSStatus {
+        let access = save(key: accessTokenAccount, value: accessToken, group: privateAccessGroup)
+        guard access == errSecSuccess else { return access }
+        let refresh = save(key: refreshTokenAccount, value: refreshToken, group: privateAccessGroup)
+        if refresh != errSecSuccess {
+            delete(key: accessTokenAccount, group: privateAccessGroup)
+        }
+        return refresh
+    }
+
+    /// Both tokens or nothing: a refresh token without an access token cannot start.
+    static func loadAuthSession() -> (accessToken: String, refreshToken: String)? {
+        guard let access = read(key: accessTokenAccount, group: privateAccessGroup),
+              let refresh = read(key: refreshTokenAccount, group: privateAccessGroup)
+        else { return nil }
+        return (access, refresh)
+    }
+
+    static func clearAuthSession() {
+        delete(key: accessTokenAccount, group: privateAccessGroup)
+        delete(key: refreshTokenAccount, group: privateAccessGroup)
+    }
+
+    /// One stable UUID for the install. A failed write still returns the value for
+    /// this launch; the next launch generates another rather than reusing nothing.
+    static func loadOrCreateDeviceId() -> String {
+        if let existing = read(key: deviceIdAccount, group: privateAccessGroup),
+           !existing.isEmpty {
+            return existing
+        }
+        let generated = UUID().uuidString
+        let status = save(key: deviceIdAccount, value: generated, group: privateAccessGroup)
+        if status != errSecSuccess && status != errSecDuplicateItem {
+            log.warning("auth device id: could not persist, OSStatus \(Int(status))")
+        }
+        return generated
     }
 
     // MARK: - Migration

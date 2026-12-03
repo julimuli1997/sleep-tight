@@ -4,6 +4,7 @@ import SwiftUI
 /// with the backend: the app has no server to point at and no account to hold.
 struct SettingsView: View {
     @EnvironmentObject var sessionManager: SleepSessionManager
+    @EnvironmentObject private var auth: AuthStore
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.colorScheme) private var scheme
     /// The pill bar's measured clearance. This tab owns its own `ScrollView`, so it
@@ -38,6 +39,20 @@ struct SettingsView: View {
                         identity
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .card(padding: Space.xl)
+
+                        VStack(alignment: .leading, spacing: Space.s) {
+                            SectionLabel(text: "Account")
+                            NavigationLink {
+                                AccountView()
+                            } label: {
+                                infoRow("Account", accountSummary, chevron: true)
+                            }
+                            .buttonStyle(.plain)
+                            .card(padding: Space.xl)
+                            caption(auth.isAuthenticated
+                                    ? "Server, Apple ID linking and sign-out."
+                                    : "No account is signed in. Recording stays on this iPhone.")
+                        }
 
                         VStack(alignment: .leading, spacing: Space.s) {
                             SectionLabel(text: "Recording")
@@ -114,6 +129,11 @@ struct SettingsView: View {
         let config = LocalSettings.config()
         guard config.hasKey else { return "No key saved. Add one to analyze a night." }
         return "\(config.provider) · \(config.model)"
+    }
+
+    private var accountSummary: String {
+        if let email = auth.user?.email { return email }
+        return auth.isOffline ? "Offline / Not signed in" : "Not signed in"
     }
 
     /// The row every card uses: label leading, value trailing, and a stack at

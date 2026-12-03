@@ -52,8 +52,8 @@ team_id() {
 }
 
 write_file() {
-    local path="$1" note="$2"
-    shift 2
+    local path="$1" note="$2" applesignin="$3"
+    shift 3
     local groups=("$@")
     local group
     {
@@ -75,6 +75,16 @@ PLIST
         done
         cat <<PLIST
 	</array>
+PLIST
+        if [[ "$applesignin" == "yes" ]]; then
+            cat <<PLIST
+	<key>com.apple.developer.applesignin</key>
+	<array>
+		<string>Default</string>
+	</array>
+PLIST
+        fi
+        cat <<PLIST
 </dict>
 </plist>
 PLIST
@@ -125,6 +135,19 @@ main() {
             failed=1
         fi
 
+        # Sign in with Apple belongs to the app only. A signing profile that cannot
+        # grant it rewrites the file to `<dict/>`; this gate is what makes that loud.
+        if ! grep -Fq '<key>com.apple.developer.applesignin</key>' "$APP_ENTITLEMENTS" 2>/dev/null \
+            || ! grep -F -A2 '<key>com.apple.developer.applesignin</key>' "$APP_ENTITLEMENTS" 2>/dev/null \
+                | grep -Fq '<string>Default</string>'; then
+            printf 'missing: ios/SleepTight.entitlements does not carry com.apple.developer.applesignin = Default\n' >&2
+            failed=1
+        fi
+        if grep -Fq 'com.apple.developer.applesignin' "$WIDGET_ENTITLEMENTS" 2>/dev/null; then
+            printf 'widget: the widget must not carry com.apple.developer.applesignin\n' >&2
+            failed=1
+        fi
+
         if (( failed )); then
             printf 'run: scripts/widget-entitlements.sh\n' >&2
             exit 1
@@ -138,14 +161,16 @@ main() {
         "Two keychain groups, private first. The app's own application-identifier group
 	     holds every app-owned secret, including the model provider key; the widget is
 	     not a member of it. The shared group carries only the widget snapshot and the
-	     one pending press — nothing secret, nothing large." \
-        "$private_group" "$group"
+	     one pending press — nothing secret, nothing large. Sign in with Apple is an
+	     app-only capability and must never reach the widget." \
+        "yes" "$private_group" "$group"
     write_file "$WIDGET_ENTITLEMENTS" \
         "The same shared group as the app's second keychain group: that pairing is the
 	     whole bridge. A widget extension cannot see the app's container, and this Mac's
 	     team cannot provision an App Group (docs/widget.md §3), so one keychain item is
-	     the channel. This target must never list the app's private group." \
-        "$group"
+	     the channel. This target must never list the app's private group or the
+	     Sign in with Apple capability." \
+        "no" "$group"
     printf 'wrote app entitlements with %s (private, first) then %s; widget with %s\n' \
         "$private_group" "$group" "$group"
 }

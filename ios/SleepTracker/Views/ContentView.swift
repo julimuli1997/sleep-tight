@@ -2,21 +2,26 @@ import SwiftUI
 
 struct ContentView: View {
     @EnvironmentObject var sessionManager: SleepSessionManager
+    @EnvironmentObject private var auth: AuthStore
     let sleepRoute: UUID?
 
     /// Owns cross-screen navigation ("show this event on the graph"). Created here so the
     /// History list and the graph it pushes share one instance.
     @StateObject private var insightsRouter = InsightsRouter()
 
-    /// No login gate: with no backend there is no account, and a screen that asks for
-    /// one would be the last piece of the retired server still standing in the way.
     var body: some View {
-        MainTabView(sleepRoute: sleepRoute)
-            .tint(Theme.indigo)
-            .environmentObject(insightsRouter)
-            .modifier(WidthProbe())
-            // Inert without a launch argument; see AnalysisProbe.
-            .task { await AnalysisProbe.runIfRequested(manager: sessionManager) }
+        Group {
+            if auth.isAuthenticated || auth.isOffline {
+                MainTabView(sleepRoute: sleepRoute)
+                    .tint(Theme.indigo)
+                    .environmentObject(insightsRouter)
+                    .modifier(WidthProbe())
+                    // Inert without a launch argument; see AnalysisProbe.
+                    .task { await AnalysisProbe.runIfRequested(manager: sessionManager) }
+            } else {
+                LoginView()
+            }
+        }
     }
 }
 
