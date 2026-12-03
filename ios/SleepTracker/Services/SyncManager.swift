@@ -121,7 +121,7 @@ final class SyncManager: ObservableObject {
             try await api.list(since: nil, accessToken: $0)
         }
         let localIDs = Set(sessionManager.savedSessions.map(\.id))
-        var downloaded: [SleepSession] = []
+        var downloaded: [(session: SleepSession, summary: ServerSessionSummary)] = []
 
         for summary in list.sessions {
             if localIDs.contains(summary.id) { continue }
@@ -129,12 +129,26 @@ final class SyncManager: ObservableObject {
             let full = try await withAuthRetry(auth: auth) {
                 try await api.get(id: summary.id, accessToken: $0)
             }
-            downloaded.append(full.asSleepSession())
+            downloaded.append((full.asSleepSession(), summary))
         }
 
-        if !downloaded.isEmpty {
-            downloadedCount += sessionManager.mergeRemoteSessions(downloaded)
+        guard !downloaded.isEmpty else { return }
+        let inserted = sessionManager.mergeRemoteSessions(downloaded.map(\.session))
+        // Seed the sync state for each newly downloaded night. Without this the next
+        // sync sees a local row with no serverUpdatedAt and uploads it, which the
+        // server answers with a conflict because the copy already exists there.
+        if inserted == downloaded.count {
+            for item in downloaded {
+                guard let hash = SyncAPI.localHash(for: item.session) else { continue }
+                store.setSynced(
+                    id: item.session.id,
+                    localHash: hash,
+                    serverUpdatedAt: item.summary.updatedAt,
+                    status: item.summary.status
+                )
+            }
         }
+        downloadedCount += inserted
     }
 
     // MARK: - Auth

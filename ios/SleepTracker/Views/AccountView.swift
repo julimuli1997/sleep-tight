@@ -89,7 +89,7 @@ struct AccountView: View {
                     .foregroundStyle(.secondary)
             }
             if auth.user == nil, auth.isOffline {
-                Text("Recording, analysis and history stay on this iPhone. Night sync is not enabled yet.")
+                Text("Recording, analysis and history stay on this iPhone. Night sync is off while you are offline. Sign in to sync completed nights.")
                     .font(TypeScale.caption.font)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
