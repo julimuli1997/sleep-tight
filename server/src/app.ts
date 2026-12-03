@@ -26,12 +26,15 @@ import { createAppleVerifier, type AppleVerifier } from './auth/apple.js';
 import { createMailer, type Mailer } from './auth/mailer.js';
 import { getAuthRepository } from './auth/repository.drizzle.js';
 import type { AuthRepository } from './auth/repository.js';
+import { getSessionRepository } from './sessions/repository.drizzle.js';
+import type { SessionRepository } from './sessions/repository.js';
 import { createV1Router } from './routes/v1.js';
 
 export interface AppDeps {
   env?: Env;
   logger?: Logger;
   authRepository?: AuthRepository;
+  sessionRepository?: SessionRepository;
   appleVerifier?: AppleVerifier;
   mailer?: Mailer;
   rateLimitStore?: RateLimitStore;
@@ -153,6 +156,7 @@ export function createApp(options: AppDeps = {}): Express {
   const log = options.logger ?? defaultLogger;
   const store = options.rateLimitStore ?? createRateLimitStore();
   const repo = options.authRepository ?? getAuthRepository();
+  const sessionRepository = options.sessionRepository ?? getSessionRepository();
   const verifier = options.appleVerifier ?? createAppleVerifier(config);
   const mailer = options.mailer ?? createMailer(config, log);
   const databaseCheck = options.databaseCheck ?? defaultDatabaseCheck;
@@ -197,6 +201,7 @@ export function createApp(options: AppDeps = {}): Express {
       verifier,
       mailer,
       store,
+      sessionRepository,
     }),
   );
 

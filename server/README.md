@@ -104,11 +104,11 @@ Plan §3 does not mention two fields that the shipped `SleepSession` has:
 - `sessions.status TEXT NOT NULL DEFAULT 'completed'` — mirrors
   `SleepSession.status` (`"recording"`, `"completed"`, …).
 - `sessions.motion_samples JSONB NULL` — mirrors
-  `SleepSession.motionSamples` (`[{id, timestamp, acc_x, acc_y, acc_z}]`).
-  Nullable because most nights have none.
+  `SleepSession.motionSamples` (`[{id, timestamp, accX, accY, accZ}]`, camelCase
+  on the wire). Nullable because most nights have none.
 
 `AudioEvent` → `session_events` mapping (the table keeps plan §3's column names;
-the future sync route converts):
+the sync router converts):
 
 | iOS `AudioEvent` | `session_events` |
 |---|---|
@@ -173,6 +173,57 @@ Error shape:
 Stacks, causes and secrets are never serialized. Data routes enforce
 `user_id = req.user.id`; auth middleware is mandatory on protected routes.
 
+### Session sync endpoints
+
+All require `Authorization: Bearer <access token>` and are scoped to the caller.
+A session owned by someone else returns `404` (`session_not_found`), never a
+different error.
+
+| Method | Path | Notes |
+|---|---|---|
+| GET | `/sessions?since=&limit=&offset=` | `updatedAt DESC`; limit 1–100 (default 50), offset ≥ 0 |
+| POST | `/sessions` | Create + events in one transaction; `201` |
+| GET | `/sessions/:id` | Full shape with events |
+| PUT | `/sessions/:id` | Requires `baseUpdatedAt`; replaces all events |
+| DELETE | `/sessions/:id` | Cascades events/clips/analyses; `204` |
+| GET | `/sync/status` | `{sessions, clips, analyses, lastSessionUpdatedAt}` counts |
+
+List response:
+
+```json
+{ "sessions": [{ "id": "...", "startedAt": "...", "endedAt": "...",
+  "status": "completed", "title": null, "localHash": "...", "serverHash": "...",
+  "updatedAt": "...", "eventCount": 3 }],
+  "total": 10, "limit": 50, "offset": 0 }
+```
+
+Create/update request (camelCase on the wire; ISO-8601 with offset):
+
+```json
+{ "id": "<uuid>", "startedAt": "...", "endedAt": "...", "status": "completed",
+  "title": "...", "localHash": "...",
+  "motionSamples": [{ "id": "<uuid>", "timestamp": "...", "accX": 0, "accY": 0, "accZ": 1 }],
+  "events": [{ "id": "<uuid>", "occurredAt": "...", "durationSeconds": 30,
+    "eventType": "snore", "transcript": "...", "features": { "duration_seconds": 30,
+    "sample_rate": 16000, "peak_dbfs": -3.2, "rms_dbfs": -29.9,
+    "zcr_per_second": 2187, "spectral_centroid_hz": 1619,
+    "band_energy_db": { "low_60_300": -20 } } }] }
+```
+
+`features` keeps the device's snake_case `AudioFeatures` keys and is validated
+strictly. Event offsets are derived, not accepted: `occurredAt` must fall inside
+`[startedAt, endedAt]`, events must be sorted by `occurredAt`, durations are
+0–3600 s, ids are unique, and at most 50,000 motion samples are accepted.
+`serverHash` is SHA-256 over the normalized session/events/motion. `POST` with an
+existing id returns `200` with the stored session when `localHash` matches on
+both sides, otherwise `409 session_conflict` with
+`details: { serverUpdatedAt, serverHash, server }`. `PUT` compares
+`baseUpdatedAt`, replaces events atomically, and preserves the stored `status`
+when the body omits it. `GET /sessions/:id` returns:
+`{session: {id, startedAt, endedAt, status, title, localHash, serverHash,
+createdAt, updatedAt, motionSamples, events: [{id, occurredAt, durationSeconds,
+eventType, transcript, features}]}}`.
+
 ### Rate limits
 
 Values from plan §9, implemented with an in-memory fixed-window store:
@@ -185,7 +236,7 @@ Values from plan §9, implemented with an in-memory fixed-window store:
 | `/auth/reset-password` | 5 | 1 hour |
 | `/auth/refresh` | 30 | 15 min |
 | Authenticated endpoints | 100 | 1 min |
-| `POST /sessions` (phase 4) | 30 | 1 min |
+| `POST /sessions` | 30 | 1 min |
 | Clip presign (phase 5) | 20 | 1 min |
 
 Responses carry `X-RateLimit-Limit`, `X-RateLimit-Remaining`,
@@ -214,8 +265,9 @@ Responses carry `X-RateLimit-Limit`, `X-RateLimit-Remaining`,
 - **S3 `not_configured` is healthy.** `/health` returns 200 when S3 is absent and
   503 only when a configured bucket is unreachable. Database failure is always
   503.
-- **Session/clip/analysis/sync endpoints are not implemented yet** (phases 4–6).
-  Their tables, indexes and limiter configs exist.
+- **Clip upload, analysis and upload-queue endpoints are not implemented yet**
+  (phases 5–6). Session CRUD and sync counts are implemented; their tables,
+  indexes and limiter configs exist.
 
 ## Testing
 
@@ -226,8 +278,8 @@ npm test
 Vitest covers env validation, password policy and bcrypt, JWT sign/verify,
 opaque-token hashing, refresh rotation and replay revocation (fake repository),
 Apple claim validation and account linking, rate-limit values/store, and
-supertest flows for `/health`, 404, validation errors, auth, logout and
-rate-limit headers. No live Postgres is required.
+supertest flows for `/health`, 404, validation errors, auth, logout,
+session CRUD/sync and rate-limit headers. No live Postgres is required.
 
 ## Docker
 

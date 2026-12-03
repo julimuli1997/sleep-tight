@@ -25,9 +25,9 @@ export interface AcousticMetrics {
 export interface MotionSample {
   id: string;
   timestamp: string;
-  acc_x: number;
-  acc_y: number;
-  acc_z: number;
+  accX: number;
+  accY: number;
+  accZ: number;
 }
 
 /** Analysis result as stored by the client (`SessionAnalysis`). */

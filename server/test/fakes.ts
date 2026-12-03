@@ -1,6 +1,17 @@
 import { randomUUID } from 'node:crypto';
 import type { AppleClaims, AppleVerifier } from '../src/auth/apple.js';
 import type { Mailer, PasswordResetEmail } from '../src/auth/mailer.js';
+import type { MotionSample } from '../src/db/schema.js';
+import type {
+  SessionFullRecord,
+  SessionListOptions,
+  SessionListResult,
+  SessionRepository,
+  SessionSummaryRecord,
+  SessionUpdateInput,
+  SessionWriteInput,
+  SyncStatus,
+} from '../src/sessions/repository.js';
 import type {
   AuthRepository,
   NewRefreshTokenRecord,
@@ -240,5 +251,146 @@ export class FakeMailer implements Mailer {
 
   async sendPasswordReset(email: PasswordResetEmail): Promise<void> {
     this.sent.push(email);
+  }
+}
+
+function cloneSession(record: SessionFullRecord): SessionFullRecord {
+  return {
+    ...record,
+    motionSamples:
+      record.motionSamples === null
+        ? null
+        : record.motionSamples.map((sample: MotionSample) => ({ ...sample })),
+    events: record.events.map((event) => ({ ...event })),
+  };
+}
+
+function summaryOf(record: SessionFullRecord): SessionSummaryRecord {
+  return {
+    id: record.id,
+    startTime: record.startTime,
+    endTime: record.endTime,
+    title: record.title,
+    status: record.status,
+    localHash: record.localHash,
+    serverHash: record.serverHash,
+    updatedAt: record.updatedAt,
+    eventCount: record.events.length,
+  };
+}
+
+/** In-memory `SessionRepository` matching the Drizzle semantics. */
+export class FakeSessionRepository implements SessionRepository {
+  readonly sessions = new Map<string, SessionFullRecord>();
+  private readonly extras = new Map<string, { clips: number; analyses: number }>();
+
+  seed(record: SessionFullRecord): SessionFullRecord {
+    const clone = cloneSession(record);
+    this.sessions.set(clone.id, clone);
+    return clone;
+  }
+
+  setSyncExtras(userId: string, extras: { clips: number; analyses: number }): void {
+    this.extras.set(userId, extras);
+  }
+
+  async listSessions(userId: string, options: SessionListOptions): Promise<SessionListResult> {
+    const matches = [...this.sessions.values()]
+      .filter(
+        (session) =>
+          session.userId === userId &&
+          (options.since === undefined || session.updatedAt.getTime() >= options.since.getTime()),
+      )
+      .sort((a, b) => {
+        const byUpdated = b.updatedAt.getTime() - a.updatedAt.getTime();
+        return byUpdated !== 0 ? byUpdated : b.id.localeCompare(a.id);
+      });
+
+    return {
+      sessions: matches.slice(options.offset, options.offset + options.limit).map(summaryOf),
+      total: matches.length,
+    };
+  }
+
+  async findSessionById(id: string): Promise<SessionFullRecord | null> {
+    const record = this.sessions.get(id);
+    return record === undefined ? null : cloneSession(record);
+  }
+
+  async getSession(id: string, userId: string): Promise<SessionFullRecord | null> {
+    const record = this.sessions.get(id);
+    return record === undefined || record.userId !== userId ? null : cloneSession(record);
+  }
+
+  async createSession(input: SessionWriteInput): Promise<SessionFullRecord> {
+    const now = new Date();
+    const record: SessionFullRecord = {
+      id: input.id,
+      userId: input.userId,
+      startTime: input.startTime,
+      endTime: input.endTime,
+      title: input.title,
+      status: input.status,
+      motionSamples: input.motionSamples,
+      localHash: input.localHash,
+      serverHash: input.serverHash,
+      createdAt: now,
+      updatedAt: now,
+      events: input.events,
+    };
+    this.sessions.set(record.id, cloneSession(record));
+    return cloneSession(record);
+  }
+
+  async updateSession(input: SessionUpdateInput): Promise<SessionFullRecord | null> {
+    const existing = this.sessions.get(input.id);
+    if (
+      existing === undefined ||
+      existing.userId !== input.userId ||
+      existing.updatedAt.getTime() !== input.baseUpdatedAt.getTime()
+    ) {
+      return null;
+    }
+    const updated: SessionFullRecord = {
+      id: input.id,
+      userId: input.userId,
+      startTime: input.startTime,
+      endTime: input.endTime,
+      title: input.title,
+      status: input.status,
+      motionSamples: input.motionSamples,
+      localHash: input.localHash,
+      serverHash: input.serverHash,
+      createdAt: existing.createdAt,
+      updatedAt: new Date(Math.max(Date.now(), input.baseUpdatedAt.getTime() + 1)),
+      events: input.events,
+    };
+    this.sessions.set(updated.id, cloneSession(updated));
+    return cloneSession(updated);
+  }
+
+  async deleteSession(id: string, userId: string): Promise<boolean> {
+    const existing = this.sessions.get(id);
+    if (existing === undefined || existing.userId !== userId) return false;
+    this.sessions.delete(id);
+    return true;
+  }
+
+  async getSyncStatus(userId: string): Promise<SyncStatus> {
+    const owned = [...this.sessions.values()].filter((session) => session.userId === userId);
+    const extras = this.extras.get(userId) ?? { clips: 0, analyses: 0 };
+    const last = owned.reduce<Date | null>(
+      (latest, session) =>
+        latest === null || session.updatedAt.getTime() > latest.getTime()
+          ? session.updatedAt
+          : latest,
+      null,
+    );
+    return {
+      sessions: owned.length,
+      clips: extras.clips,
+      analyses: extras.analyses,
+      lastSessionUpdatedAt: last,
+    };
   }
 }
