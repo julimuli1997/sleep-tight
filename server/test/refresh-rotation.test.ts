@@ -121,7 +121,7 @@ describe('refresh rotation', () => {
 
     await expect(
       refreshSession(repo, env, { refreshToken: session.token }, now),
-    ).rejects.toMatchObject({ code: 'refresh_token_reused' });
+    ).rejects.toMatchObject({ status: 401, code: 'refresh_token_reused' });
     expect(repo.revokeAllCalls).toHaveLength(1);
     expect(repo.activeRefreshTokensFor(user.id)).toHaveLength(0);
   });

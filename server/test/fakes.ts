@@ -3,7 +3,6 @@ import type { AppleClaims, AppleVerifier } from '../src/auth/apple.js';
 import type { Mailer, PasswordResetEmail } from '../src/auth/mailer.js';
 import type {
   AuthRepository,
-  NewPasswordResetTokenRecord,
   NewRefreshTokenRecord,
   NewUserRecord,
   PasswordResetTokenRecord,
@@ -166,18 +165,6 @@ export class FakeAuthRepository implements AuthRepository {
     return true;
   }
 
-  async createPasswordResetToken(input: NewPasswordResetTokenRecord): Promise<void> {
-    const record: PasswordResetTokenRecord = {
-      id: randomUUID(),
-      userId: input.userId,
-      tokenHash: input.tokenHash,
-      expiresAt: input.expiresAt,
-      usedAt: null,
-      createdAt: new Date(),
-    };
-    this.resetTokens.set(record.id, record);
-  }
-
   async replacePasswordResetToken(
     userId: string,
     tokenHash: string,
@@ -195,7 +182,15 @@ export class FakeAuthRepository implements AuthRepository {
         this.resetTokens.set(id, { ...token, usedAt: now });
       }
     }
-    await this.createPasswordResetToken({ userId, tokenHash, expiresAt });
+    const record: PasswordResetTokenRecord = {
+      id: randomUUID(),
+      userId,
+      tokenHash,
+      expiresAt,
+      usedAt: null,
+      createdAt: now,
+    };
+    this.resetTokens.set(record.id, record);
   }
 
   async resetPasswordWithToken(

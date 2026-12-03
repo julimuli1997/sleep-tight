@@ -9,7 +9,6 @@ import {
 } from '../db/schema.js';
 import type {
   AuthRepository,
-  NewPasswordResetTokenRecord,
   NewRefreshTokenRecord,
   NewUserRecord,
   RefreshTokenRecord,
@@ -120,10 +119,6 @@ export class DrizzleAuthRepository implements AuthRepository {
       await tx.insert(refreshTokens).values(next);
       return true;
     });
-  }
-
-  async createPasswordResetToken(input: NewPasswordResetTokenRecord): Promise<void> {
-    await getDb().insert(passwordResetTokens).values(input);
   }
 
   async replacePasswordResetToken(

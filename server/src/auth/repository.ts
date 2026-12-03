@@ -48,12 +48,6 @@ export interface PasswordResetTokenRecord {
   createdAt: Date;
 }
 
-export interface NewPasswordResetTokenRecord {
-  userId: string;
-  tokenHash: string;
-  expiresAt: Date;
-}
-
 /**
  * All auth persistence behind one interface so rotation, replay and reset logic
  * can be unit-tested with a fake repository and no Postgres.
@@ -76,12 +70,12 @@ export interface AuthRepository {
   revokeAllRefreshTokensForUser(userId: string, at: Date): Promise<void>;
   /**
    * Atomically revoke `oldTokenId` (only if still active) and insert the next
-   * token. Returns false when another request already rotated it — the caller
-   * treats that as replay and revokes the user's whole family.
+   * token. Returns false when another request already rotated the row or the
+   * row was deleted (logout). The caller re-reads the token by hash and only
+   * revokes the whole family when the row still exists and is revoked.
    */
   rotateRefreshToken(oldTokenId: string, at: Date, next: NewRefreshTokenRecord): Promise<boolean>;
 
-  createPasswordResetToken(input: NewPasswordResetTokenRecord): Promise<void>;
   /**
    * One transaction: mark every active reset token for the user used, then
    * insert the new one. A newly requested link is the only usable link.
