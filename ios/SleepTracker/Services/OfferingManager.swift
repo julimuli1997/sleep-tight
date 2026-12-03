@@ -11,7 +11,8 @@ final class OfferingManager: ObservableObject {
     @Published private(set) var isLoading = true
 
     private init() {
-        fetchOfferings()
+        // Fetching needs Purchases.configure(), which EntitlementService performs.
+        // The app starts that fetch after configuration.
     }
 
     /// Fetches the latest offerings from RevenueCat and caches them.

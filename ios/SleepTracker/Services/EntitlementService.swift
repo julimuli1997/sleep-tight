@@ -28,6 +28,8 @@ final class EntitlementService: ObservableObject {
         Purchases.configure(withAPIKey: apiKey)
         Purchases.logLevel = .debug
 
+        // Configuration must precede any Purchases.shared access.
+        offerings.fetchOfferings()
         // Load initial entitlements.
         updatePremiumStatus()
     }
