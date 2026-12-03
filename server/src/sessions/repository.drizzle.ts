@@ -193,7 +193,7 @@ export class DrizzleSessionRepository implements SessionRepository {
           serverHash: input.serverHash,
           // Millisecond-aligned and strictly monotonic: two PUTs echoing the
           // same baseUpdatedAt cannot both match the conditional WHERE.
-          updatedAt: sql`greatest(date_trunc('milliseconds', ${now}), date_trunc('milliseconds', ${sessions.updatedAt}) + interval '1 millisecond')`,
+          updatedAt: sql`greatest(date_trunc('milliseconds', ${now}::timestamptz), date_trunc('milliseconds', ${sessions.updatedAt}) + interval '1 millisecond')`,
         })
         .where(
           and(
