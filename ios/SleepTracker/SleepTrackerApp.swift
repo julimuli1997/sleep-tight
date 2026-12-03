@@ -5,6 +5,7 @@ struct SleepTrackerApp: App {
     @ObservedObject private var widget = WidgetSync.shared
     @StateObject private var auth = AuthStore()
     @StateObject private var sync = SyncManager.shared
+    @StateObject private var offerings = OfferingManager()
     @Environment(\.scenePhase) private var scenePhase
 
     init() {
@@ -37,6 +38,8 @@ struct SleepTrackerApp: App {
                 .environmentObject(widget.manager)
                 .environmentObject(auth)
                 .environmentObject(sync)
+                .environmentObject(offerings)
+                .environmentObject(EntitlementService.shared)
                 .onOpenURL { widget.open($0) }
                 .task {
                     widget.attach()

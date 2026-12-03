@@ -7,6 +7,9 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		F1A2B3C4D5E6F7A8B9C0D1E2 /* EntitlementService.swift in Sources */ = {isa = PBXBuildFile; fileRef = E2F3A4B5C6D7E8F9A0B1C2D3 /* EntitlementService.swift */; };
+		D3E4F5A6B7C8D9E0F1A2B3C4 /* PaywallView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C4D5E6F7A8B9C0D1E2F3A4B5 /* PaywallView.swift */; };
+		A7B8C9D0E1F2A3B4C5D6E7F8 /* OfferingManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = B8C9D0E1F2A3B4C5D6E7F8A9 /* OfferingManager.swift */; };
 		00A3FDE6E382C6D3C6C7DF6B /* InsightsStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 41468D924349A534959CB493 /* InsightsStore.swift */; };
 		01DFEBE06415952C10698E07 /* WidgetShared.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3BF23A2DA45F09AE67FAF118 /* WidgetShared.swift */; };
 		02930FBBCBB4AB854B3AEC3D /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = E387F2E45980010C92D5E0B8 /* Assets.xcassets */; };
@@ -249,6 +252,9 @@
 		FA14DD1B33DD0CA83BA39159 /* AccountView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccountView.swift; sourceTree = "<group>"; };
 		FB0CDB114280DF14975E0511 /* SleepTimerController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SleepTimerController.swift; sourceTree = "<group>"; };
 		FB7386C7CB655DE57C4036AA /* Theme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Theme.swift; sourceTree = "<group>"; };
+		E2F3A4B5C6D7E8F9A0B1C2D3 /* EntitlementService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EntitlementService.swift; sourceTree = "<group>"; };
+		C4D5E6F7A8B9C0D1E2F3A4B5 /* PaywallView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PaywallView.swift; sourceTree = "<group>"; };
+		B8C9D0E1F2A3B4C5D6E7F8A9 /* OfferingManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OfferingManager.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXGroup section */
@@ -334,6 +340,8 @@
 				BDB91B594BDA5DAC56249D67 /* TransportPolicy.swift */,
 				D365E6421C36CB9A5399631C /* WidgetProbe.swift */,
 				1949448D65EE11BF385BFEAD /* WidgetSync.swift */,
+				E2F3A4B5C6D7E8F9A0B1C2D3 /* EntitlementService.swift */,
+				B8C9D0E1F2A3B4C5D6E7F8A9 /* OfferingManager.swift */,
 			);
 			path = Services;
 			sourceTree = "<group>";
@@ -380,6 +388,7 @@
 				D7CD76956E7DC9E09CF1091C /* SoundsView.swift */,
 				DA71CD32D273926BB915D523 /* Starfield.swift */,
 				FB7386C7CB655DE57C4036AA /* Theme.swift */,
+				C4D5E6F7A8B9C0D1E2F3A4B5 /* PaywallView.swift */,
 			);
 			path = Views;
 			sourceTree = "<group>";
@@ -621,6 +630,9 @@
 				85C7680074C985E7D9AD48EC /* WidgetPublish.swift in Sources */,
 				01DFEBE06415952C10698E07 /* WidgetShared.swift in Sources */,
 				6337473AAE1175F828F80C76 /* WidgetSync.swift in Sources */,
+				F1A2B3C4D5E6F7A8B9C0D1E2 /* EntitlementService.swift in Sources */,
+				D3E4F5A6B7C8D9E0F1A2B3C4 /* PaywallView.swift in Sources */,
+				A7B8C9D0E1F2A3B4C5D6E7F8 /* OfferingManager.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

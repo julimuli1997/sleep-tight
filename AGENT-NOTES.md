@@ -28,6 +28,19 @@ same time. Read this before starting work; append a line when you stop.
   strips the entitlement, and `widget-entitlements.sh --check` then fails loudly. `server/`,
   `ios/` recording/analysis code and widget snapshot untouched.
 
+- 2026-12-03 — **dev-engineer (paywall)**. `feat/paywall` (from `feat/auth`): RevenueCat SDK
+  added via SPM (purchases-ios ≥5.0.0). New `OfferingManager` fetches products from
+  RevenueCat. `EntitlementService` manages configuration, entitlements, purchases, restore,
+  and Customer Center. `PaywallView` shows all available products (lifetime, yearly, monthly)
+  with formatted prices and subscribe buttons. `SyncManager` gated on premium entitlement —
+  sync blocked for non-premium users with a clear message. SettingsView shows Premium card
+  (active status or "Upgrade to Premium" CTA) plus "Subscription settings" row that opens
+  RevenueCat Customer Center. `project.yml` configures `SLEEP_TIGHT_REVENUECAT` preprocessor
+  flag and `REVENUECAT_API_KEY` for Release builds only; Debug builds ship local-first.
+  Dashboard configured: product IDs `lifetime`, `yearly`, `monthly`; entitlement
+  `sleep_tight_pro`; offering `default`. Cloud analysis upload to backend not yet
+  implemented in iOS.
+
 - 2026-12-03 — **dev-engineer (backend)**. New `server/` on `feat/backend`: TypeScript
   Express scaffold, Drizzle schema + first migration, auth (Apple, email/password, JWT +
   rotating refresh), tests, Docker, server CI. `typecheck`/`lint`/`test` (75)/`build` green;

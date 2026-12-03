@@ -25,6 +25,20 @@ settings:
     DEVELOPMENT_TEAM: "MGUHXFAC67"
     CODE_SIGN_STYLE: Automatic
 
+configurations:
+  Debug:
+    baseSettings:
+      SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) SLEEP_TRACKER_APP"
+  Release:
+    baseSettings:
+      SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) SLEEP_TRACKER_APP SLEEP_TIGHT_REVENUECAT"
+      REVENUECAT_API_KEY: "test_ZXVNWzuPowkQhUmnNdWzThpdKAG"
+
+packages:
+  RevenueCat:
+    url: "https://github.com/revenuecat/purchases-ios"
+    from: "5.0.0"
+
 targets:
   SleepTracker:
     type: application
@@ -38,10 +52,10 @@ targets:
       base:
         # An input, not a generated plist: XcodeGen must not erase the shared group.
         CODE_SIGN_ENTITLEMENTS: SleepTight.entitlements
-        SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) SLEEP_TRACKER_APP"
     dependencies:
       - target: SleepTrackerWidget
         embed: true
+      - package: RevenueCat
     # Apple Health cross-check (optional, opt-in in the UI). `com.apple.developer.healthkit`
     # is NOT available with a free Apple ID: measured on this Mac, the signed device build
     # carries only application-identifier / team-identifier / get-task-allow

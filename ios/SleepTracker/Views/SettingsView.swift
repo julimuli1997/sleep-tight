@@ -24,6 +24,7 @@ struct SettingsView: View {
     }
 
     @State private var authSheet: AuthSheet?
+    @State private var showPaywall = false
 
     /// The whole settings surface of the feature: one switch.
     private var armingToggle: Binding<Bool> {
@@ -72,6 +73,40 @@ struct SettingsView: View {
                             caption(auth.isAuthenticated
                                     ? "Server, Apple Account linking, session sync and sign-out. Completed nights can sync when online."
                                     : "Optional. This iPhone works without an account. Sign in to sync completed nights.")
+                        }
+
+                        // MARK: - Premium
+
+                        VStack(alignment: .leading, spacing: Space.s) {
+                            SectionLabel(text: "Premium")
+
+                            // Upgrade / status row
+                            Button {
+                                showPaywall = true
+                            } label: {
+                                premiumRow
+                            }
+                            .buttonStyle(.plain)
+                            .card(padding: Space.xl)
+
+                            // Customer Center — manage subscription, payment method, etc.
+                            Button {
+                                EntitlementService.shared.showCustomerCenter()
+                            } label: {
+                                HStack {
+                                    Image(systemName: "creditcard")
+                                        .foregroundStyle(.secondary)
+                                    Text("Subscription settings")
+                                        .foregroundStyle(.secondary)
+                                    Spacer()
+                                    chevronGlyph
+                                }
+                                .frame(minHeight: 44)
+                            }
+                            .buttonStyle(.plain)
+                            .card(padding: Space.xl)
+
+                            caption("Sync your nights across devices and unlock cloud-powered analysis.")
                         }
 
                         VStack(alignment: .leading, spacing: Space.s) {
@@ -144,6 +179,11 @@ struct SettingsView: View {
                 LoginView(opensSignup: sheet == .signUp, isPresentedAsSheet: true)
                     .environmentObject(auth)
             }
+            .fullScreenCover(isPresented: $showPaywall) {
+                PaywallView()
+                    .environmentObject(EntitlementService.shared)
+                    .environmentObject(OfferingManager.shared)
+            }
         }
     }
 
@@ -158,6 +198,49 @@ struct SettingsView: View {
     private var accountSummary: String {
         if let email = auth.user?.email { return email }
         return "This iPhone only"
+    }
+
+    private var premiumRow: some View {
+        let isPremium = EntitlementService.shared.isPremium
+        return Group {
+            if dynamicTypeSize.isAccessibilitySize {
+                VStack(alignment: .leading, spacing: Space.xs) {
+                    HStack {
+                        Image(systemName: isPremium ? "crown.fill" : "crown")
+                            .foregroundStyle(isPremium ? Theme.indigo : .secondary)
+                        Text(isPremium ? "Premium" : "Upgrade to Premium")
+                            .fontWeight(.semibold)
+                    }
+                    .fixedSize(horizontal: false, vertical: true)
+                    HStack(spacing: Space.s) {
+                        Text(isPremium ? "Sync and cloud analysis active" : "Sync · Cloud analysis")
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                        if !isPremium { chevronGlyph }
+                    }
+                }
+            } else {
+                LabeledContent {
+                    HStack(spacing: Space.s) {
+                        Text(isPremium ? "Active" : "Sync · Cloud analysis")
+                            .foregroundStyle(.secondary)
+                            .multilineTextAlignment(.trailing)
+                            .fixedSize(horizontal: false, vertical: true)
+                        if !isPremium { chevronGlyph }
+                    }
+                } label: {
+                    HStack(spacing: Space.xs) {
+                        Image(systemName: isPremium ? "crown.fill" : "crown")
+                            .foregroundStyle(isPremium ? Theme.indigo : .secondary)
+                        Text(isPremium ? "Premium" : "Upgrade to Premium")
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                .frame(minHeight: 44)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .contentShape(Rectangle())
     }
 
     /// The row every card uses: label leading, value trailing, and a stack at
