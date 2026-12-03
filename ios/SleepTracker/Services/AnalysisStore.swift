@@ -66,7 +66,7 @@ enum AnalysisStore {
     /// answer and renders as the weaker claim: "Recorded", with the detail view's
     /// "Analyze with AI" path, and never a sparkle over nothing.
     ///
-    /// Read through `SleepSessionManager.analysisPresence`, which computes it once per
+    /// Read through `AnalysisCoordinator.analysisPresence`, which computes it once per
     /// list change. This function decodes, so it must not sit on a render path.
     enum Presence: Equatable {
         case analyzed

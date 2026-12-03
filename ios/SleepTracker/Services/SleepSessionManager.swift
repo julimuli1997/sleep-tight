@@ -32,66 +32,37 @@ final class SleepSessionManager: ObservableObject {
     /// `savedSessions` (clip extraction happens in between). Read-only, and the widget is the
     /// only consumer: it draws one idle snapshot from this instead of two.
     private(set) var finishedSession: SleepSession?
-    /// What each row may claim about its analysis, computed once per list change instead
-    /// of on every render: `AnalysisStore.presence` decodes the file to tell "analysed"
-    /// from "unreadable", and a row must not do that while it draws.
-    @Published private(set) var analysisPresence: [UUID: AnalysisStore.Presence] = [:]
+
+    /// The analysis coordinator — owns all analysis state and logic.
+    private let analysis = AnalysisCoordinator()
 
     /// The weaker claim when nothing has been computed yet: no sparkle over a question
     /// that has not been asked.
     func presence(for sessionID: UUID) -> AnalysisStore.Presence {
-        analysisPresence[sessionID] ?? .notAnalyzed
+        analysis.presence(for: sessionID)
     }
 
     /// The single durable answer to "has this night been analysed?" — the predicate the
     /// graph row's sibling and the guarded entry point (`analyzeSession`) decide on.
-    /// Memoised through `analysisPresence` because `AnalysisStore.presence` decodes the
+    /// Memoised through `analysis.analysisPresence` because `AnalysisStore.presence` decodes the
     /// file and a row must not do that while it draws; both are built from the same
     /// file, so they cannot drift for long.
     func isAnalyzed(_ sessionID: UUID) -> Bool {
-        presence(for: sessionID) == .analyzed
+        analysis.isAnalyzed(sessionID)
     }
 
-    /// The one-shot rule and the per-night in-flight guard. Its directory is
-    /// `AppPaths.analysis`, the same store `analysisPresence` reads.
-    let analysisOneShot = AnalysisOneShot()
-
-    private func refreshAnalysisPresence() {
-        var next: [UUID: AnalysisStore.Presence] = [:]
-        for session in savedSessions {
-            next[session.id] = AnalysisStore.presence(for: session.id)
-        }
-        if next != analysisPresence { analysisPresence = next }
-    }
-
-    /// The night an analysis is running for, so any screen can show progress instead
-    /// of offering the same button twice. Nil when nothing is running.
+    /// Which night is currently being analysed, exposed for UI progress.
     @Published private(set) var analyzingSessionID: UUID?
 
-    /// Which real checkpoint the run has reached, so the graph can say what is
-    /// actually happening instead of spinning a percentage. `.sending` from the moment
-    /// the run starts; `.reading` once the enriched night is written and the provider
-    /// call begins; nil again when the analysis is stored (or the run fails).
-    enum AnalysisStage: Equatable {
-        case sending
-        case reading
-    }
+    /// Which real checkpoint the run has reached, exposed for UI progress.
+    /// Wired via Combine from the coordinator so @EnvironmentObject observations fire.
+    @Published private(set) var analysisStage: AnalysisCoordinator.AnalysisStage?
 
-    @Published private(set) var analysisStage: AnalysisStage?
-
-    /// The one run slot. `AnalysisOneShot` refuses a second run *for the same night*;
-    /// this refuses a second run at all, so `analyzingSessionID`/`analysisStage` can
-    /// never be overwritten by another night's run.
-    private var analysisRun: UUID?
-    /// The unattended run in flight, so turning the switch off cancels it instead of
-    /// letting it spend the quota.
-    private var autoAnalysisTask: Task<Void, Never>?
-    /// Nights waiting for an unattended run. Persisted: a night saved while another
-    /// recording was live is not forgotten when the process ends.
-    private var pendingAutoSessions: Set<UUID> = LocalSettings.pendingAutoSessions
     /// Nights whose unattended run failed. The graph row says one neutral line; the
     /// provider's own text never reaches it.
+    /// Wired via Combine from the coordinator so @EnvironmentObject observations fire.
     @Published private(set) var automaticAnalysisFailures: Set<UUID> = []
+
     @Published var errorMessage: String?
     /// Why the alarm is not scheduled, when that is the case. Deliberately separate
     /// from `errorMessage`: a missing alarm does not invalidate the night, the hard
@@ -99,7 +70,7 @@ final class SleepSessionManager: ObservableObject {
     @Published private(set) var alarmNotice: String?
     /// Published so the Sleep tab can explain why the moon does nothing: a denied
     /// microphone is the one failure that never throws on its own.
-    @Published private(set) var microphoneDenied = false
+    @Published private(set) var microphoneDenied: Bool = false
     /// "Last night was armed but never recorded" — said out loud on the next open
     /// instead of showing an empty night as if nothing had been asked for.
     @Published private(set) var missedNightNotice: String?
@@ -138,6 +109,9 @@ final class SleepSessionManager: ObservableObject {
     private var cancellables = Set<AnyCancellable>()
     /// The seam: this is the only scheduling object the manager ever touches.
     private var scheduler: NightScheduler
+    /// Coordinator-owned state is forwarded to the manager's own @Published
+    /// properties so that @EnvironmentObject observations fire.
+    private var coordinatorCancellables = Set<AnyCancellable>()
     private var armingHandle: ArmingHandle?
     /// True once `sessions.json` was read successfully (or did not exist). Until then
     /// this process has no business writing the file — see `saveSessions`.
@@ -155,6 +129,39 @@ final class SleepSessionManager: ObservableObject {
         self.policy = loaded
         self.scheduler = NightSchedulerFactory.make(policy: loaded)
         loadSavedSessions()
+        // Forward the coordinator's @Published state to the manager so that
+        // @EnvironmentObject observations fire when analysis state changes.
+        analysis.$analyzingSessionID
+            .receive(on: DispatchQueue.main)
+            .assign(to: &$analyzingSessionID)
+        analysis.$automaticAnalysisFailures
+            .receive(on: DispatchQueue.main)
+            .assign(to: &$automaticAnalysisFailures)
+        analysis.$analysisStage
+            .receive(on: DispatchQueue.main)
+            .assign(to: &$analysisStage)
+        analysis.$errorMessage
+            .receive(on: DispatchQueue.main)
+            .assign(to: &$errorMessage)
+        analysis.$alarmNotice
+            .receive(on: DispatchQueue.main)
+            .assign(to: &$alarmNotice)
+        analysis.$microphoneDenied
+            .receive(on: DispatchQueue.main)
+            .assign(to: &$microphoneDenied)
+        analysis.$missedNightNotice
+            .receive(on: DispatchQueue.main)
+            .assign(to: &$missedNightNotice)
+        analysis.$storageError
+            .receive(on: DispatchQueue.main)
+            .assign(to: &$storageError)
+        // analysisStage is an enum — use sink instead of assign.
+        analysis.$analysisStage
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] value in
+                self?.analysisStage = value
+            }
+            .store(in: &coordinatorCancellables)
         // Clips are kept within a byte/age budget; do this on launch so a device
         // never starts a night with a full disk.
         AudioClipStore.shared.enforceRetention()
@@ -175,10 +182,11 @@ final class SleepSessionManager: ObservableObject {
         detector.$calibrationSecondsRemaining.receive(on: DispatchQueue.main).assign(to: &$calibrationSecondsRemaining)
         detector.$eventLimitReached.receive(on: DispatchQueue.main).assign(to: &$eventLimitReached)
         motionTracker.$sampleCount.receive(on: DispatchQueue.main).assign(to: &$motionSampleCount)
-        missedNightNotice = Self.consumeMissedNightNotice()
-        // The switch can move while an unattended run is in flight, and a pending night
-        // must not wait forever for the next save. Both are one-line handlers on purpose:
-        // the queue and the cancellation already live in this object.
+        missedNightNotice = analysis.missedNightNotice
+        if UserDefaults.standard.bool(forKey: ArmingSettings.autoArmKey), policy.isEnabled {
+            // Test/support affordance (launch argument) — see ArmingSettings.
+            Task { await armSession() }
+        }
         NotificationCenter.default.publisher(for: LocalSettings.autoAnalyzeDidChange)
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in
@@ -187,23 +195,17 @@ final class SleepSessionManager: ObservableObject {
                     if LocalSettings.autoAnalyze {
                         self.drainPendingAutoAnalysis()
                     } else {
-                        self.cancelAutomaticAnalysis(clearQueue: true)
+                        self.analysis.cancelAutomaticAnalysis(clearQueue: true)
                     }
                 }
             }
             .store(in: &cancellables)
-        // The morning drain: the app coming forward is the one moment a night saved
-        // while recording was live can finally be sent.
         NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in
                 Task { @MainActor in self?.drainPendingAutoAnalysis() }
             }
             .store(in: &cancellables)
-        if UserDefaults.standard.bool(forKey: ArmingSettings.autoArmKey), policy.isEnabled {
-            // Test/support affordance (launch argument) — see ArmingSettings.
-            Task { await armSession() }
-        }
     }
 
     /// A pending deadline in the past means a night was armed and capture never
@@ -294,7 +296,7 @@ final class SleepSessionManager: ObservableObject {
     func armSession() async {
         guard !isRecording, !isPreparingCapture else { return }
         refreshMicrophonePermission()
-        missedNightNotice = nil
+        analysis.missedNightNotice = nil
         guard let plan = policy.plan(after: Date(), alarmLead: ArmingSettings.alarmLeadOverride) else {
             // No window resolved (mode off, or an invalid window): behave like a tap.
             await startSession()
@@ -329,7 +331,7 @@ final class SleepSessionManager: ObservableObject {
                 Task { [weak self] in
                     let scheduled = await AlarmController.shared.schedule(at: alarmDate, sessionID: sessionID)
                     if !scheduled {
-                        self?.alarmNotice = AlarmController.shared.lastError ?? "The alarm could not be scheduled"
+                        self?.analysis.alarmNotice = AlarmController.shared.lastError ?? "The alarm could not be scheduled"
                     }
                 }
             }
@@ -341,7 +343,7 @@ final class SleepSessionManager: ObservableObject {
                 fireAt: plan.start.addingTimeInterval(policy.safetyNetDelay),
                 startLabel: plan.window.startLabel
             )
-            errorMessage = nil
+            analysis.errorMessage = nil
             log.notice("armed \(plan.start, privacy: .public) – \(plan.end, privacy: .public)")
         } catch {
             failStart(error)
@@ -459,7 +461,7 @@ final class SleepSessionManager: ObservableObject {
         finishedSession = nil
         state = .recording
         armingHandle = nil
-        errorMessage = nil
+        analysis.errorMessage = nil
         ArmSafetyNet.shared.cancel()
         UserDefaults.standard.removeObject(forKey: ArmingSettings.pendingDeadlineKey)
     }
@@ -467,7 +469,7 @@ final class SleepSessionManager: ObservableObject {
     private func failStart(_ error: Error) {
         // The Sleep tab shows this; before it was written into a property no view
         // read, so a refused start looked exactly like a dead button.
-        errorMessage = error.localizedDescription
+        analysis.errorMessage = error.localizedDescription
         log.error("start failed: \(error.localizedDescription, privacy: .public)")
         state = .idle
         armingHandle = nil
@@ -475,6 +477,8 @@ final class SleepSessionManager: ObservableObject {
         UserDefaults.standard.removeObject(forKey: ArmingSettings.pendingDeadlineKey)
         refreshMicrophonePermission()
     }
+
+    // MARK: - Analysis (delegated to AnalysisCoordinator)
 
     /// On-demand analysis: one successful run per night.
     ///
@@ -497,22 +501,38 @@ final class SleepSessionManager: ObservableObject {
         transcriber: Transcriber? = SpeechTranscriber.shared,
         automatic: Bool = false
     ) async throws -> SessionAnalysis {
-        let outcome = try await analysisOneShot.runOnce(sessionID: session.id) {
-            try await self.runAnalysis(session, transcriber: transcriber, automatic: automatic)
-        }
-        switch outcome {
-        case .ran(let analysis):
-            return analysis
-        case .alreadyStored(let stored):
-            // The file is the truth and the memo may not have caught up (an analysis
-            // written by an earlier launch of this process). Heal it so the row's
-            // predicate agrees with the answer the caller just got.
-            if analysisPresence[session.id] != .analyzed {
-                analysisPresence[session.id] = .analyzed
-            }
-            log.notice("analysis skipped for \(session.id.uuidString.prefix(8), privacy: .public): already stored")
-            return stored
-        }
+        analysis.errorMessage = nil
+        var sessions = savedSessions
+        let result = try await analysis.analyzeSession(
+            session,
+            transcriber: transcriber,
+            automatic: automatic,
+            savedSessions: &sessions
+        )
+        savedSessions = sessions
+        return result
+    }
+
+    /// Replaces a stored analysis that is older than the night's latest evidence.
+    ///
+    /// This is the graph row's "Analyze again" and the only path that deletes a stored
+    /// result; `runOnce` would otherwise answer from the file and send nothing. The
+    /// delete and the write share `AnalysisOneShot`'s in-flight guard, so a rapid second
+    /// tap cannot remove the file the first run is about to write.
+    @discardableResult
+    func reanalyzeSession(
+        _ session: SleepSession,
+        transcriber: Transcriber? = SpeechTranscriber.shared
+    ) async throws -> SessionAnalysis {
+        analysis.errorMessage = nil
+        var sessions = savedSessions
+        let result = try await analysis.reanalyzeSession(
+            session,
+            transcriber: transcriber,
+            savedSessions: &sessions
+        )
+        savedSessions = sessions
+        return result
     }
 
     /// Writes one event's transcript into the stored night and persists it.
@@ -555,263 +575,38 @@ final class SleepSessionManager: ObservableObject {
         return true
     }
 
-    /// Replaces a stored analysis that is older than the night's latest evidence.
-    ///
-    /// This is the graph row's "Analyze again" and the only path that deletes a stored
-    /// result; `runOnce` would otherwise answer from the file and send nothing. The
-    /// delete and the write share `AnalysisOneShot`'s in-flight guard, so a rapid second
-    /// tap cannot remove the file the first run is about to write.
-    @discardableResult
-    func reanalyzeSession(
-        _ session: SleepSession,
-        transcriber: Transcriber? = SpeechTranscriber.shared
-    ) async throws -> SessionAnalysis {
-        // Checked before the file is removed: losing a stored analysis to a run that
-        // cannot start would be worse than refusing the tap.
-        guard analysisRun == nil else {
-            throw AnalysisError.provider("An analysis is already running.")
-        }
-        return try await analysisOneShot.runForced(
-            sessionID: session.id,
-            replace: { [weak self] in
-                AnalysisStore.delete(for: session.id)
-                self?.analysisPresence[session.id] = .notAnalyzed
-                self?.automaticAnalysisFailures.remove(session.id)
-            },
-            inference: { [weak self] in
-                guard let self else { throw AnalysisError.provider("The analysis was cancelled.") }
-                return try await self.runAnalysis(session, transcriber: transcriber, automatic: false)
-            }
-        )
-    }
-
-    /// The actual run — only reached through `analyzeSession`/`reanalyzeSession`, i.e. only
-    /// for a night that passed the one-shot (or forced) rule.
-    private func runAnalysis(
-        _ session: SleepSession,
-        transcriber: Transcriber?,
-        automatic: Bool
-    ) async throws -> SessionAnalysis {
-        let config: LLMConfig
-        if automatic {
-            // An unattended run may only use a configuration the user actually stored.
-            // `config()` would fall back to a baked endpoint; this does not.
-            guard let stored = LocalSettings.storedConfig(), stored.hasKey else {
-                throw AnalysisError.provider("Automatic analysis needs a saved provider and key.")
-            }
-            config = stored
-        } else {
-            config = LocalSettings.config()
-            guard config.hasKey else {
-                throw ProviderClient.ProviderError.missingKey
-            }
-        }
-        let policy = LocalSettings.policy()
-        // A tapped run keeps the user's toggles. The unattended run sends aggregates
-        // only, whatever those toggles say.
-        let scope: PayloadBuilder.Scope = automatic ? .aggregateOnly : .manual(policy)
-        // One run at a time, and it names one night from start to finish. Without this
-        // slot a second night could overwrite `analyzingSessionID` and the row would show
-        // another night's stage.
-        guard analysisRun == nil else {
-            throw AnalysisError.provider("An analysis is already running.")
-        }
-        analysisRun = session.id
-        analyzingSessionID = session.id
-        analysisStage = .sending
-        defer {
-            if analysisRun == session.id {
-                analysisRun = nil
-                analyzingSessionID = nil
-                analysisStage = nil
-            }
-        }
-
-        let enriched = await AnalysisEngine.enrich(
-            session: session,
-            policy: scope.policy,
-            transcriber: transcriber
-        )
-        if let index = savedSessions.firstIndex(where: { $0.id == enriched.id }) {
-            // Never replace the row with the pre-enrichment snapshot: the run only fills
-            // what was missing, so a transcript the user paid for (or metrics written
-            // since the snapshot) would be erased by it.
-            savedSessions[index] = savedSessions[index].merged(with: enriched)
-            saveSessions()
-        }
-        // The enriched night is on disk: the payload is complete, so everything after
-        // this point is the provider reading it.
-        analysisStage = .reading
-
-        if automatic {
-            // Last gate before the request: the switch may have moved, the configuration
-            // may have changed, or the task may have been cancelled while enriching.
-            guard LocalSettings.autoAnalyze,
-                  LocalSettings.autoAnalyzeIsConfirmed,
-                  !Task.isCancelled
-            else {
-                throw AnalysisError.provider("Automatic analysis was turned off before it was sent.")
-            }
-        }
-
-        let (analysis, prepared) = try await AnalysisEngine.run(
-            session: enriched,
-            scope: scope,
-            config: config,
-            key: LocalSettings.apiKey()
-        )
-        // A cancelled run must not store what it happened to receive: the user left the
-        // screen, or the night was deleted, and a late reply is not a result.
-        if Task.isCancelled {
-            throw AnalysisError.provider("The analysis was cancelled.")
-        }
-        let payloadJSON = (try? JSONSerialization.data(
-            withJSONObject: prepared.json,
-            options: [.prettyPrinted, .sortedKeys]
-        )).flatMap { String(data: $0, encoding: .utf8) } ?? "{}"
-        // The swipe-to-delete can land while the provider call is in flight, and this
-        // write used to be unconditional: it recreated the analysis file — payload
-        // snapshot and all — for a night that was already gone, undoing the purge.
-        guard savedSessions.contains(where: { $0.id == enriched.id }) else {
-            log.notice("analysis discarded: night \(enriched.id.uuidString.prefix(8), privacy: .public) was deleted mid-call")
-            throw AnalysisError.provider("That night was deleted, so its analysis was discarded.")
-        }
-        // A stored analysis is the only kind there is. The result was thrown away before:
-        // a full disk left the user looking at an answer that would be gone at relaunch,
-        // with nothing said. Failing here is the honest half of the same promise the
-        // purge above keeps.
-        guard AnalysisStore.save(
-            StoredAnalysis(
-                analysis: analysis,
-                payloadJSON: payloadJSON,
-                promptFingerprint: AnalysisStore.fingerprint(payloadJSON: payloadJSON, model: config.model)
-            ),
-            for: enriched.id
-        ) else {
-            log.error("analysis for \(enriched.id.uuidString.prefix(8), privacy: .public) could not be stored")
-            throw AnalysisError.provider("The analysis could not be saved on this device. Check free space and try again.")
-        }
-        // The cache is the row's only source for "analysed"; a stale `notAnalyzed` here
-        // would show the sparkle-less row next to a file that exists.
-        analysisPresence[enriched.id] = .analyzed
-        if let index = savedSessions.firstIndex(where: { $0.id == enriched.id }) {
-            savedSessions[index].analyzedAt = analysis.createdAt
-            saveSessions()
-        }
-        automaticAnalysisFailures.remove(enriched.id)
-        log.notice("analysed session \(enriched.id.uuidString.prefix(8), privacy: .public)")
-        return analysis
-    }
-
     /// The stored analysis for a night, if any.
     func storedAnalysis(for session: SleepSession) -> StoredAnalysis? {
-        AnalysisStore.load(for: session.id)
+        analysis.storedAnalysis(for: session)
     }
 
-    /// Queues automatic analysis for a night that was just saved, and starts the queue
-    /// when the device is free. Off by default; a night is marked pending rather than
-    /// dropped, so a save that lands while another recording is live is not forgotten.
+    /// Queues automatic analysis for a night that was just saved.
     private func enqueueAutoAnalysis(_ session: SleepSession) {
-        guard LocalSettings.autoAnalyze else { return }
-        pendingAutoSessions.insert(session.id)
-        persistPendingAutoSessions()
-        drainPendingAutoAnalysis()
+        analysis.enqueueAutoAnalysis(session, savedSessions: &savedSessions)
     }
 
-    /// Starts the oldest pending night when nothing blocks it.
-    ///
-    /// Every condition that makes a run unsafe keeps the night pending: a live
-    /// recording and another run in flight both return without touching the marker, and
-    /// the next app-active notification (or the next stop) drains it. A night that can
-    /// never run — the switch is off, or no stored provider exists — is dropped instead,
-    /// because holding it would fire a stale night later.
+    /// The morning drain: the app coming forward is the one moment a night saved
+    /// while recording was live can finally be sent.
     func drainPendingAutoAnalysis() {
-        guard LocalSettings.autoAnalyze else {
-            pendingAutoSessions.removeAll()
-            persistPendingAutoSessions()
-            return
-        }
-        guard LocalSettings.autoAnalyzeIsConfirmed,
-              let config = LocalSettings.storedConfig(),
-              config.hasKey
-        else {
-            pendingAutoSessions.removeAll()
-            persistPendingAutoSessions()
-            return
-        }
-        guard !isRecording, analysisRun == nil, autoAnalysisTask == nil else { return }
-        let queued = savedSessions
-            .filter { pendingAutoSessions.contains($0.id) && $0.endedAt != nil }
-            .sorted { $0.startedAt < $1.startedAt }
-        guard let session = queued.first else {
-            // Anything left is a night that is no longer on this device.
-            let live = Set(savedSessions.map(\.id))
-            let stale = pendingAutoSessions.subtracting(live)
-            if !stale.isEmpty {
-                pendingAutoSessions.subtract(stale)
-                persistPendingAutoSessions()
-            }
-            return
-        }
-        if presence(for: session.id) == .analyzed {
-            pendingAutoSessions.remove(session.id)
-            persistPendingAutoSessions()
-            drainPendingAutoAnalysis()
-            return
-        }
-        log.notice("automatic analysis starting for \(session.id.uuidString.prefix(8), privacy: .public)")
-        automaticAnalysisFailures.remove(session.id)
-        // `transcriber: nil` is not an optimisation: an unattended run must not raise a
-        // speech permission prompt. The aggregate scope sends no transcript anyway.
-        autoAnalysisTask = Task { [weak self] in
-            guard let self else { return }
-            var failed = false
-            do {
-                _ = try await self.analyzeSession(
-                    session,
-                    transcriber: nil,
-                    automatic: true
-                )
-            } catch {
-                // A cancellation is the user turning the switch off, not a failure.
-                failed = !Task.isCancelled
-                log.notice("automatic analysis did not finish for \(session.id.uuidString.prefix(8), privacy: .public)")
-            }
-            self.pendingAutoSessions.remove(session.id)
-            self.persistPendingAutoSessions()
-            if failed {
-                // One neutral line on the graph row; the provider's text is never shown.
-                self.automaticAnalysisFailures.insert(session.id)
-            }
-            self.autoAnalysisTask = nil
-            self.drainPendingAutoAnalysis()
-        }
+        analysis.isRecording = isRecording
+        analysis.drainPendingAutoAnalysis(savedSessions: &savedSessions)
     }
 
     /// The switch went off. An in-flight unattended run is cancelled; a tap-started run
     /// is the user's own and keeps going.
     private func cancelAutomaticAnalysis(clearQueue: Bool) {
-        autoAnalysisTask?.cancel()
-        autoAnalysisTask = nil
-        if clearQueue {
-            pendingAutoSessions.removeAll()
-            persistPendingAutoSessions()
-        }
-    }
-
-    private func persistPendingAutoSessions() {
-        LocalSettings.pendingAutoSessions = pendingAutoSessions
+        analysis.cancelAutomaticAnalysis(clearQueue: clearQueue)
     }
 
     /// The graph row clears a stale failure when the user retries by hand.
     func clearAutomaticAnalysisFailure(_ sessionID: UUID) {
-        automaticAnalysisFailures.remove(sessionID)
+        analysis.clearAutomaticAnalysisFailure(sessionID)
     }
 
     /// The one permission state the UI has to know before a tap: `denied` means
     /// only Settings can help, `undetermined` means the tap will prompt.
     func refreshMicrophonePermission() {
-        microphoneDenied = AVAudioApplication.shared.recordPermission == .denied
+        analysis.refreshMicrophonePermission()
     }
 
     /// Stops the night. Idempotent: a second call does nothing.
@@ -967,13 +762,13 @@ final class SleepSessionManager: ObservableObject {
         do {
             savedSessions = try decoder.decode([SleepSession].self, from: data)
             sessionsLoaded = true
-            refreshAnalysisPresence()
+            analysis.refreshAnalysisPresence(from: savedSessions)
         } catch {
             // Never silently start with an empty list: the next save would replace the
             // file with "[]" and every night would be gone. This is the difference
             // between a decode bug and data loss.
             log.error("sessions.json could not be decoded: \(error.localizedDescription, privacy: .public)")
-            storageError = "This device has saved nights, but they could not be read. Nothing was overwritten."
+            analysis.storageError = "This device has saved nights, but they could not be read. Nothing was overwritten."
         }
     }
 
@@ -993,6 +788,7 @@ final class SleepSessionManager: ObservableObject {
             savedSessions = previous
             return 0
         }
+        analysis.refreshAnalysisPresence(from: savedSessions)
         return additions.count
     }
 
@@ -1029,14 +825,14 @@ final class SleepSessionManager: ObservableObject {
             // The directory instruction covers new files; the explicit attribute keeps
             // an upgraded file excluded even if the directory's was lost.
             AppPaths.hardenSessions(in: storageDir)
-            storageError = nil
+            analysis.storageError = nil
             if notify {
                 NotificationCenter.default.post(name: Self.sessionsDidChange, object: nil)
             }
             return true
         } catch {
             log.error("sessions.json could not be written: \(error.localizedDescription, privacy: .public)")
-            storageError = "This night could not be written to disk. It is still here until the app quits — check free space and try again."
+            analysis.storageError = "This night could not be written to disk. It is still here until the app quits — check free space and try again."
             return false
         }
     }
@@ -1069,12 +865,12 @@ final class SleepSessionManager: ObservableObject {
             // Not "nothing was lost": an incomplete purge may already have removed the
             // clip and left only the analysis. Say what is certainly true — the night is
             // still listed and the swipe can be repeated.
-            storageError = "Couldn't delete this night. It is still listed — swipe again."
+            analysis.storageError = "Couldn't delete this night. It is still listed — swipe again."
             log.error("delete incomplete for \(session.id.uuidString.prefix(8), privacy: .public): \(report.failed.map(\.name).joined(separator: ", "), privacy: .public)")
             // A partial purge may have taken the analysis and left the chart, or the other
             // way round. The row still claims whatever the cache said *before* the swipe,
             // so re-read this one night instead of trusting it.
-            analysisPresence[session.id] = AnalysisStore.presence(for: session.id)
+            analysis.analysisPresence[session.id] = AnalysisStore.presence(for: session.id)
             return report
         }
         let index = savedSessions.firstIndex { $0.id == session.id }
@@ -1087,12 +883,12 @@ final class SleepSessionManager: ObservableObject {
         // split is how it got there.
         guard saveSessions(notify: false) else {
             if let index { savedSessions.insert(session, at: min(index, savedSessions.count)) }
-            storageError = "This night's audio and analysis are deleted, but the list couldn't be updated. Swipe again."
+            analysis.storageError = "This night's audio and analysis are deleted, but the list couldn't be updated. Swipe again."
             log.error("deleted files of \(session.id.uuidString.prefix(8), privacy: .public) but not the record")
             // The purge completed, so the analysis is gone even though the row is back.
             // Without this the row keeps the "Analyzed" it had a moment ago — a claim with
             // no file behind it, in-process rather than after a relaunch.
-            analysisPresence[session.id] = AnalysisStore.presence(for: session.id)
+            analysis.analysisPresence[session.id] = AnalysisStore.presence(for: session.id)
             return report
         }
         // Record the tombstone before anything can observe the deletion: the save
@@ -1104,7 +900,7 @@ final class SleepSessionManager: ObservableObject {
         // chart, a cached estimate or a morning note behind.
         InsightsStore.delete(for: session.id)
         MorningNoteStore.delete(for: session.id)
-        analysisPresence[session.id] = nil
+        analysis.analysisPresence[session.id] = nil
         log.notice("deleted night \(session.id.uuidString.prefix(8), privacy: .public), \(report.removed.count, privacy: .public) files removed")
         return report
     }
