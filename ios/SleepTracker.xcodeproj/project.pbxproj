@@ -48,6 +48,7 @@
 		622241FCF7F3DCC03C0E257B /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F3F8401191FA365EA9DCC98E /* ContentView.swift */; };
 		62BD25CEC5E37B81AB8CF4EF /* SignupView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 701447F24BCDBA613B957BD5 /* SignupView.swift */; };
 		6337473AAE1175F828F80C76 /* WidgetSync.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1949448D65EE11BF385BFEAD /* WidgetSync.swift */; };
+		67D5B37D2CF7316D8BB59DF4 /* AnalysisAPI.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6530A0912E57777B991663B6 /* AnalysisAPI.swift */; };
 		68080760DCBA69833DB0DFE1 /* ArmingPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = B29C61B161E7C4D2477920C9 /* ArmingPolicy.swift */; };
 		6B2AAF29D44AB7AA05B11E7A /* ProviderClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4A8C896EF154D4B27300B80D /* ProviderClient.swift */; };
 		6C11B72445A0973AED748B35 /* ClipPlayer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5C42C900E59EF91EC484E766 /* ClipPlayer.swift */; };
@@ -190,6 +191,7 @@
 		603CED98F6AE65A951104281 /* SessionPurge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionPurge.swift; sourceTree = "<group>"; };
 		6069E58ECC05BDA94D4960EC /* HistoryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HistoryView.swift; sourceTree = "<group>"; };
 		61CB452D82BF1129A4F08F92 /* SyncManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SyncManager.swift; sourceTree = "<group>"; };
+		6530A0912E57777B991663B6 /* AnalysisAPI.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AnalysisAPI.swift; sourceTree = "<group>"; };
 		66D72A6DE5649A70E581DE74 /* ClipPlaybackController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClipPlaybackController.swift; sourceTree = "<group>"; };
 		6708795B5FE5F33893C9BB95 /* AudioFeatures.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AudioFeatures.swift; sourceTree = "<group>"; };
 		6828A31ACA1035F6D620A619 /* SleepTimeWidgetView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SleepTimeWidgetView.swift; sourceTree = "<group>"; };
@@ -280,6 +282,7 @@
 			isa = PBXGroup;
 			children = (
 				F902A2093B468E4895432DA7 /* AlarmController.swift */,
+				6530A0912E57777B991663B6 /* AnalysisAPI.swift */,
 				5FEAE31D49CB7AFEB2C5FC30 /* AnalysisEngine.swift */,
 				4F9D4B5707BFB7895A7AE1FE /* AnalysisOneShot.swift */,
 				DD636928E0975B8D72712D42 /* AnalysisProbe.swift */,
@@ -537,6 +540,7 @@
 				1B1CEAE95FEFEC67A6D0BF19 /* AISettingsView.swift in Sources */,
 				138D525F3FC56242DB02083B /* AccountView.swift in Sources */,
 				166EC1185F2E45BC11C7F11D /* AlarmController.swift in Sources */,
+				67D5B37D2CF7316D8BB59DF4 /* AnalysisAPI.swift in Sources */,
 				B833BC1B25A8F03A0A324067 /* AnalysisEngine.swift in Sources */,
 				AA959C923BEFEAEAB9B24E77 /* AnalysisOneShot.swift in Sources */,
 				B52E6DC4EB98D874301C3E02 /* AnalysisProbe.swift in Sources */,

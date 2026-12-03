@@ -40,6 +40,7 @@ struct SleepTrackerApp: App {
                 .onOpenURL { widget.open($0) }
                 .task {
                     widget.attach()
+                    widget.manager.authStore = auth
                     await auth.bootstrap()
                     if auth.isAuthenticated, !auth.isOffline {
                         await sync.syncNow(auth: auth, sessionManager: widget.manager)

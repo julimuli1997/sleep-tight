@@ -101,6 +101,17 @@ struct AccountView: View {
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
+            if auth.user != nil {
+                Text("AI analysis runs on your server while you are signed in.")
+                    .font(TypeScale.caption.font)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            } else if auth.isOffline {
+                Text("AI analysis uses the provider configured on this iPhone.")
+                    .font(TypeScale.caption.font)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .card(padding: Space.xl)

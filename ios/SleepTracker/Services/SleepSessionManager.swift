@@ -136,6 +136,9 @@ final class SleepSessionManager: ObservableObject {
     private let detector = AudioEventDetector()
     private let motionTracker = MotionTracker()
     private var cancellables = Set<AnyCancellable>()
+    /// Set by the app so analysis can use the server when signed in. Weak: the app
+    /// owns the store, and the manager must never keep it alive.
+    weak var authStore: AuthStore?
     /// The seam: this is the only scheduling object the manager ever touches.
     private var scheduler: NightScheduler
     private var armingHandle: ArmingHandle?
@@ -592,19 +595,24 @@ final class SleepSessionManager: ObservableObject {
         transcriber: Transcriber?,
         automatic: Bool
     ) async throws -> SessionAnalysis {
-        let config: LLMConfig
-        if automatic {
-            // An unattended run may only use a configuration the user actually stored.
-            // `config()` would fall back to a baked endpoint; this does not.
+        let useBackend = authStore?.isAuthenticated == true && authStore?.isOffline == false
+        let config: LLMConfig?
+        if useBackend {
+            // The server owns its provider key. No local key is required.
+            config = nil
+        } else if automatic {
+            // An unattended local run may only use a configuration the user actually
+            // stored. `config()` would fall back to a baked endpoint; this does not.
             guard let stored = LocalSettings.storedConfig(), stored.hasKey else {
                 throw AnalysisError.provider("Automatic analysis needs a saved provider and key.")
             }
             config = stored
         } else {
-            config = LocalSettings.config()
-            guard config.hasKey else {
+            let local = LocalSettings.config()
+            guard local.hasKey else {
                 throw ProviderClient.ProviderError.missingKey
             }
+            config = local
         }
         let policy = LocalSettings.policy()
         // A tapped run keeps the user's toggles. The unattended run sends aggregates
@@ -644,22 +652,52 @@ final class SleepSessionManager: ObservableObject {
         analysisStage = .reading
 
         if automatic {
-            // Last gate before the request: the switch may have moved, the configuration
-            // may have changed, or the task may have been cancelled while enriching.
+            // Last gate before the request: the switch may have moved, or the task may
+            // have been cancelled while enriching. A local run also requires consent for
+            // its configured provider/key; the server run does not.
             guard LocalSettings.autoAnalyze,
-                  LocalSettings.autoAnalyzeIsConfirmed,
+                  useBackend || LocalSettings.autoAnalyzeIsConfirmed,
                   !Task.isCancelled
             else {
                 throw AnalysisError.provider("Automatic analysis was turned off before it was sent.")
             }
         }
 
-        let (analysis, prepared) = try await AnalysisEngine.run(
-            session: enriched,
-            scope: scope,
-            config: config,
-            key: LocalSettings.apiKey()
-        )
+        let analysis: SessionAnalysis
+        let prepared: PayloadBuilder.Prepared
+        let fingerprintModel: String
+        if useBackend {
+            guard let authStore else {
+                throw AnalysisError.provider("Sign in again to analyze on the server.")
+            }
+            prepared = PayloadBuilder.build(session: enriched, scope: scope)
+            guard !prepared.json.isEmpty else { throw AnalysisError.noEvidence }
+            do {
+                let result = try await AnalysisAPI().analyze(
+                    sessionID: enriched.id,
+                    payload: prepared.json,
+                    auth: authStore
+                )
+                analysis = result.sessionAnalysis(eventIDMap: prepared.eventIDMap)
+                fingerprintModel = result.model
+            } catch {
+                // Never silently spend a local key when the user chose the backend.
+                throw AnalysisError.provider(error.localizedDescription)
+            }
+        } else {
+            guard let config else {
+                throw AnalysisError.provider("No local provider is configured.")
+            }
+            let run = try await AnalysisEngine.run(
+                session: enriched,
+                scope: scope,
+                config: config,
+                key: LocalSettings.apiKey()
+            )
+            analysis = run.analysis
+            prepared = run.prepared
+            fingerprintModel = config.model
+        }
         // A cancelled run must not store what it happened to receive: the user left the
         // screen, or the night was deleted, and a late reply is not a result.
         if Task.isCancelled {
@@ -684,7 +722,7 @@ final class SleepSessionManager: ObservableObject {
             StoredAnalysis(
                 analysis: analysis,
                 payloadJSON: payloadJSON,
-                promptFingerprint: AnalysisStore.fingerprint(payloadJSON: payloadJSON, model: config.model)
+                promptFingerprint: AnalysisStore.fingerprint(payloadJSON: payloadJSON, model: fingerprintModel)
             ),
             for: enriched.id
         ) else {
