@@ -2,7 +2,7 @@ import Foundation
 
 @main
 struct VerifySyncHash {
-    static func main() {
+    static func main() async {
         var failures = 0
 
         func check(_ label: String, _ condition: Bool) {
@@ -82,6 +82,20 @@ struct VerifySyncHash {
             SyncAPI.date(from: "2026-12-03T09:47:44Z") != nil
         )
 
+        // Exercise the `{ "session": ... }` envelope through a stub URLProtocol.
+        // The single-session endpoints wrap their result; the list endpoint does not.
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [StubSessionProtocol.self]
+        let api = SyncAPI(session: URLSession(configuration: configuration))
+        do {
+            let decoded = try await api.upload(session: session, accessToken: "test-token")
+            check("session envelope decodes upload response", decoded.id == session.id)
+            check("envelope keeps server status", decoded.status == "recorded")
+        } catch {
+            check("session envelope decodes upload response", false)
+            print("envelope decode error: \(error)")
+        }
+
         if failures == 0 {
             print("ALL PASS")
         } else {
@@ -89,4 +103,37 @@ struct VerifySyncHash {
             exit(1)
         }
     }
+}
+
+/// Returns one fixed `{ "session": ... }` response for every request.
+final class StubSessionProtocol: URLProtocol {
+    static let payload = Data("""
+    {"session":{"id":"CCCCCCCC-CCCC-4CCC-8CCC-CCCCCCCCCCCC",
+    "startedAt":"2026-12-03T00:00:00.000Z","endedAt":"2026-12-03T06:00:00.000Z",
+    "status":"recorded","title":null,"localHash":null,"serverHash":"abc",
+    "createdAt":"2026-12-03T00:00:00.000Z","updatedAt":"2026-12-03T06:01:02.345Z",
+    "motionSamples":[],"events":[]}}
+    """.utf8)
+
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+
+    override func startLoading() {
+        guard let url = request.url,
+              let response = HTTPURLResponse(
+                url: url,
+                statusCode: 200,
+                httpVersion: "HTTP/1.1",
+                headerFields: ["Content-Type": "application/json"]
+              )
+        else {
+            client?.urlProtocol(self, didFailWithError: URLError(.badServerResponse))
+            return
+        }
+        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: Self.payload)
+        client?.urlProtocolDidFinishLoading(self)
+    }
+
+    override func stopLoading() {}
 }

@@ -17,6 +17,9 @@ final class SyncManager: ObservableObject {
 
     private let api: SyncAPI
     private let store: SyncStateStore
+    /// Conflict ids are counted once per sync, even when both upload and list
+    /// detect the same server-newer session.
+    private var conflictIDs = Set<UUID>()
 
     init(api: SyncAPI = SyncAPI(), store: SyncStateStore = .shared) {
         self.api = api
@@ -34,21 +37,23 @@ final class SyncManager: ObservableObject {
         isSyncing = true
         errorMessage = nil
         conflictCount = 0
+        conflictIDs.removeAll()
         uploadedCount = 0
         downloadedCount = 0
         defer { isSyncing = false }
 
         do {
             try await uploadLocal(auth: auth, sessionManager: sessionManager)
-            try await applyPendingDeletions(auth: auth)
+            let deletionError = await applyPendingDeletions(auth: auth)
             try await downloadRemote(auth: auth, sessionManager: sessionManager)
             lastSyncAt = Date()
             store.lastSyncAt = lastSyncAt
-            if conflictCount > 0 {
-                errorMessage = "\(conflictCount) night\(conflictCount == 1 ? "" : "s") not synced: the server has a newer copy."
+            let deletionMessage = deletionError.map {
+                "Some nights are still queued for deletion. \(message(for: $0))"
             }
+            errorMessage = combine(deletionMessage)
         } catch {
-            errorMessage = message(for: error)
+            errorMessage = combine(message(for: error))
         }
     }
 
@@ -96,12 +101,15 @@ final class SyncManager: ObservableObject {
             } catch let conflict as SyncConflictError {
                 // Neither side is overwritten; the next sync tries again.
                 _ = conflict
-                conflictCount += 1
+                recordConflict(session.id)
             }
         }
     }
 
-    private func applyPendingDeletions(auth: AuthStore) async throws {
+    /// Best effort per id: one failed deletion keeps its tombstone and must not
+    /// block the others or the download that follows. Returns the first error.
+    private func applyPendingDeletions(auth: AuthStore) async -> Error? {
+        var firstError: Error?
         for id in store.pendingDeletions {
             do {
                 try await withAuthRetry(auth: auth) { token in
@@ -112,24 +120,54 @@ final class SyncManager: ObservableObject {
             } catch let error as AuthAPIError where error.status == 404 {
                 store.clearDeletion(id)
                 store.removeState(for: id)
+            } catch {
+                if firstError == nil { firstError = error }
+                continue
             }
         }
+        return firstError
     }
 
     private func downloadRemote(auth: AuthStore, sessionManager: SleepSessionManager) async throws {
-        let list = try await withAuthRetry(auth: auth) {
-            try await api.list(since: nil, accessToken: $0)
-        }
         let localIDs = Set(sessionManager.savedSessions.map(\.id))
         var downloaded: [(session: SleepSession, summary: ServerSessionSummary)] = []
+        var downloadedIDs = Set<UUID>()
+        var seen = Set<UUID>()
+        var offset = 0
+        let limit = 100
+        var page = 0
 
-        for summary in list.sessions {
-            if localIDs.contains(summary.id) { continue }
-            if store.pendingDeletions.contains(summary.id) { continue }
-            let full = try await withAuthRetry(auth: auth) {
-                try await api.get(id: summary.id, accessToken: $0)
+        // Server pagination is offset-based. The cap only guards against a
+        // misbehaving server; 50 pages is far above the expected library size.
+        while page < 50 {
+            let list = try await withAuthRetry(auth: auth) {
+                try await api.list(since: nil, offset: offset, limit: limit, accessToken: $0)
             }
-            downloaded.append((full.asSleepSession(), summary))
+            page += 1
+            if list.sessions.isEmpty { break }
+
+            for summary in list.sessions {
+                guard seen.insert(summary.id).inserted else { continue }
+                if localIDs.contains(summary.id) {
+                    // A local row whose stored server timestamp is older than the
+                    // server's summary was changed by another device. Record a
+                    // conflict and never overwrite the local copy.
+                    if let state = store.state(for: summary.id),
+                       summary.updatedAt > state.serverUpdatedAt {
+                        recordConflict(summary.id)
+                    }
+                    continue
+                }
+                if store.pendingDeletions.contains(summary.id) { continue }
+                let full = try await withAuthRetry(auth: auth) {
+                    try await api.get(id: summary.id, accessToken: $0)
+                }
+                downloaded.append((full.asSleepSession(), summary))
+                downloadedIDs.insert(summary.id)
+            }
+
+            offset += list.sessions.count
+            if offset >= list.total { break }
         }
 
         guard !downloaded.isEmpty else { return }
@@ -138,7 +176,7 @@ final class SyncManager: ObservableObject {
         // sync sees a local row with no serverUpdatedAt and uploads it, which the
         // server answers with a conflict because the copy already exists there.
         if inserted == downloaded.count {
-            for item in downloaded {
+            for item in downloaded where downloadedIDs.contains(item.session.id) {
                 guard let hash = SyncAPI.localHash(for: item.session) else { continue }
                 store.setSynced(
                     id: item.session.id,
@@ -173,6 +211,28 @@ final class SyncManager: ObservableObject {
             throw AuthAPIError(status: 401, code: "unauthorized", message: "Sign in again to sync sessions.")
         }
         return session.accessToken
+    }
+
+    private func recordConflict(_ id: UUID) {
+        guard conflictIDs.insert(id).inserted else { return }
+        conflictCount += 1
+    }
+
+    /// Conflict text is never dropped by a later deletion/network error.
+    private func combine(_ base: String?) -> String? {
+        let conflict = conflictCount == 0
+            ? nil
+            : "\(conflictCount) night\(conflictCount == 1 ? "" : "s") not synced: the server has a newer copy."
+        switch (conflict, base) {
+        case let (conflict?, base?):
+            return base.isEmpty ? conflict : "\(conflict) \(base)"
+        case let (conflict?, nil):
+            return conflict
+        case let (nil, base?):
+            return base
+        case (nil, nil):
+            return nil
+        }
     }
 
     private func message(for error: Error) -> String {

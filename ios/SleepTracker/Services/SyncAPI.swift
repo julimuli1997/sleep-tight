@@ -115,6 +115,12 @@ struct ServerSessionList: Decodable, Equatable {
     let offset: Int
 }
 
+/// `upload`, `update` and `get` all answer `{ "session": ... }`. The list
+/// endpoint does not use this wrapper.
+private struct SessionEnvelope: Decodable {
+    let session: ServerSession
+}
+
 struct ServerConflict: Decodable, Equatable {
     let serverUpdatedAt: Date
     let serverHash: String?
@@ -155,12 +161,13 @@ final class SyncAPI {
         guard let body = Self.body(for: local) else {
             throw AuthAPIError(status: 0, code: "incomplete_session", message: "Only completed nights can sync.")
         }
-        return try await send(
+        let envelope: SessionEnvelope = try await send(
             "sessions",
             method: "POST",
             body: body,
             accessToken: accessToken
         )
+        return envelope.session
     }
 
     func update(
@@ -171,17 +178,28 @@ final class SyncAPI {
         guard let body = Self.body(for: local) else {
             throw AuthAPIError(status: 0, code: "incomplete_session", message: "Only completed nights can sync.")
         }
-        let envelope = UpdateEnvelope(session: body, baseUpdatedAt: baseUpdatedAt)
-        return try await send(
+        let payload = UpdateEnvelope(session: body, baseUpdatedAt: baseUpdatedAt)
+        let envelope: SessionEnvelope = try await send(
             "sessions/\(local.id.uuidString)",
             method: "PUT",
-            body: envelope,
+            body: payload,
             accessToken: accessToken
         )
+        return envelope.session
     }
 
-    func list(since: Date?, accessToken: String) async throws -> ServerSessionList {
-        var query: [URLQueryItem] = [URLQueryItem(name: "limit", value: "100")]
+    /// The list endpoint is direct (`{sessions,total,limit,offset}`); only the
+    /// single-session endpoints wrap their result in `{ "session": ... }`.
+    func list(
+        since: Date?,
+        offset: Int = 0,
+        limit: Int = 100,
+        accessToken: String
+    ) async throws -> ServerSessionList {
+        var query: [URLQueryItem] = [
+            URLQueryItem(name: "limit", value: String(limit)),
+            URLQueryItem(name: "offset", value: String(offset)),
+        ]
         if let since { query.append(URLQueryItem(name: "since", value: Self.isoString(since))) }
         return try await send(
             "sessions",
@@ -192,11 +210,12 @@ final class SyncAPI {
     }
 
     func get(id: UUID, accessToken: String) async throws -> ServerSession {
-        try await send(
+        let envelope: SessionEnvelope = try await send(
             "sessions/\(id.uuidString)",
             method: "GET",
             accessToken: accessToken
         )
+        return envelope.session
     }
 
     func delete(id: UUID, accessToken: String) async throws {
