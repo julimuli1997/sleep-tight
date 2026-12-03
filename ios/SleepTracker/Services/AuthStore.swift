@@ -34,7 +34,7 @@ final class AuthStore: ObservableObject {
 
     private var deviceId: String {
         if let cachedDeviceId { return cachedDeviceId }
-        let id = KeychainHelper.loadOrCreateDeviceId()
+        let id = AuthSessionStore.deviceId()
         cachedDeviceId = id
         return id
     }
@@ -46,7 +46,7 @@ final class AuthStore: ObservableObject {
         isBootstrapping = true
         defer { isBootstrapping = false }
 
-        guard let session = KeychainHelper.loadAuthSession() else {
+        guard let session = AuthSessionStore.load() else {
             isOffline = defaults.object(forKey: Self.offlineKey) as? Bool ?? true
             return
         }
@@ -56,7 +56,7 @@ final class AuthStore: ObservableObject {
             accept(me.user)
         } catch let error as AuthAPIError where error.status == 401 {
             guard await refreshSession() else { return }
-            guard let refreshed = KeychainHelper.loadAuthSession() else { return }
+            guard let refreshed = AuthSessionStore.load() else { return }
             do {
                 let me = try await api.me(accessToken: refreshed.accessToken)
                 accept(me.user)
@@ -100,7 +100,7 @@ final class AuthStore: ObservableObject {
 
     func logout() async {
         bootstrapSkipped = false
-        if let session = KeychainHelper.loadAuthSession() {
+        if let session = AuthSessionStore.load() {
             try? await api.logout(
                 accessToken: session.accessToken,
                 refreshToken: session.refreshToken
@@ -115,7 +115,7 @@ final class AuthStore: ObservableObject {
     /// Deletes the account and its server-side data. Local state is cleared only
     /// after the server confirms with 204; a failure leaves the user signed in.
     func deleteAccount() async {
-        guard let session = KeychainHelper.loadAuthSession() else {
+        guard let session = AuthSessionStore.load() else {
             errorMessage = "Sign in again before deleting the account."
             return
         }
@@ -157,7 +157,7 @@ final class AuthStore: ObservableObject {
     }
 
     func linkApple(identityToken: String, nonce: String) async {
-        guard let session = KeychainHelper.loadAuthSession() else {
+        guard let session = AuthSessionStore.load() else {
             errorMessage = "Sign in again before linking an Apple Account."
             return
         }
@@ -220,7 +220,7 @@ final class AuthStore: ObservableObject {
     }
 
     private func refreshNow() async -> Bool {
-        guard let session = KeychainHelper.loadAuthSession() else { return false }
+        guard let session = AuthSessionStore.load() else { return false }
         do {
             let response = try await api.refresh(
                 refreshToken: session.refreshToken,
@@ -267,12 +267,12 @@ final class AuthStore: ObservableObject {
     /// Returns false (and sets a user-facing message) when the Keychain refuses
     /// the write, so the caller never continues with an unusable session.
     private func store(_ tokens: TokenPair) -> Bool {
-        let status = KeychainHelper.saveAuthSession(
+        let status = AuthSessionStore.save(
             accessToken: tokens.accessToken,
             refreshToken: tokens.refreshToken
         )
         guard status == errSecSuccess else {
-            KeychainHelper.clearAuthSession()
+            AuthSessionStore.clear()
             errorMessage = KeychainHelper.describe(status)
                 ?? "The session could not be stored in the Keychain."
             return false
@@ -281,7 +281,7 @@ final class AuthStore: ObservableObject {
     }
 
     private func clearLocalSession(clearError: Bool = true, clearEmail: Bool = false) {
-        KeychainHelper.clearAuthSession()
+        AuthSessionStore.clear()
         user = nil
         // An expired or unreadable session returns to local use, never a forced
         // login screen.

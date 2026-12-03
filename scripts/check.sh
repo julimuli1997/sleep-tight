@@ -118,6 +118,7 @@ run analysis-mapping \
     scripts/verify-analysis-mapping.swift \
     ios/SleepTracker/Services/AnalysisAPI.swift \
     ios/SleepTracker/Services/AuthAPI.swift \
+    ios/SleepTracker/Services/AuthSessionStore.swift \
     ios/SleepTracker/Services/AuthStore.swift \
     ios/SleepTracker/Services/KeychainHelper.swift \
     ios/SleepTracker/Services/ServerConfig.swift \

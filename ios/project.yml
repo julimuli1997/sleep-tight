@@ -25,6 +25,11 @@ settings:
     DEVELOPMENT_TEAM: "MGUHXFAC67"
     CODE_SIGN_STYLE: Automatic
 
+configs:
+  Debug: debug
+  Release: release
+  AuthTest: debug
+
 targets:
   SleepTracker:
     type: application
@@ -39,6 +44,10 @@ targets:
         # An input, not a generated plist: XcodeGen must not erase the shared group.
         CODE_SIGN_ENTITLEMENTS: SleepTight.entitlements
         SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) SLEEP_TRACKER_APP"
+      configs:
+        AuthTest:
+          SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) SLEEP_TRACKER_APP AUTH_TEST"
+          CODE_SIGNING_ALLOWED: NO
     dependencies:
       - target: SleepTrackerWidget
         embed: true

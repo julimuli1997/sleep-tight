@@ -79,7 +79,7 @@ struct AnalysisAPI {
         payload: [String: Any],
         auth: AuthStore
     ) async throws -> ServerAnalysisResult {
-        guard let stored = KeychainHelper.loadAuthSession() else {
+        guard let stored = AuthSessionStore.load() else {
             throw AuthAPIError(status: 401, code: "unauthorized", message: "Sign in again to analyze on the server.")
         }
         do {
@@ -90,7 +90,7 @@ struct AnalysisAPI {
             )
         } catch let error as AuthAPIError where error.status == 401 {
             await auth.refreshIfNeeded()
-            guard let refreshed = KeychainHelper.loadAuthSession() else { throw error }
+            guard let refreshed = AuthSessionStore.load() else { throw error }
             return try await request(
                 sessionID: sessionID,
                 payload: payload,

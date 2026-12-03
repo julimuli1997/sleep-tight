@@ -165,7 +165,7 @@ struct AccountView: View {
         VStack(alignment: .leading, spacing: Space.s) {
             SectionLabel(text: "Server")
             ServerSettingsView(onSaved: {
-                if KeychainHelper.loadAuthSession() != nil {
+                if AuthSessionStore.load() != nil {
                     Task { await auth.logout() }
                 }
             })

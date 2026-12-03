@@ -64,6 +64,7 @@
 		86E520F5F116D7465E83E735 /* AudioSessionController.swift in Sources */ = {isa = PBXBuildFile; fileRef = AD70CC9DACE5D822EA1CFCA2 /* AudioSessionController.swift */; };
 		8892D2D62D975D90D4894558 /* RequestBudget.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9E5BE9EE1F36A5B9D5C4AF14 /* RequestBudget.swift */; };
 		8C8FF227AA6409758B3F6BF7 /* ServerConfig.swift in Sources */ = {isa = PBXBuildFile; fileRef = 69B9A686F7FA7DF5AA91A5A2 /* ServerConfig.swift */; };
+		8CEDD36763BD6D57819A6CB4 /* AuthSessionStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = C91577581ADAFC5D449C8106 /* AuthSessionStore.swift */; };
 		904352C521369835C602C99D /* ClipPlayerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6ACA0B41C9DFEA58B4A66D39 /* ClipPlayerView.swift */; };
 		938E685BBFF7E5DF995A8703 /* SleepSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = 109873FCAD3D151AD364D2DD /* SleepSession.swift */; };
 		93F302787808289E6FEF5ECA /* ClipPlaybackController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 66D72A6DE5649A70E581DE74 /* ClipPlaybackController.swift */; };
@@ -228,6 +229,7 @@
 		BFA7C1F1C78D7378E31775ED /* SleepAccessoryWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SleepAccessoryWidget.swift; sourceTree = "<group>"; };
 		C21FDE5B7C047DEAB23FE9B4 /* SleepRecordingActivity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SleepRecordingActivity.swift; sourceTree = "<group>"; };
 		C798F70D1477294511A2F4C3 /* rain.m4a */ = {isa = PBXFileReference; path = rain.m4a; sourceTree = "<group>"; };
+		C91577581ADAFC5D449C8106 /* AuthSessionStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AuthSessionStore.swift; sourceTree = "<group>"; };
 		CC1E67AB0B21E57BD8967BE6 /* EventEconomy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EventEconomy.swift; sourceTree = "<group>"; };
 		CE3CC5BA3ABC14B5AA17A72D /* ArmSafetyNet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ArmSafetyNet.swift; sourceTree = "<group>"; };
 		CF0F567022F5EA0440325094 /* JSONFileStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = JSONFileStore.swift; sourceTree = "<group>"; };
@@ -299,6 +301,7 @@
 				6708795B5FE5F33893C9BB95 /* AudioFeatures.swift */,
 				AD70CC9DACE5D822EA1CFCA2 /* AudioSessionController.swift */,
 				144FB954C17F3DDDE4CC3F12 /* AuthAPI.swift */,
+				C91577581ADAFC5D449C8106 /* AuthSessionStore.swift */,
 				2A8E3F1ABC499123BDDAE42F /* AuthStore.swift */,
 				9BFC89235D28C9C51B825522 /* BarClearance.swift */,
 				4FED0ECBC8B6724C904BDE79 /* ClipLocator.swift */,
@@ -559,6 +562,7 @@
 				0AFA96CDB3FE5C37524EB9A5 /* AudioFeatures.swift in Sources */,
 				86E520F5F116D7465E83E735 /* AudioSessionController.swift in Sources */,
 				A7210A4380276D6877A8F97A /* AuthAPI.swift in Sources */,
+				8CEDD36763BD6D57819A6CB4 /* AuthSessionStore.swift in Sources */,
 				E5E17772A6DDBA07954C5718 /* AuthStore.swift in Sources */,
 				C0A0894084A8A6FB18894B72 /* BarClearance.swift in Sources */,
 				74157BC6A62CCDEB8157D5CB /* ClipLocator.swift in Sources */,
@@ -663,6 +667,94 @@
 /* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
+		02315C813180F7168DF4DB03 /* AuthTest */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = YES;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++20";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				CODE_SIGN_STYLE = Automatic;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				DEVELOPMENT_TEAM = MGUHXFAC67;
+				ENABLE_BITCODE = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu17;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"$(inherited)",
+					"DEBUG=1",
+				);
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = AuthTest;
+		};
+		452975D93782A7B28F81FCA7 /* AuthTest */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGNING_ALLOWED = NO;
+				CODE_SIGN_ENTITLEMENTS = SleepTight.entitlements;
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				INFOPLIST_FILE = SleepTracker/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.julimuli1997.SleepTracker;
+				SDKROOT = iphoneos;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) SLEEP_TRACKER_APP AUTH_TEST";
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = AuthTest;
+		};
 		4F0A3D56158C960AD365246D /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
@@ -786,6 +878,24 @@
 			};
 			name = Release;
 		};
+		E80AB2501D6D3BC71BC7921F /* AuthTest */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = SleepTrackerWidget/SleepTrackerWidget.entitlements;
+				INFOPLIST_FILE = SleepTrackerWidget/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.julimuli1997.SleepTracker.widget;
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = AuthTest;
+		};
 		F7A08892DD1BC20E2B941C3C /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
@@ -872,29 +982,32 @@
 		2656A8DFCF6931E8C24E483E /* Build configuration list for PBXProject "SleepTracker" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
+				02315C813180F7168DF4DB03 /* AuthTest */,
 				4F0A3D56158C960AD365246D /* Debug */,
 				FF01586E63934EE18D6C0654 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
-			defaultConfigurationName = Debug;
+			defaultConfigurationName = AuthTest;
 		};
 		48B77F0EAA106CCCE1DA124B /* Build configuration list for PBXNativeTarget "SleepTrackerWidget" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
+				E80AB2501D6D3BC71BC7921F /* AuthTest */,
 				B9D9959B1F3EAC776B80AB82 /* Debug */,
 				E58C5D414C4950C244FE763A /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
-			defaultConfigurationName = Debug;
+			defaultConfigurationName = AuthTest;
 		};
 		B86E5D97B7C1DC1485E8648B /* Build configuration list for PBXNativeTarget "SleepTracker" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
+				452975D93782A7B28F81FCA7 /* AuthTest */,
 				F7A08892DD1BC20E2B941C3C /* Debug */,
 				A72C0CADFC061E3E04B58861 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
-			defaultConfigurationName = Debug;
+			defaultConfigurationName = AuthTest;
 		};
 /* End XCConfigurationList section */
 	};
