@@ -59,6 +59,9 @@ export interface AuthRepository {
   createUser(input: NewUserRecord): Promise<UserRecord>;
   updateUser(id: string, patch: UserPatch): Promise<UserRecord>;
 
+  /** Deletes the user; sessions, clips, analyses and tokens cascade in Postgres. */
+  deleteUser(id: string): Promise<void>;
+
   createRefreshToken(input: NewRefreshTokenRecord): Promise<void>;
   findRefreshTokenByHash(tokenHash: string): Promise<RefreshTokenRecord | null>;
   revokeRefreshToken(id: string, at: Date): Promise<void>;

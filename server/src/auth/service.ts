@@ -128,10 +128,10 @@ export async function loginWithApple(
   repo: AuthRepository,
   env: Env,
   verifier: AppleVerifier,
-  input: { identityToken: string; deviceId: string | null },
+  input: { identityToken: string; nonce: string; deviceId: string | null },
   now: Date = new Date(),
 ): Promise<AuthResult> {
-  const claims = await verifier.verify(input.identityToken);
+  const claims = await verifier.verify(input.identityToken, input.nonce);
 
   const linked = await repo.findUserByAppleId(claims.sub);
   if (linked !== null) {
@@ -317,14 +317,22 @@ export async function resetPassword(
   }
 }
 
+export async function deleteUserAccount(
+  repo: AuthRepository,
+  userId: string,
+): Promise<void> {
+  await repo.deleteUser(userId);
+}
+
 export async function linkAppleAccount(
   repo: AuthRepository,
   verifier: AppleVerifier,
   userId: string,
   identityToken: string,
+  nonce: string,
   now: Date = new Date(),
 ): Promise<PublicUser> {
-  const claims = await verifier.verify(identityToken);
+  const claims = await verifier.verify(identityToken, nonce);
 
   const owner = await repo.findUserByAppleId(claims.sub);
   if (owner !== null && owner.id !== userId) {

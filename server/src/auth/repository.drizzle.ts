@@ -73,6 +73,10 @@ export class DrizzleAuthRepository implements AuthRepository {
     return asUser(row);
   }
 
+  async deleteUser(id: string): Promise<void> {
+    await getDb().delete(users).where(eq(users.id, id));
+  }
+
   async createRefreshToken(input: NewRefreshTokenRecord): Promise<void> {
     await getDb().insert(refreshTokens).values(input);
   }

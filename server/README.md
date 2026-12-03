@@ -140,7 +140,7 @@ Auth endpoints (all implemented):
 
 | Method | Path | Notes |
 |---|---|---|
-| POST | `/auth/apple` | Verify Apple token; create only when the email is new. Never links by email alone |
+| POST | `/auth/apple` | `identityToken` + `nonce`; create only when the email is new. Never links by email alone |
 | POST | `/auth/email/register` | Email + strong password, bcrypt cost 12 |
 | POST | `/auth/email/login` | Generic invalid-credentials error |
 | POST | `/auth/refresh` | Rotating opaque refresh token; replay revokes the family |
@@ -148,7 +148,19 @@ Auth endpoints (all implemented):
 | POST | `/auth/forgot-password` | Always 202 generic; 15-minute single-use token, older links invalidated |
 | POST | `/auth/reset-password` | Consumes token, updates hash and revokes refresh tokens in one transaction |
 | GET | `/auth/me` | Bearer; profile without hashes |
-| PUT | `/auth/link-apple` | Bearer; rejects an Apple ID owned by another user |
+| DELETE | `/auth/me` | Bearer; deletes the account and cascades user data; 204 |
+| PUT | `/auth/link-apple` | Bearer; `identityToken` + `nonce`; rejects an Apple ID owned by another user |
+
+Apple requests carry two fields: `identityToken` and `nonce` (16–200 chars).
+The client sets `ASAuthorizationAppleIDRequest.nonce` to the SHA-256 hex of the
+raw nonce and sends the raw value. The server recomputes
+`sha256(rawNonce)` hex and requires it to equal the identity token's `nonce`
+claim; a missing or mismatched claim is `401 invalid_apple_token`.
+
+`DELETE /auth/me` deletes the `users` row. Postgres cascades sessions, events,
+clips, analyses, refresh tokens and password-reset tokens. **Apple token
+revocation is not implemented server-side**: deleting the account does not
+revoke the Apple credential at Apple.
 
 Apple email linking is deliberately not implicit: if `/auth/apple` finds an
 email/password account with the same verified email but no Apple ID, it returns

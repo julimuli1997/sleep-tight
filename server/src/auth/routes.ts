@@ -10,6 +10,7 @@ import { createAuthMiddleware } from './middleware.js';
 import { passwordSchema } from './password.js';
 import type { AuthRepository } from './repository.js';
 import {
+  deleteUserAccount,
   linkAppleAccount,
   loginWithApple,
   loginWithEmail,
@@ -28,6 +29,7 @@ const tokenSchema = z.string().min(16).max(1024);
 
 const appleSchema = z.object({
   identityToken: z.string().min(16).max(16_384),
+  nonce: z.string().min(16).max(200),
   deviceId: deviceIdSchema,
 });
 
@@ -57,7 +59,10 @@ const resetPasswordSchema = z.object({
   password: passwordSchema,
 });
 
-const linkAppleSchema = z.object({ identityToken: z.string().min(16).max(16_384) });
+const linkAppleSchema = z.object({
+  identityToken: z.string().min(16).max(16_384),
+  nonce: z.string().min(16).max(200),
+});
 
 export interface AuthRouterDeps {
   repo: AuthRepository;
@@ -87,6 +92,7 @@ export function createAuthRouter(deps: AuthRouterDeps): Router {
     const body = parseBody(appleSchema, req.body);
     const result = await loginWithApple(deps.repo, deps.env, deps.verifier, {
       identityToken: body.identityToken,
+      nonce: body.nonce,
       deviceId: body.deviceId ?? null,
     });
     res.status(200).json(result);
@@ -151,6 +157,12 @@ export function createAuthRouter(deps: AuthRouterDeps): Router {
     res.status(200).json({ user: toPublicUser(record) });
   });
 
+  router.delete('/me', requireAuth, authenticatedLimiter, async (req, res) => {
+    const user = currentUser(req.user);
+    await deleteUserAccount(deps.repo, user.id);
+    res.status(204).end();
+  });
+
   router.put('/link-apple', requireAuth, authenticatedLimiter, async (req, res) => {
     const user = currentUser(req.user);
     const body = parseBody(linkAppleSchema, req.body);
@@ -159,6 +171,7 @@ export function createAuthRouter(deps: AuthRouterDeps): Router {
       deps.verifier,
       user.id,
       body.identityToken,
+      body.nonce,
     );
     res.status(200).json({ user: profile });
   });

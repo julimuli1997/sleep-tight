@@ -66,6 +66,8 @@ export class FakeAuthRepository implements AuthRepository {
   readonly refreshTokens = new Map<string, RefreshTokenRecord>();
   readonly resetTokens = new Map<string, PasswordResetTokenRecord>();
   readonly revokeAllCalls: Array<{ userId: string; at: Date }> = [];
+  /// Test hook that simulates the FK cascade into other repositories.
+  onDeleteUser: ((id: string) => void) | undefined;
 
   seedUser(user: UserRecord): UserRecord {
     if (this.findByEmailSync(user.email) !== null) throw uniqueViolation();
@@ -130,6 +132,11 @@ export class FakeAuthRepository implements AuthRepository {
     };
     this.users.set(id, updated);
     return updated;
+  }
+
+  async deleteUser(id: string): Promise<void> {
+    this.users.delete(id);
+    this.onDeleteUser?.(id);
   }
 
   async createRefreshToken(input: NewRefreshTokenRecord): Promise<void> {
@@ -244,11 +251,13 @@ export class FakeAuthRepository implements AuthRepository {
   }
 }
 
-export function fakeAppleVerifier(claims: AppleClaims | Error): AppleVerifier {
+export function fakeAppleVerifier(
+  claims: (Omit<AppleClaims, 'nonce'> & { nonce?: string }) | Error,
+): AppleVerifier {
   return {
-    async verify() {
+    async verify(_identityToken: string, _rawNonce: string) {
       if (claims instanceof Error) throw claims;
-      return claims;
+      return { ...claims, nonce: claims.nonce ?? 'test-nonce' };
     },
   };
 }
@@ -299,6 +308,14 @@ export class FakeSessionRepository implements SessionRepository {
 
   setSyncExtras(userId: string, extras: { clips: number; analyses: number }): void {
     this.extras.set(userId, extras);
+  }
+
+  /** Mirrors the FK cascade for tests that delete an account. */
+  removeUser(userId: string): void {
+    for (const [id, session] of this.sessions) {
+      if (session.userId === userId) this.sessions.delete(id);
+    }
+    this.extras.delete(userId);
   }
 
   async listSessions(userId: string, options: SessionListOptions): Promise<SessionListResult> {

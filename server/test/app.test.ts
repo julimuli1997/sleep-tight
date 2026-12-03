@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import request from 'supertest';
 import { describe, expect, it } from 'vitest';
 import { createApp, type AppDeps } from '../src/app.js';
@@ -7,6 +8,7 @@ import { signAccessToken } from '../src/auth/tokens.js';
 import {
   FakeAuthRepository,
   FakeMailer,
+  FakeSessionRepository,
   fakeAppleVerifier,
   makeUser,
   testEnv,
@@ -330,6 +332,50 @@ describe('protected routes', () => {
       .send({ refreshToken });
     expect(refresh.status).toBe(401);
     expect(refresh.body.error.code).toBe('invalid_refresh_token');
+  });
+});
+
+describe('DELETE /api/v1/auth/me', () => {
+  it('deletes the account and cascades sessions', async () => {
+    const authRepo = new FakeAuthRepository();
+    const sessions = new FakeSessionRepository();
+    authRepo.onDeleteUser = (id) => sessions.removeUser(id);
+
+    const user = authRepo.seedUser(makeUser({ email: 'delete-me@example.com' }));
+    const timestamp = new Date('2026-12-03T08:00:00.000Z');
+    sessions.seed({
+      id: randomUUID(),
+      userId: user.id,
+      startTime: new Date('2026-12-02T22:00:00.000Z'),
+      endTime: new Date('2026-12-03T06:00:00.000Z'),
+      title: null,
+      status: 'completed',
+      motionSamples: null,
+      localHash: null,
+      serverHash: null,
+      createdAt: timestamp,
+      updatedAt: timestamp,
+      events: [],
+    });
+
+    const app = buildApp({ authRepository: authRepo, sessionRepository: sessions });
+    const token = await signAccessToken(env, { userId: user.id, deviceId: 'iphone-1' });
+
+    const noToken = await request(app).delete('/api/v1/auth/me');
+    expect(noToken.status).toBe(401);
+
+    const deleted = await request(app)
+      .delete('/api/v1/auth/me')
+      .set('Authorization', `Bearer ${token}`);
+    expect(deleted.status).toBe(204);
+    expect(await authRepo.findUserById(user.id)).toBeNull();
+    expect(sessions.sessions.size).toBe(0);
+
+    const me = await request(app)
+      .get('/api/v1/auth/me')
+      .set('Authorization', `Bearer ${token}`);
+    expect(me.status).toBe(401);
+    expect(me.body.error.code).toBe('invalid_token_subject');
   });
 });
 
