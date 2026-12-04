@@ -35,8 +35,10 @@ final class SyncManager: ObservableObject {
         }
 
         // Premium feature gate: sync requires an active premium entitlement.
-        guard EntitlementService.shared.isPremium else {
-            errorMessage = "Session sync is a Premium feature. Upgrade to sync your nights across devices."
+        if let blocked = EntitlementPolicy.syncBlockedMessage(
+            isPremium: EntitlementService.shared.isPremium
+        ) {
+            errorMessage = blocked
             return
         }
 

@@ -112,6 +112,14 @@ run sync-hash \
     ios/SleepTracker/Services/ClipLocator.swift \
     ios/SleepTracker/Services/AppPaths.swift
 
+# Premium is a decision, not a network call: which entitlement id counts, whether sync is
+# blocked, which order the paywall shows products in and which of its four states is on
+# screen. All pure, so this runs without a RevenueCat account or a simulator. The sandbox
+# proof (does the dashboard really grant `sleep_tight_pro`) is not covered here.
+run entitlement \
+    scripts/verify-entitlement-policy.swift \
+    ios/SleepTracker/Services/EntitlementPolicy.swift
+
 # Server analysis result -> local SessionAnalysis: envelope, ISO dates, and the
 # payload-index -> local-event-id citation mapping.
 run analysis-mapping \

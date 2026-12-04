@@ -7,15 +7,17 @@ import RevenueCat
 final class EntitlementService: ObservableObject {
     static let shared = EntitlementService()
 
-    /// RevenueCat entitlement identifier that gates premium features.
-    static let premiumEntitlementID = "sleep_tight_pro"
-
     @Published private(set) var isPremium = false
     @Published var isPaywallPresented = false
     @Published private(set) var isLoading = true
     @Published private(set) var error: String?
 
     private let offerings = OfferingManager.shared
+    /// Keeps `isPremium` live from RevenueCat's customer-info stream. The stored task and
+    /// its `cancel()` exist for tests and a future teardown; the `shared` singleton never
+    /// deinits, so normal shutdown does not cancel it. The task holds `self` weakly, so
+    /// the singleton is not kept alive by its own observer.
+    private var customerInfoTask: Task<Void, Never>?
 
     private init() {
         configure()
@@ -32,31 +34,68 @@ final class EntitlementService: ObservableObject {
 
     // MARK: - Configuration
 
+    /// True when this build may talk to RevenueCat. `SLEEP_TIGHT_REVENUECAT` is a Release
+    /// config flag, so Debug and AuthTest compile this to `false` and stay local-first:
+    /// no `Purchases.configure()`, no customer data, no network.
+    ///
+    /// AUTH_TEST is excluded on purpose: the SDK treats a `test_` key as a Release build
+    /// and traps, and the harness forces premium state via `AUTH_TEST_PREMIUM` instead.
+    static let isRevenueCatEnabled: Bool = {
+        #if SLEEP_TIGHT_REVENUECAT && !AUTH_TEST
+        return EntitlementPolicy.shouldConfigureRevenueCat(
+            compiledIn: true,
+            apiKey: revenueCatAPIKey
+        )
+        #else
+        return false
+        #endif
+    }()
+
     private func configure() {
-        let apiKey = Self.revenueCatAPIKey
-        Purchases.configure(withAPIKey: apiKey)
+        guard Self.isRevenueCatEnabled else {
+            // Local-first builds: skip the SDK entirely, but still honour the AuthTest
+            // override in `updatePremiumStatus()` and leave the paywall out of its
+            // loading state.
+            updatePremiumStatus()
+            return
+        }
+
+        // RevenueCat is configured without an app user ID, so it assigns an anonymous
+        // ID. A purchase made before sign-in is therefore not linked to the account, and
+        // restore on another device can misattribute the entitlement. The fix is
+        // `Purchases.shared.logIn(_:)` / `logOut()` driven by `AuthStore`, but it is
+        // deferred to the auth lane: `AuthStore` is not a singleton (the app owns one
+        // instance) and its `user?.id` only exists after the async `bootstrap()`, later
+        // than this one-time configure.
+        Purchases.configure(withAPIKey: Self.revenueCatAPIKey)
+        #if DEBUG
         Purchases.logLevel = .debug
+        #else
+        // Release/TestFlight: `.debug` logs customer identifiers, product IDs and
+        // purchase-flow detail to the device console.
+        Purchases.logLevel = .warn
+        #endif
 
         // Configuration must precede any Purchases.shared access.
         offerings.fetchOfferings()
         // Load initial entitlements.
         updatePremiumStatus()
+        // Keep `isPremium` live: expiry, Family Sharing, refunds and purchases made in
+        // another session arrive on this stream, not only on a manual refresh.
+        observeCustomerInfo()
     }
 
-    /// RevenueCat API key. Set via Xcode build settings (REVENUECAT_API_KEY).
-    private static var revenueCatAPIKey: String {
-        #if AUTH_TEST
-        // AUTH_TEST must never configure RevenueCat with a test_ key: the SDK
-        // treats that as a Release build and traps. The harness forces premium
-        // state, so this key only needs to be syntactically valid.
-        return "appl_auth_test_placeholder"
-        #elseif SLEEP_TIGHT_REVENUECAT
-        return ProcessInfo.processInfo.environment["REVENUECAT_API_KEY"]
-            ?? "test_ZXVNWzuPowkQhUmnNdWzThpdKAG"
+    /// RevenueCat public SDK key, injected at build time. `project.yml` writes
+    /// `$(REVENUECAT_API_KEY)` into Info.plist and Xcode expands the build setting when it
+    /// copies the plist. No key literal lives in Swift, so a build without the setting
+    /// has no key and stays local-first.
+    private static let revenueCatAPIKey: String = {
+        #if SLEEP_TIGHT_REVENUECAT && !AUTH_TEST
+        return Bundle.main.object(forInfoDictionaryKey: "RevenueCatAPIKey") as? String ?? ""
         #else
-        return "test_ZXVNWzuPowkQhUmnNdWzThpdKAG"
+        return ""
         #endif
-    }
+    }()
 
     // MARK: - Entitlements
 
@@ -69,13 +108,19 @@ final class EntitlementService: ObservableObject {
             return
         }
         #endif
+        guard Self.isRevenueCatEnabled else {
+            isPremium = false
+            isLoading = false
+            return
+        }
         isLoading = true
         Purchases.shared.getCustomerInfo { [weak self] customerInfo, error in
             guard let self else { return }
 
             if let error {
+                // Keep the last known premium state: the stream may have applied a newer
+                // value than this failing one-shot fetch.
                 self.error = "Could not load subscription status: \(error.localizedDescription)"
-                self.isPremium = false
                 self.isLoading = false
                 return
             }
@@ -86,9 +131,7 @@ final class EntitlementService: ObservableObject {
                 return
             }
 
-            self.isPremium = customerInfo.entitlements.active.keys
-                .contains(Self.premiumEntitlementID)
-            self.isLoading = false
+            self.apply(customerInfo)
         }
     }
 
@@ -101,11 +144,40 @@ final class EntitlementService: ObservableObject {
             return
         }
         #endif
+        guard Self.isRevenueCatEnabled else {
+            isPremium = false
+            return
+        }
         do {
             let info = try await Purchases.shared.customerInfo()
-            isPremium = info.entitlements.active.keys.contains(Self.premiumEntitlementID)
+            apply(info)
         } catch {
             self.error = "Could not refresh subscription status."
+            // A refresh can begin while `isLoading` is still true from an earlier fetch;
+            // without this the paywall would stay in `.loading` forever.
+            isLoading = false
+        }
+    }
+
+    /// One place that turns customer info into `isPremium`, shared by the initial fetch,
+    /// a manual refresh and the live stream so the three cannot disagree.
+    private func apply(_ customerInfo: CustomerInfo) {
+        isPremium = EntitlementPolicy.hasPremium(
+            activeEntitlementIDs: Set(customerInfo.entitlements.active.keys)
+        )
+        isLoading = false
+    }
+
+    /// Subscribes to RevenueCat's customer-info stream. The task is `@MainActor` by
+    /// inheritance, so `apply` stays main-actor isolated; `[weak self]` breaks the
+    /// self → task → self cycle.
+    private func observeCustomerInfo() {
+        customerInfoTask?.cancel()
+        customerInfoTask = Task { [weak self] in
+            for await customerInfo in Purchases.shared.customerInfoStream {
+                guard let self else { return }
+                self.apply(customerInfo)
+            }
         }
     }
 
@@ -114,13 +186,19 @@ final class EntitlementService: ObservableObject {
     /// Purchases the given product. Returns true on success.
     @discardableResult
     func purchase(_ product: StoreProduct) async -> Bool {
+        guard Self.isRevenueCatEnabled else {
+            self.error = "Subscriptions are not available in this build."
+            return false
+        }
         do {
             let result = try await Purchases.shared.purchase(product: product)
             if result.userCancelled {
                 return false
             }
-            // Refresh entitlements from the fresh customer info.
-            await refresh()
+            error = nil
+            // Apply the fresh customer info the purchase returned, then refetch the
+            // offering so a consumed package cannot be bought twice from stale UI.
+            apply(result.customerInfo)
             offerings.refresh()
             return true
         } catch {
@@ -133,7 +211,12 @@ final class EntitlementService: ObservableObject {
 
     /// Restores previous purchases.
     func restorePurchases() async {
+        guard Self.isRevenueCatEnabled else {
+            self.error = "Subscriptions are not available in this build."
+            return
+        }
         do {
+            error = nil
             try await Purchases.shared.restorePurchases()
             await refresh()
             offerings.refresh()
@@ -146,6 +229,10 @@ final class EntitlementService: ObservableObject {
 
     /// Presents the RevenueCat Customer Center for subscription management.
     func showCustomerCenter() async {
+        guard Self.isRevenueCatEnabled else {
+            self.error = "Subscriptions are not available in this build."
+            return
+        }
         do {
             try await Purchases.shared.showManageSubscriptions()
         } catch {
@@ -156,5 +243,10 @@ final class EntitlementService: ObservableObject {
     /// Presents our own PaywallView (sheet attached at the app root).
     func presentPaywall() {
         isPaywallPresented = true
+    }
+
+    /// Clears a surfaced error (the paywall's dismiss button).
+    func dismissError() {
+        error = nil
     }
 }

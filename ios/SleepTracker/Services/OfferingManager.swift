@@ -13,10 +13,20 @@ final class OfferingManager: ObservableObject {
     private init() {
         // Fetching needs Purchases.configure(), which EntitlementService performs.
         // The app starts that fetch after configuration.
+        //
+        // Local-first builds never configure the SDK, so no fetch can ever arrive: leave
+        // the loading state here or the paywall would spin forever in a Debug build.
+        if !EntitlementService.isRevenueCatEnabled {
+            isLoading = false
+        }
     }
 
     /// Fetches the latest offerings from RevenueCat and caches them.
     func fetchOfferings() {
+        guard EntitlementService.isRevenueCatEnabled else {
+            isLoading = false
+            return
+        }
         isLoading = true
         error = nil
 
@@ -40,23 +50,23 @@ final class OfferingManager: ObservableObject {
     }
 
     /// All products from the current offering, or empty array if not loaded.
+    ///
+    /// The dashboard does not promise an order, so the paywall cannot rely on it:
+    /// lifetime first, then annual, then monthly, then any other package in the order the
+    /// offering returned it. `EntitlementPolicy.orderedIndices` is the tested rule.
     var products: [StoreProduct] {
-        currentOffering?.availablePackages.map(\.storeProduct) ?? []
+        let packages = currentOffering?.availablePackages ?? []
+        let tiers = packages.map { Self.tier(for: $0.packageType) }
+        return EntitlementPolicy.orderedIndices(tiers: tiers).map { packages[$0].storeProduct }
     }
 
-    /// Lifetime (one-time purchase) product, if available.
-    var lifetimeProduct: StoreProduct? {
-        currentOffering?.lifetime?.storeProduct
-    }
-
-    /// Yearly subscription product, if available.
-    var yearlyProduct: StoreProduct? {
-        currentOffering?.annual?.storeProduct
-    }
-
-    /// Monthly subscription product, if available.
-    var monthlyProduct: StoreProduct? {
-        currentOffering?.monthly?.storeProduct
+    private static func tier(for type: PackageType) -> EntitlementPolicy.ProductTier {
+        switch type {
+        case .lifetime: return .lifetime
+        case .annual: return .annual
+        case .monthly: return .monthly
+        default: return .other
+        }
     }
 
     /// Refreshes offerings from the server. Call after a purchase or restore.

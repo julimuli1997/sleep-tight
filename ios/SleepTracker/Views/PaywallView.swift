@@ -14,15 +14,20 @@ struct PaywallView: View {
         ZStack {
             AppBackground()
 
-            if offerings.isLoading {
+            switch EntitlementPolicy.paywallState(
+                isLoading: offerings.isLoading,
+                error: offerings.error,
+                productCount: offerings.products.count
+            ) {
+            case .loading:
                 ProgressView("Loading options…")
                     .foregroundStyle(Theme.cream)
-            } else if let error = offerings.error {
+            case .failed(let message):
                 VStack(spacing: Space.m) {
                     Text("Couldn't load subscription options")
                         .font(.headline)
                         .foregroundStyle(Theme.cream)
-                    Text(error)
+                    Text(message)
                         .font(TypeScale.body.font)
                         .foregroundStyle(.secondary)
                         .multilineTextAlignment(.center)
@@ -33,7 +38,7 @@ struct PaywallView: View {
                     .buttonStyle(.plain)
                     .foregroundStyle(Theme.indigo)
                 }
-            } else if offerings.products.isEmpty {
+            case .empty:
                 VStack(spacing: Space.m) {
                     Image(systemName: "circle.slash")
                         .font(.system(size: 48))
@@ -41,13 +46,15 @@ struct PaywallView: View {
                     Text("No subscription options available")
                         .font(.headline)
                         .foregroundStyle(Theme.cream)
-                    Text("Check your RevenueCat dashboard and try again.")
+                    Text(EntitlementPolicy.emptyOfferingHint(
+                        revenueCatEnabled: EntitlementService.isRevenueCatEnabled
+                    ))
                         .font(TypeScale.body.font)
                         .foregroundStyle(.secondary)
                         .multilineTextAlignment(.center)
                         .padding(.horizontal, Space.l)
                 }
-            } else {
+            case .ready:
                 subscriptionView
             }
         }
@@ -97,6 +104,32 @@ struct PaywallView: View {
                 }
                 .padding(.horizontal, Space.l)
 
+                // A failed purchase must not be silent: `EntitlementService.error` carries
+                // the RevenueCat message and stays until the user dismisses it.
+                if let error = entitlements.error {
+                    HStack(alignment: .top, spacing: Space.s) {
+                        Image(systemName: "exclamationmark.triangle.fill")
+                            .foregroundStyle(Theme.coral)
+                        Text(error)
+                            .font(TypeScale.caption.font)
+                            .foregroundStyle(Theme.cream)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Spacer(minLength: 0)
+                        Button {
+                            entitlements.dismissError()
+                        } label: {
+                            Image(systemName: "xmark")
+                                .font(TypeScale.caption.font)
+                                .foregroundStyle(.secondary)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Dismiss error")
+                    }
+                    .padding(Space.m)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .card()
+                }
+
                 // Product cards
                 VStack(spacing: Space.m) {
                     ForEach(offerings.products, id: \.productIdentifier) { product in
@@ -117,6 +150,13 @@ struct PaywallView: View {
                 .sheet(isPresented: $isPresentingRestore) {
                     RestoreConfirmationView()
                 }
+
+                // App Store Guideline 3.1.2(a): an auto-renewable subscription paywall must
+                // link to the Terms of Use and a Privacy Policy. Neither URL is documented
+                // in this repo (no App Store metadata in-tree, and `PrivacyView` is the
+                // in-app data policy, not a legal page), so this spot stays empty until the
+                // owner supplies both. Do not invent a URL.
+                legalLinks
 
                 Spacer(minLength: Space.l)
             }
@@ -225,11 +265,14 @@ struct PaywallView: View {
         }
     }
 
-    // MARK: - Sheets
+    // MARK: - Legal
 
-    private enum Sheet: Int, Identifiable {
-        case restore
-        var id: Int { rawValue }
+    /// Required App Store links (Terms of Use, Privacy Policy). Empty on purpose: the repo
+    /// documents neither URL, so filling this in is the owner's decision, not an
+    /// invention. Add two `Link`s here once the URLs exist.
+    @ViewBuilder
+    private var legalLinks: some View {
+        EmptyView()
     }
 }
 

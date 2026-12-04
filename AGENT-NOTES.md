@@ -21,6 +21,11 @@ same time. Read this before starting work; append a line when you stop.
 
 ## Entries
 
+- 2026-12-04 — **dev-engineer (paywall-finish)**. `feat/paywall`: key from `RevenueCatAPIKey` Info.plist (no Swift
+  literal); Debug/AuthTest local-first, never configure the SDK; `isPremium` follows `customerInfoStream`; `.debug`
+  logging DEBUG-only. Paywall: dismissible error, lifetime→annual→monthly order, local-first empty copy; new
+  `EntitlementPolicy.swift` + `check.sh entitlement`. **Blocked:** legal URLs, `logIn`/`logOut`. Do not touch widget/server.
+
 - 2026-12-03 — **dev-engineer (ios-auth)**. `feat/auth` (from `feat/backend`): auth services
   (`ServerConfig`, `AuthAPI`, `AuthStore`), Keychain session/device accounts, Login/Signup/
   Account views, auth gate, Settings account row, Apple entitlement + script gate. Simulator

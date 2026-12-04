@@ -52,6 +52,8 @@
 	<string>Automatic analysis transcribes recordings on this iPhone. When you tap Transcribe on a clip, that clip's audio goes to the speech address you configured in AI settings.</string>
 	<key>NSSupportsLiveActivities</key>
 	<true/>
+	<key>RevenueCatAPIKey</key>
+	<string>$(REVENUECAT_API_KEY)</string>
 	<key>SleepTightHealthKitEnabled</key>
 	<false/>
 	<key>UIBackgroundModes</key>

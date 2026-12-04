@@ -76,6 +76,10 @@ targets:
             CFBundleURLSchemes: [sleeptight]
         CFBundleShortVersionString: &appVersion "0.5.0"
         CFBundleVersion: &appBuild "14"
+        # RevenueCat public SDK key. Xcode expands the build setting when it copies the
+        # plist, so Swift carries no key literal. The Release config sets the value; Debug
+        # has none and stays local-first (`SLEEP_TIGHT_REVENUECAT` is Release-only).
+        RevenueCatAPIKey: "$(REVENUECAT_API_KEY)"
         UILaunchScreen:
           UIColorName: ""
         UIBackgroundModes:

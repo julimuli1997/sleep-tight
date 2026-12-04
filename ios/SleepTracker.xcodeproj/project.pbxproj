@@ -105,6 +105,7 @@
 		D153CEB8BE76C5C4DFDDE320 /* SoundPlayer.swift in Sources */ = {isa = PBXBuildFile; fileRef = F85380E835B952CA3349A9AE /* SoundPlayer.swift */; };
 		D1BC1270111E9C0B98B43EB5 /* Starfield.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA71CD32D273926BB915D523 /* Starfield.swift */; };
 		D6E453652DA2B7EEF6E64998 /* RecordingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 142AFA1ACC003CC57E51FCA2 /* RecordingView.swift */; };
+		DD0FEDF62DAE211C8941DFBD /* EntitlementPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2FCD1CF5E4BD8325F53D715F /* EntitlementPolicy.swift */; };
 		DDC9F58D77A635DA5DA157FA /* WidgetIntents.swift in Sources */ = {isa = PBXBuildFile; fileRef = 43464F45BF0B0F2E82604325 /* WidgetIntents.swift */; };
 		DEEC50D149FF41D0C0C51510 /* SpeechTranscriptionService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 80041E7F903B5ECE61AD2CE4 /* SpeechTranscriptionService.swift */; };
 		E261DE83BBAA8976DA3202A3 /* SleepTimerController.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB0CDB114280DF14975E0511 /* SleepTimerController.swift */; };
@@ -171,6 +172,7 @@
 		25FBE736681AC8BAFF25B66E /* AudioClipStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AudioClipStore.swift; sourceTree = "<group>"; };
 		26DD3BFCF85404508E9C9D1D /* SeasonalKit.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SeasonalKit.swift; sourceTree = "<group>"; };
 		2A8E3F1ABC499123BDDAE42F /* AuthStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AuthStore.swift; sourceTree = "<group>"; };
+		2FCD1CF5E4BD8325F53D715F /* EntitlementPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EntitlementPolicy.swift; sourceTree = "<group>"; };
 		321DFF6702AA2BC7924B04A9 /* SleepScore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SleepScore.swift; sourceTree = "<group>"; };
 		33502BC68AF9FB2C946EA0A7 /* MotionTracker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MotionTracker.swift; sourceTree = "<group>"; };
 		38F7B8CC3218F065893AC6A6 /* MorningNoteStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MorningNoteStore.swift; sourceTree = "<group>"; };
@@ -328,6 +330,7 @@
 				4FED0ECBC8B6724C904BDE79 /* ClipLocator.swift */,
 				66D72A6DE5649A70E581DE74 /* ClipPlaybackController.swift */,
 				5C42C900E59EF91EC484E766 /* ClipPlayer.swift */,
+				2FCD1CF5E4BD8325F53D715F /* EntitlementPolicy.swift */,
 				72E2CB41BF1CB7E1D66A42E7 /* EntitlementService.swift */,
 				CC1E67AB0B21E57BD8967BE6 /* EventEconomy.swift */,
 				DA4D8CD6212500BE6CA34BCF /* HealthSleepStages.swift */,
@@ -602,6 +605,7 @@
 				3035E6D460591AA2896E9C96 /* ColorTokens.swift in Sources */,
 				622241FCF7F3DCC03C0E257B /* ContentView.swift in Sources */,
 				C44A3B537353FEADA7315A9E /* DesignTokens.swift in Sources */,
+				DD0FEDF62DAE211C8941DFBD /* EntitlementPolicy.swift in Sources */,
 				B0CF12204CC6CD7DE869F6A4 /* EntitlementService.swift in Sources */,
 				0C640354A16C8C353CC37394 /* EventEconomy.swift in Sources */,
 				F5D3E4084EF0A78D921FFBE9 /* ForgotPasswordView.swift in Sources */,
