@@ -72,7 +72,10 @@ export const envSchema = z
     SMTP_SECURE: booleanString.default(false),
 
     SENTRY_DSN: optionalUrl,
-    APP_BASE_URL: z.string().url().default('http://localhost:3000'),
+    APP_BASE_URL: z.preprocess(
+      (value) => (typeof value === 'string' && value.trim() === '' ? undefined : value),
+      z.string().url().default('http://localhost:3000'),
+    ),
     CORS_ORIGINS: z.string().default(''),
     TRUST_PROXY: booleanString.default(false),
   })
@@ -106,6 +109,17 @@ export const envSchema = z
         code: 'custom',
         path: ['ANALYSIS_BASE_URL'],
         message: 'ANALYSIS_BASE_URL is required when ANALYSIS_PROVIDER=openai',
+      });
+    }
+
+    // Password-reset links are built from APP_BASE_URL. In production the
+    // development default (or any cleartext URL) would send reset tokens to
+    // the wrong host, so an explicit https:// URL is required.
+    if (value.NODE_ENV === 'production' && !value.APP_BASE_URL.startsWith('https://')) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['APP_BASE_URL'],
+        message: 'APP_BASE_URL must be an explicit https:// URL in production',
       });
     }
 

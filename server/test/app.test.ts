@@ -425,6 +425,8 @@ describe('CORS', () => {
     const productionEnv = testEnv({
       NODE_ENV: 'production',
       JWT_SECRET: '0123456789abcdef0123456789abcdef',
+      // Production validation requires an explicit https APP_BASE_URL.
+      APP_BASE_URL: 'https://api.sleep-tight.app',
     });
     const response = await request(buildApp({ env: productionEnv }))
       .get('/health')

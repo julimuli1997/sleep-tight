@@ -30,7 +30,9 @@ services:
       DATABASE_SSL: "false"
       JWT_SECRET: ${JWT_SECRET:?JWT_SECRET must be set}
       APPLE_BUNDLE_ID: ${APPLE_BUNDLE_ID:-com.julimuli1997.SleepTracker}
-      APP_BASE_URL: ${APP_BASE_URL:-http://localhost:3000}
+      # Production env validation requires an explicit https:// URL; the
+      # loopback placeholder only generates password-reset links locally.
+      APP_BASE_URL: ${APP_BASE_URL:-https://localhost:3000}
       LOG_LEVEL: ${LOG_LEVEL:-info}
     ports:
       - "3000:3000"

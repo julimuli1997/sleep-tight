@@ -69,7 +69,9 @@ field-by-field message. `.env.example` lists all of them.
 Required: `DATABASE_URL`, `JWT_SECRET` (32+ chars), `APPLE_BUNDLE_ID`.
 `JWT_SECRET` must not be a template placeholder: values containing `dev-only`,
 `change-me`, `replace-me` or `secret` are rejected outside `test`, so the
-example file fails fast until replaced.
+example file fails fast until replaced. `APP_BASE_URL` (the password-reset
+link base) may stay blank in development but **must be an explicit `https://`
+URL in production**; the development default is refused there.
 
 Optional groups are all-or-nothing:
 
@@ -284,8 +286,8 @@ Bearer-authenticated and scoped through the owning session.
 | Method | Path | Notes |
 |---|---|---|
 | POST | `/sessions/:id/clips/presign` | Create/reuse a clip row, return presigned PUT (15 min) |
-| GET | `/clips/:id` | Presigned download (24 h) |
-| DELETE | `/clips/:id` | Delete S3 object, then row; `204` |
+| GET | `/clips/:id` | Presigned download (5 min; re-request for a fresh URL) |
+| DELETE | `/clips/:id` | Delete row, then S3 object; `204` |
 
 Presign body: `{eventId, fileSize (1..512000), duration? (0..3600),
 fileHash (64 hex)}`. The event must belong to the owned session, otherwise
@@ -295,8 +297,10 @@ existing row is reused with the same `storageKey` and `200`; a new row is `201`.
 Key format:
 `users/{userId}/sessions/{sessionId}/clips/{eventId}-{fileHash}.m4a`.
 The response contains `clip`, `uploadUrl`, `expiresAt`, and
-`headers: {"Content-Type": "audio/mp4"}`. `DELETE` returns
-`502 storage_delete_failed` and keeps the row when S3 deletion fails.
+`headers: {"Content-Type": "audio/mp4"}`. `DELETE` removes the row first and
+then the object: if the object delete fails the row is already gone (no
+dangling download URLs), the failure is logged, and the orphan object is left
+to the bucket lifecycle.
 
 Size and type are validated from the declared values only: the presigned PUT
 fixes `Content-Type: audio/mp4`, but the server never inspects the uploaded
@@ -314,9 +318,14 @@ free deterministic stub.
 |---|---|---|
 | POST | `/sessions/:id/analysis` | Replace the session's analysis in one transaction; `201` |
 | GET | `/sessions/:id/analysis` | Latest analysis, or `404 analysis_not_found` |
-| POST | `/sessions/:id/analyze` | Run the configured backend provider; `201` |
+| POST | `/sessions/:id/analyze` | Run the configured backend provider; `201`; no request body |
 
-POST body: `{payload: object, result, modelUsed? (max 200), confidence? (0..1)}`.
+`POST /sessions/:id/analyze` takes **no body**: the provider payload is built
+from the stored session (times, status, event indices, transcripts, acoustic
+metrics, motion-sample count), so a client cannot feed arbitrary content to
+the provider under the server's API key.
+
+POST `/sessions/:id/analysis` body: `{payload: object, result, modelUsed? (max 200), confidence? (0..1)}`.
 `result` is a **closed** camelCase object (extra keys are rejected):
 `{summary (max 20k), qualityScore (int 0..10), confidence (0..1),
 findings: [{label, detail, confidence, eventIDs: int[], localEventIDs?: uuid[]}],

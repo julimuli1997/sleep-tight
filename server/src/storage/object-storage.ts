@@ -8,7 +8,8 @@ import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import type { S3Config } from '../config/env.js';
 
 export const CLIP_PUT_EXPIRES_SECONDS = 15 * 60;
-export const CLIP_GET_EXPIRES_SECONDS = 24 * 60 * 60;
+/** Short on purpose: a leaked download URL is private audio for 5 minutes, not a day. The client re-presigns via GET /clips/:id. */
+export const CLIP_GET_EXPIRES_SECONDS = 5 * 60;
 export const CLIP_CONTENT_TYPE = 'audio/mp4';
 
 export interface ObjectStorage {

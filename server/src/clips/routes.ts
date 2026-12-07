@@ -3,6 +3,7 @@ import type { Env } from '../config/env.js';
 import type { AuthUser } from '../auth/types.js';
 import { createAuthMiddleware } from '../auth/middleware.js';
 import { AppError, HTTP_STATUS, NotFoundError, UnauthorizedError, isUniqueViolation } from '../lib/errors.js';
+import { logger } from '../lib/logger.js';
 import { createLimiterFor, userOrIpKey, type RateLimitStore } from '../lib/rate-limit.js';
 import { parseBody } from '../lib/validation.js';
 import {
@@ -162,18 +163,19 @@ export function createClipsRouter(deps: ClipsRouterDeps): Router {
     if (clip === null) throw clipNotFound();
 
     const storage = requireStorage(deps.storage);
-    try {
-      await storage.delete(clip.storageKey);
-    } catch {
-      throw new AppError(
-        HTTP_STATUS.BAD_GATEWAY,
-        'storage_delete_failed',
-        'Could not delete clip from storage',
-      );
-    }
 
+    // Row first, object second: a failed object delete then leaves an
+    // invisible orphan the bucket lifecycle reclaims, while the reverse
+    // order would leave a row whose presigned download 404s.
     const deleted = await deps.repo.deleteClip(clip.id, user.id);
     if (!deleted) throw clipNotFound();
+
+    try {
+      await storage.delete(clip.storageKey);
+    } catch (error) {
+      logger.warn({ err: error, clipId: clip.id }, 'clip row deleted but object removal failed');
+    }
+
     res.status(204).end();
   });
 

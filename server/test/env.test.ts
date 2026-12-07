@@ -111,6 +111,30 @@ describe('parseEnv', () => {
     });
     expect(env.NODE_ENV).toBe('test');
   });
+
+  it('treats a blank APP_BASE_URL as unset and applies the development default', () => {
+    const env = parseEnv({ ...minimal, APP_BASE_URL: '' });
+    expect(env.APP_BASE_URL).toBe('http://localhost:3000');
+  });
+
+  it('requires an explicit https APP_BASE_URL in production', () => {
+    // The development default must not carry reset links in production.
+    expect(() => parseEnv({ ...minimal, NODE_ENV: 'production' })).toThrow(
+      /APP_BASE_URL must be an explicit https:\/\/ URL in production/,
+    );
+    expect(() =>
+      parseEnv({ ...minimal, NODE_ENV: 'production', APP_BASE_URL: 'http://api.sleep-tight.app' }),
+    ).toThrow(/APP_BASE_URL must be an explicit https:\/\/ URL in production/);
+  });
+
+  it('accepts an https APP_BASE_URL in production', () => {
+    const env = parseEnv({
+      ...minimal,
+      NODE_ENV: 'production',
+      APP_BASE_URL: 'https://api.sleep-tight.app',
+    });
+    expect(env.APP_BASE_URL).toBe('https://api.sleep-tight.app');
+  });
 });
 
 describe('feature config helpers', () => {

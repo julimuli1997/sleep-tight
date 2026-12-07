@@ -239,7 +239,7 @@ describe('POST /api/v1/sessions/:id/clips/presign', () => {
 });
 
 describe('GET /api/v1/clips/:id', () => {
-  it('returns a 24-hour presigned download for the owner', async () => {
+  it('returns a 5-minute presigned download for the owner', async () => {
     const { clips, storage, sessionId, eventId } = setup();
     const app = buildApp(clips, storage);
     const authorization = await bearer(ownerId);
@@ -254,7 +254,7 @@ describe('GET /api/v1/clips/:id', () => {
       .set('Authorization', authorization);
     expect(response.status).toBe(200);
     expect(response.body.clip.id).toBe(clipId);
-    expect(response.body.downloadUrl).toContain('get=86400');
+    expect(response.body.downloadUrl).toContain('get=300');
     expect(Number.isNaN(Date.parse(response.body.expiresAt))).toBe(false);
   });
 
@@ -319,7 +319,7 @@ describe('DELETE /api/v1/clips/:id', () => {
     expect(again.status).toBe(404);
   });
 
-  it('returns 404 when the row disappeared after the object delete', async () => {
+  it('returns 404 and leaves the object when the row vanished concurrently', async () => {
     class VanishingRepository extends FakeClipRepository {
       override async deleteClip(): Promise<boolean> {
         return false;
@@ -343,7 +343,8 @@ describe('DELETE /api/v1/clips/:id', () => {
       .set('Authorization', authorization);
     expect(response.status).toBe(404);
     expect(response.body.error.code).toBe('clip_not_found');
-    expect(storage.deletedKeys).toHaveLength(1);
+    // Row-first delete: a lost delete race must not touch the object.
+    expect(storage.deletedKeys).toHaveLength(0);
   });
 
   it('does not delete another user’s clip', async () => {
@@ -363,7 +364,7 @@ describe('DELETE /api/v1/clips/:id', () => {
     expect(clips.clips.size).toBe(1);
   });
 
-  it('returns 502 and keeps the row when storage deletion fails', async () => {
+  it('deletes the row and answers 204 when object deletion fails', async () => {
     const { clips, storage, sessionId, eventId } = setup();
     const app = buildApp(clips, storage);
     const authorization = await bearer(ownerId);
@@ -377,8 +378,9 @@ describe('DELETE /api/v1/clips/:id', () => {
     const response = await request(app)
       .delete(`/api/v1/clips/${clipId}`)
       .set('Authorization', authorization);
-    expect(response.status).toBe(502);
-    expect(response.body.error.code).toBe('storage_delete_failed');
-    expect(clips.clips.size).toBe(1);
+    // Row-first delete: the client sees the clip gone; the orphan object is
+    // logged and left to the bucket lifecycle, never a dangling row.
+    expect(response.status).toBe(204);
+    expect(clips.clips.size).toBe(0);
   });
 });

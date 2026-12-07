@@ -268,8 +268,7 @@ describe('POST /api/v1/sessions/:id/analyze', () => {
 
     const response = await request(app)
       .post(`/api/v1/sessions/${sessionId}/analyze`)
-      .set('Authorization', await bearer(ownerId))
-      .send({ payload: { events: [], summary: { nights: 1 } } });
+      .set('Authorization', await bearer(ownerId));
 
     expect(response.status).toBe(201);
     expect(response.headers['x-ratelimit-limit']).toBe('10');
@@ -280,8 +279,50 @@ describe('POST /api/v1/sessions/:id/analyze', () => {
       findings: [{ label: 'stub', eventIDs: [] }],
     });
     expect(response.body.analysis.result.summary).toMatch(/stub/i);
-    expect(response.body.analysis.payload).toEqual({ events: [], summary: { nights: 1 } });
+    // The payload is built from the stored session, never from the request.
+    expect(response.body.analysis.payload).toEqual({
+      sessionId,
+      startedAt: '2026-12-02T22:00:00.000Z',
+      endedAt: '2026-12-03T06:00:00.000Z',
+      status: 'completed',
+      motionSampleCount: 0,
+      events: [],
+    });
     expect(analyses.analyses.size).toBe(1);
+  });
+
+  it('ignores a client-supplied payload and sends only server-built data', async () => {
+    const analyses = new FakeAnalysisRepository();
+    const sessions = new FakeSessionRepository();
+    const sessionId = seedOwnedSession(sessions, ownerId);
+    analyses.addSession(sessionId, ownerId);
+    const seen: Array<Record<string, unknown>> = [];
+    const spy: AnalysisProvider = {
+      async analyze(input) {
+        seen.push(input.payload);
+        return {
+          summary: 'ok',
+          qualityScore: 5,
+          confidence: 0.5,
+          findings: [],
+          recommendations: [],
+          model: 'spy',
+          createdAt: new Date().toISOString(),
+          rawReply: '',
+        };
+      },
+    };
+    const app = buildApp(analyses, sessions, spy);
+
+    const response = await request(app)
+      .post(`/api/v1/sessions/${sessionId}/analyze`)
+      .set('Authorization', await bearer(ownerId))
+      .send({ payload: { evil: 'ignore me', events: [{ index: 999 }] } });
+
+    expect(response.status).toBe(201);
+    expect(seen).toHaveLength(1);
+    expect(seen[0]).not.toHaveProperty('evil');
+    expect(JSON.stringify(seen[0])).not.toContain('ignore me');
   });
 
   it('404s for a session owned by another user', async () => {
@@ -293,28 +334,10 @@ describe('POST /api/v1/sessions/:id/analyze', () => {
 
     const response = await request(app)
       .post(`/api/v1/sessions/${sessionId}/analyze`)
-      .set('Authorization', await bearer(ownerId))
-      .send({ payload: { events: [] } });
+      .set('Authorization', await bearer(ownerId));
 
     expect(response.status).toBe(404);
     expect(response.body.error.code).toBe('session_not_found');
-  });
-
-  it('rejects a non-object payload', async () => {
-    const analyses = new FakeAnalysisRepository();
-    const sessions = new FakeSessionRepository();
-    const sessionId = seedOwnedSession(sessions, ownerId);
-    analyses.addSession(sessionId, ownerId);
-    const app = buildApp(analyses, sessions);
-
-    const response = await request(app)
-      .post(`/api/v1/sessions/${sessionId}/analyze`)
-      .set('Authorization', await bearer(ownerId))
-      .send({ payload: 'not-an-object' });
-
-    expect(response.status).toBe(400);
-    expect(response.body.error.code).toBe('validation_error');
-    expect(analyses.analyses.size).toBe(0);
   });
 
   it('maps provider failures to 502 without leaking provider details', async () => {
@@ -331,8 +354,7 @@ describe('POST /api/v1/sessions/:id/analyze', () => {
 
     const response = await request(app)
       .post(`/api/v1/sessions/${sessionId}/analyze`)
-      .set('Authorization', await bearer(ownerId))
-      .send({ payload: { events: [] } });
+      .set('Authorization', await bearer(ownerId));
 
     expect(response.status).toBe(502);
     expect(response.body.error.code).toBe('analysis_provider_error');
@@ -350,15 +372,13 @@ describe('POST /api/v1/sessions/:id/analyze', () => {
     for (let attempt = 0; attempt < 10; attempt += 1) {
       const response = await request(app)
         .post(`/api/v1/sessions/${sessionId}/analyze`)
-        .set('Authorization', authorization)
-        .send({ payload: { attempt } });
+        .set('Authorization', authorization);
       expect(response.status).toBe(201);
     }
 
     const limited = await request(app)
       .post(`/api/v1/sessions/${sessionId}/analyze`)
-      .set('Authorization', authorization)
-      .send({ payload: { attempt: 11 } });
+      .set('Authorization', authorization);
     expect(limited.status).toBe(429);
     expect(limited.headers['x-ratelimit-limit']).toBe('10');
     expect(limited.body.error.code).toBe('rate_limited');
